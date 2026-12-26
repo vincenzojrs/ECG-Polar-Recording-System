@@ -14,3 +14,25 @@ jobs:
           persist-credentials: false
       - run: ./test.command
         timeout-minutes: 10
+
+  rust-test:
+    name: test Rust (macOS)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - run: cargo test --locked
+        working-directory: app/src-tauri
+        timeout-minutes: 20
+
+  windows-build:
+    name: compilazione Windows (non provata)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - run: cargo build --locked
+        working-directory: app/src-tauri
+        timeout-minutes: 30

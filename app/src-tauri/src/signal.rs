@@ -30,13 +30,11 @@ impl HrPacket {
         }
         let mut rr = Vec::new();
         if flags & 16 != 0 {
-            if !(b.len() - p).is_multiple_of(2) {
+            let (pairs, rest) = b[p..].as_chunks::<2>();
+            if !rest.is_empty() {
                 return Err("Campo R-R troncato");
             }
-            rr = b[p..]
-                .chunks_exact(2)
-                .map(|c| u16::from_le_bytes([c[0], c[1]]))
-                .collect();
+            rr = pairs.iter().map(|&pair| u16::from_le_bytes(pair)).collect();
         }
         let contact = (flags & 4 != 0).then_some(flags & 2 != 0);
         Ok(Self { bpm, contact, rr })
@@ -60,7 +58,9 @@ impl EcgFrame {
         }
         // I tre byte nella parte alta, poi lo scorrimento aritmetico estende il segno.
         let microvolts = b[10..]
-            .chunks_exact(3)
+            .as_chunks::<3>()
+            .0
+            .iter()
             .map(|c| i32::from_le_bytes([0, c[0], c[1], c[2]]) >> 8)
             .collect();
         Ok(Self {
