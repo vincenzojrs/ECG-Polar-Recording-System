@@ -6,6 +6,8 @@ PolarPAP registra bene: scrive una notte molto più in fretta di quanto i dati a
 
 Rispetto agli strumenti simili mancano soprattutto il riconoscimento del rumore, le annotazioni, la correzione degli R-R e le metriche HRV in frequenza. I primi due hanno già un ticket.
 
+Le proposte riguardano la nuova app: il proprietario punta su quella. Le misure restano quelle di PolarPAP e fanno da riferimento.
+
 ## Cosa fa PolarPAP oggi
 
 | Area | Stato | Riferimento |
@@ -91,11 +93,11 @@ Costo: S un intervento piccolo in un punto, M più punti o una scelta di progett
 
 | N. | Proposta | Priorità | Costo | Ticket |
 |---|---|---|---|---|
-| 1 | Accesso diretto al tratto di ECG | Alta | S | PP-11; per l'app attuale nuovo, da approvare |
-| 2 | Elenco sessioni fuori dal thread principale | Alta | S | Nuovo, da approvare |
-| 3 | Riconoscere il rumore | Alta | M | PP-04, PP-08 |
+| 1 | Accesso diretto al tratto di ECG | Alta | S | PP-11 |
+| 2 | Elenco sessioni che non blocca la registrazione | Alta | S | PP-10 |
+| 3 | Riconoscere il rumore | Alta | M | PP-08 |
 | 4 | Aprire la sessione leggendo solo il necessario | Alta | M | PP-10 |
-| 5 | Copia con orario a memoria limitata | Media | S | Nuovo, da approvare; PP-09, PP-12 |
+| 5 | Copia con orario a memoria limitata | Media | S | PP-09, PP-12 |
 | 6 | Annotazioni | Media | M | PP-14 |
 | 7 | Esportazione EDF+ | Media | M | PP-16 |
 | 8 | Correzione degli artefatti R-R | Media | M | Nuovo, da approvare |
@@ -104,18 +106,18 @@ Costo: S un intervento piccolo in un punto, M più punti o una scelta di progett
 1. **Accesso diretto al tratto di ECG**
    In parole semplici: saltare subito al punto richiesto.
    Beneficio: da circa 14 s a un tempo simile a quello di inizio notte (atteso, non misurato). Si può saltare i file orari precedenti e cercare la posizione nel file, senza cambiare il formato. Va tenuto conto che i file ruotati possono sovrapporsi nel tempo.
-2. **Elenco sessioni fuori dal thread principale**
+2. **Elenco sessioni che non blocca la registrazione**
    In parole semplici: l'elenco non deve fermare la registrazione.
-   Beneficio: niente blocco di circa 1 s all'avvio e allo stop.
+   Beneficio: evitare nella nuova app il blocco di circa 1 s misurato in PolarPAP all'avvio e allo stop. PP-10 lo richiede già.
 3. **Riconoscere il rumore**
    In parole semplici: capire quando quello che arriva non è un ECG.
-   Beneficio: dati non validi segnalati subito e base per lo stop automatico (PP-05). Kubios, HRV Logger e NeuroKit2 offrono controlli simili. La soglia resta quella del ticket.
+   Beneficio: dati non validi segnalati subito e base per lo stop automatico. Kubios, HRV Logger e NeuroKit2 offrono controlli simili. La soglia resta quella del ticket.
 4. **Aprire la sessione leggendo solo il necessario**
    In parole semplici: mostrare subito il riassunto e caricare il resto quando serve.
    Beneficio: meno attesa e memoria. Il requisito è già in PP-10.
 5. **Copia con orario a memoria limitata**
    In parole semplici: la copia non deve occupare mezzo gigabyte.
-   Beneficio: meno rischio su Mac con poca memoria. Prima va confermata la causa.
+   Beneficio: meno rischio su Mac con poca memoria. In PolarPAP la causa non è confermata: nella nuova app va misurata la memoria.
 6. **Annotazioni**
    In parole semplici: scrivere note sugli istanti della notte.
    Beneficio: contesto leggibile anche da Sleep Guardian. Il CSV previsto da PP-14 resta leggibile come testo, a differenza del formato WFDB.
@@ -129,7 +131,7 @@ Costo: S un intervento piccolo in un punto, M più punti o una scelta di progett
    In parole semplici: aggiungere LF e HF alle misure attuali.
    Beneficio: allineamento a HRV Logger, Kubios e NeuroKit2. Utile solo dopo la proposta 8.
 
-PP-05, PP-13 e PP-15 restano come sono: la ricerca non aggiunge elementi.
+PP-13 e PP-15 restano come sono: la ricerca non aggiunge elementi.
 
 ## Idee escluse
 
