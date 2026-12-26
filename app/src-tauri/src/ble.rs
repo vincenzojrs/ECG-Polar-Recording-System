@@ -56,7 +56,9 @@ pub struct Device {
 #[derive(Clone, Serialize)]
 pub struct View {
     stato: Status,
-    errore: Option<&'static str>,
+    // Un avviso per tipo di pacchetto: il primo valido toglie solo il proprio.
+    errore_ecg: Option<&'static str>,
+    errore_battito: Option<&'static str>,
     ricerca: bool,
     collegata: bool,
     fasce: Vec<Device>,
@@ -70,7 +72,8 @@ impl View {
     fn new(stato: Status) -> Self {
         Self {
             stato,
-            errore: None,
+            errore_ecg: None,
+            errore_battito: None,
             ricerca: false,
             collegata: false,
             fasce: Vec::new(),
@@ -377,8 +380,9 @@ pub fn connect(app: &Arc<App>, id: &str) {
     });
 }
 
-fn ble_error(error: btleplug::Error) -> String {
-    format!("Errore Bluetooth: {error}.")
+/// Il testo della libreria è in inglese: a schermo va una frase fissa.
+fn ble_error(_: btleplug::Error) -> String {
+    "Errore di comunicazione con la fascia.".into()
 }
 
 async fn command(
@@ -459,6 +463,7 @@ async fn stream(
                             let ready = link.pmd.started();
                             app.update(generation, |inner| {
                                 let view = &mut inner.view;
+                                view.errore_ecg = None;
                                 view.ecg.extend(frame.microvolts.iter().map(|&v| f64::from(v) / 1000.0));
                                 let excess = view.ecg.len().saturating_sub(ECG_WINDOW);
                                 view.ecg.drain(..excess);
@@ -467,18 +472,19 @@ async fn stream(
                                 }
                             });
                         }
-                        Err(error) => app.update(generation, |inner| inner.view.errore = Some(error)),
+                        Err(error) => app.update(generation, |inner| inner.view.errore_ecg = Some(error)),
                     }
                 } else if uuid == uuid_from_u16(HR_MEASUREMENT).as_u128() {
                     match HrPacket::decode(&n.value) {
                         Ok(hr) => {
                             last_hr = Some(Instant::now());
                             app.update(generation, |inner| {
+                                inner.view.errore_battito = None;
                                 inner.view.battito = Some(hr.bpm).filter(|&bpm| bpm > 0);
                                 inner.view.contatto = hr.contact;
                             });
                         }
-                        Err(error) => app.update(generation, |inner| inner.view.errore = Some(error)),
+                        Err(error) => app.update(generation, |inner| inner.view.errore_battito = Some(error)),
                     }
                 }
             }
@@ -486,6 +492,8 @@ async fn stream(
                 Some(CentralEvent::DeviceDisconnected(id)) if id == peripheral.id() => {
                     return Err("La fascia si è disconnessa.".into());
                 }
+                // Su macOS btleplug segnala la disconnessione prima dello spegnimento.
+                #[cfg(target_os = "windows")]
                 Some(CentralEvent::StateUpdate(CentralState::PoweredOff)) => {
                     return Err("Il Bluetooth è stato spento.".into());
                 }

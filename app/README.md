@@ -28,3 +28,4 @@ Prima di iniziare chiudi PolarPAP e le altre app che usano la fascia. Indossa la
 5. "Scollega": stato "Disconnessa", valori "non disponibile".
 6. Ricollega, poi togli la fascia o allontanati: dopo la perdita del collegamento lo stato è "Disconnessa" e si può cercare di nuovo. Non c'è riconnessione automatica.
 7. Spegni il Bluetooth e premi "Cerca": "Bluetooth spento".
+8. Riaccendi il Bluetooth, collega la fascia e chiudi l'app a fascia collegata. Riaprila: "Cerca" deve ritrovare la fascia e "Collega" deve riportare a "Pronta".

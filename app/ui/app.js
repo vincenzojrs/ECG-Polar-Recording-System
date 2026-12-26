@@ -79,8 +79,9 @@ function render(view) {
   $("stato").className = `msg ${view.stato.livello}`;
   text($("titolo"), view.stato.titolo);
   text($("testo"), view.stato.testo);
-  $("errore").hidden = view.errore === null;
-  text($("errore"), view.errore ?? "");
+  const errors = [view.errore_ecg, view.errore_battito].filter(Boolean).join(". ");
+  $("errore").hidden = !errors;
+  text($("errore"), errors);
 
   devices(view.fasce);
   const choosing = !view.collegata && view.fasce.length > 0;
@@ -105,12 +106,21 @@ function render(view) {
 const refresh = async () => render(await invoke("snapshot"));
 
 // Dopo un comando il focus va al comando che ha preso il suo posto.
+// I clic vengono ignorati per mezzo secondo: il secondo di un doppio clic
+// cadrebbe sul comando opposto, comparso nello stesso punto.
+let busy = false;
 function command(button, name, args, next) {
   $(button).addEventListener("click", async () => {
-    await invoke(name, args?.());
-    await refresh();
-    const target = $(next);
-    if (!target.hidden && !target.disabled) target.focus();
+    if (busy) return;
+    busy = true;
+    try {
+      await invoke(name, args?.());
+      await refresh();
+      const target = $(next);
+      if (!target.hidden && !target.disabled) target.focus();
+    } finally {
+      setTimeout(() => (busy = false), 500);
+    }
   });
 }
 command("cerca", "scan", null, "ferma");
