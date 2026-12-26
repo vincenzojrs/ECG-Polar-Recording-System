@@ -27,8 +27,8 @@ In parole semplici: un'app per computer che registra di notte il segnale del cuo
 | Battiti NN | Battiti di origine normale. L'app non li verifica: va sempre scritto | - |
 | Contatto | La fascia dice se tocca la pelle: buono o da controllare | - |
 | Segnale non valido | Contatto assente, ECG rumoroso o dati mancanti. Un R-R irregolare da solo non basta | - |
-| Scarto | Differenza costante tra l'orologio del computer e quello del PAP, positiva (avanti) o negativa (indietro) | durata con segno, per esempio +2 min 30 s |
-| Sessione | Una registrazione: una cartella con file CSV (nuovi ogni ora) e un file di metadati | - |
+| Scarto | Differenza costante tra l'orologio del computer e quello del PAP, con segno. Proposta: + vuol dire che l'orologio del PAP è avanti rispetto al computer e la copia si sposta in avanti; - il contrario | durata con segno, per esempio +2 min 30 s |
+| Sessione | Una registrazione: una cartella `PolarPAP-<inizio UTC>-<6 caratteri>` (per esempio `PolarPAP-2026-01-15T21-15-00.000Z-000000`) con `session.json` e, per ogni ora, i file `000_ecg.csv`, `000_rr.csv`, `000_hr.csv`, `000_hrv.csv`, `000_events.csv`, `000_clock.csv` (poi `001_...`) | - |
 | Sessione interrotta | Registrazione mai chiusa, per esempio per un arresto forzato: i dati scritti restano leggibili | - |
 | Sleep Guardian | Altro programma dello stesso utente che legge queste sessioni e le confronta con il PAP | - |
 
@@ -55,8 +55,8 @@ Scopo: collegare la fascia, controllare il segnale, registrare.
 |---|---|
 | Fascia | Elenco delle fasce trovate (nome, forza del segnale in dBm), Cerca, Collega, Scollega, batteria in % |
 | Stato | Messaggio principale (tabella al capitolo 5) |
-| Comando | Durata, ora di inizio, Avvia / Ferma registrazione. Avvia è attivo solo con fascia pronta e cartella scelta |
-| Scarto dell'orologio PAP | Verso (+ o -), ore, minuti, secondi. Si imposta prima, resta visibile e bloccato durante. Con scarto zero non nasce nessuna copia; altrimenti allo stop, anche automatico, nasce una copia con gli orari spostati e l'originale resta intatto |
+| Comando | Durata, ora di inizio, Avvia / Ferma registrazione. Avvia è attivo solo con fascia pronta e cartella scelta, anche dopo una registrazione terminata o fermata da un errore |
+| Scarto dell'orologio PAP | Verso (+ o -), ore, minuti, secondi. Accanto al campo è scritto: "+ : l'orologio del PAP è avanti rispetto al computer, la copia si sposta in avanti" (proposta da confermare). Si imposta prima, resta visibile e bloccato durante. Con scarto zero non nasce nessuna copia; altrimenti allo stop, anche automatico, nasce una copia con gli orari spostati e l'originale resta intatto |
 | Valori dal vivo | Battito (bpm), ultimo R-R (ms), contatto, segnale valido o non valido |
 | ECG dal vivo | Ultimi 10 secondi, mV |
 | Eventi recenti | Ora, evento, dettaglio |
@@ -111,8 +111,8 @@ La colonna "Livello" è una **proposta** del wireframe, non una decisione: infor
 | Stato | Titolo | Testo e azioni | Livello (proposta) |
 |---|---|---|---|
 | Da cercare | Bluetooth pronto | Indossa la fascia, inumidisci gli elettrodi e cerca il Polar H10. | informazione |
-| Bluetooth spento | Bluetooth spento | Accendi il Bluetooth nelle impostazioni del computer, poi riprova. Cerca disattivato. | attenzione |
-| Senza permesso | Permesso Bluetooth mancante | Consenti a PolarPAP di usare il Bluetooth nelle impostazioni del sistema, poi cerca di nuovo. | attenzione |
+| Bluetooth spento | Bluetooth spento | Accendi il Bluetooth nelle impostazioni del computer, poi cerca di nuovo. Cerca resta attivo. | attenzione |
+| Senza permesso | Permesso Bluetooth mancante | Consenti a PolarPAP di usare il Bluetooth nelle impostazioni del sistema, poi cerca di nuovo. Cerca resta attivo. | attenzione |
 | Ricerca | Ricerca in corso | Cerco il Polar H10. La ricerca si ferma dopo 20 secondi. Azione: Ferma ricerca. | informazione |
 | Nessuna fascia | Nessuna fascia trovata | Controlla che la fascia sia indossata, con gli elettrodi umidi e non collegata a un'altra app. | attenzione |
 | Fascia trovata | Seleziona la fascia | Scegli la fascia dall'elenco e premi Collega. | informazione |
@@ -121,15 +121,15 @@ La colonna "Livello" è una **proposta** del wireframe, non una decisione: infor
 | Pronta | Pronta | ECG a 130 Hz, orario agganciato. Puoi avviare la registrazione. | informazione |
 | Senza cartella | Scegli la cartella | La fascia è pronta. Per avviare serve una cartella dove salvare la sessione. | attenzione |
 | Registrazione | Registrazione in corso | ECG, battito e R-R salvati sul computer. Il computer resta sveglio. | informazione |
-| Riconnessione | Collegamento perso: riconnessione in corso | La registrazione continua. I dati mancanti restano vuoti. Lo stop automatico vale anche con la fascia disconnessa. | allarme |
-| ECG interrotto | ECG interrotto | Nessun ECG da più di 3 secondi. La registrazione continua, il tratto resta vuoto. | allarme |
+| Riconnessione | Collegamento perso: riconnessione in corso | La registrazione continua. I dati mancanti restano vuoti. Lo stop automatico vale anche con la fascia disconnessa. Segnale "Non valido" (dati mancanti); battito, R-R, contatto ed ECG non disponibili. | allarme |
+| ECG interrotto | ECG interrotto | Nessun ECG da più di 3 secondi. La registrazione continua, il tratto resta vuoto. Segnale "Non valido"; battito, R-R e contatto restano visibili, ECG non disponibile. | allarme |
 | Rumore | Segnale non valido: rumore | Il salto tipico tra campioni ECG supera la soglia. "Dati non validi da 6 min 12 s. La registrazione si chiude da sola a 15 min. Nessun suono, solo questo avviso." | allarme |
 | Contatto assente | Segnale non valido: contatto assente | La fascia segnala che non tocca la pelle. Controlla la fascia. Stesso conteggio del rumore. | allarme |
 | Ritorno breve | Segnale buono, conteggio non ancora azzerato | Buono da 32 s. Il conteggio si azzera dopo almeno 1 minuto di dati buoni. "Conteggio a 6 min 12 s su 15 min". | attenzione |
 | Stop automatico | Registrazione chiusa automaticamente | Motivo: 15 minuti continui di dati non validi (rumore, contatto assente o dati mancanti). Chiusa alle 03:47:12 come completata. Non mi riconnetto. Il computer può tornare in stop. Azione: Apri in Consultazione; sotto, originale ed eventuale copia. | allarme |
-| Terminata | Registrazione terminata | La sessione è completata e salvata. Originale ed eventuale copia; Apri in Consultazione. | informazione |
+| Terminata | Registrazione terminata | La sessione è completata e salvata. Originale ed eventuale copia; Apri in Consultazione. Avvia resta attivo se fascia e cartella sono a posto. | informazione |
 | Copia fallita | Sessione salvata, copia con scarto non riuscita | L'originale è completo e intatto. Spazio su disco insufficiente per la copia: liberalo e creala dall'area Shift. | allarme |
-| Errore di scrittura | Registrazione fermata: errore di scrittura | Impossibile scrivere nella cartella. Conserva la cartella della sessione e controlla lo spazio libero su disco. | allarme |
+| Errore di scrittura | Registrazione fermata: errore di scrittura | Impossibile scrivere nella cartella alle 00:18:20. La fascia resta collegata. Conserva la cartella della sessione e controlla lo spazio libero su disco. A video: durata raggiunta, evento "Errore di scrittura", cartella con i dati scritti e, se c'è uno scarto, "Copia con scarto non creata: la sessione non è completata." Avvia resta attivo. | allarme |
 | Uscita durante la registrazione | Fermare la registrazione e uscire? | Finestra di conferma: "I file verranno chiusi prima di uscire." (più la copia, se c'è uno scarto). Continua a registrare (predefinita), Ferma ed esci. | finestra di conferma |
 
 Dopo il ritorno al segnale buono, lo stato torna quello normale di registrazione.
@@ -144,9 +144,9 @@ Dopo il ritorno al segnale buono, lo stato torna quello normale di registrazione
 | Caricamento | Caricamento della sessione... | Leggo battito, R-R, HRV, eventi e panoramica ECG. |
 | Completata | Riepilogo e schede | - |
 | Buchi nei dati | Buchi nei dati | 2 interruzioni, 4 min 30 s in totale. Le curve restano spezzate: i buchi non si colmano. |
-| Interrotta | Sessione interrotta | La registrazione non è stata chiusa. Si consultano i dati scritti fino all'interruzione; il resto non esiste. Lo Shift non è disponibile. Durata e interruzioni: non disponibile. |
+| Interrotta | Sessione interrotta | La registrazione non è stata chiusa. Si consultano i dati scritti fino all'interruzione; il resto non esiste. Lo Shift non è disponibile. Durata: non disponibile. Interruzioni contate dagli eventi scritti. Nessuna curva, evento o annotazione dopo l'ultimo dato. |
 | Da ZIP | Aperta da archivio ZIP | Si può consultare. Per annotare o creare una copia con scarto, prima estrai l'archivio in una cartella. |
-| File illeggibile | File illeggibile | Il file (nome) non si può leggere. Gli altri dati restano disponibili; R-R e HRV di quell'ora sono non disponibili. Nessun file è stato modificato. |
+| File illeggibile | File illeggibile | Il file (nome, per esempio 001_rr.csv) non si può leggere. Gli altri dati restano disponibili; R-R e HRV di quell'ora sono non disponibili. Nessun file è stato modificato. |
 | Chiusa per stop | Perché è finita | Stop automatico alle 03:47:12 dopo 15 minuti continui di dati non validi. Il rumore registrato resta nei file. |
 
 ### Postprocessing
@@ -191,7 +191,7 @@ Dopo il ritorno al segnale buono, lo stato torna quello normale di registrazione
 3. I campioni e i file registrati non si modificano mai. Postprocessing aggiunge `annotations.csv` nella cartella della sessione; Shift e l'esportazione EDF+ creano file nuovi.
 4. Nell'area Consultazione non si scrive e non si modifica nessun file. Il limite riguarda l'area, non la sessione.
 5. Stati e gravità si capiscono dal testo, non solo da colore o tono. Vale anche con i colori definitivi.
-6. Tutto si usa da tastiera, con focus sempre visibile. Ogni azione sui grafici fatta con il mouse ha un'alternativa da tastiera.
+6. Tutto si usa da tastiera, con focus sempre visibile. Ogni azione sui grafici fatta con il mouse ha un'alternativa da tastiera. Dopo un comando il focus va a un elemento vicino sensato (per esempio da Avvia a Ferma e viceversa, da Rimuovi a Conferma rimozione, dopo una decisione alla proposta successiva), mai all'inizio della pagina.
 7. Nessun suono durante la notte.
 8. Testi in italiano, chiari e brevi, con il trattino "-"; niente emoji.
 9. Nessuna risorsa scaricata dalla rete; nessun dato personale negli esempi.
@@ -227,3 +227,6 @@ Da decidere (non inventare una risposta; il designer può proporre, dichiarandol
 - Cosa viene ricordato tra un avvio e l'altro dell'app (per esempio cartella, scarto, sessione aperta).
 - Quali HRV e R-R mostrare aprendo una copia con il filtro R-R. È già deciso che i valori HRV nei file restano quelli calcolati sull'originale.
 - Cosa succede a un modulo di annotazione non salvato quando si chiude la sessione o l'app.
+- Il segno dello scarto: la proposta "+ = orologio del PAP avanti rispetto al computer, copia spostata in avanti" va confermata dal proprietario.
+- Come appare una sessione chiusa per errore di scrittura (stato `write_error`) in elenco, Consultazione, Postprocessing e Shift. Lo Shift dell'app attuale accetta solo sessioni completate.
+- Se dopo un errore di scrittura nasce la copia con scarto. Il wireframe propone di no, perché la sessione non è completata.
