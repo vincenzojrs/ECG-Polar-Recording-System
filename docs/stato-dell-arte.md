@@ -108,16 +108,16 @@ Costo: S un intervento piccolo in un punto, M più punti o una scelta di progett
    Beneficio: da circa 14 s a un tempo simile a quello di inizio notte (atteso, non misurato). Si può saltare i file orari precedenti e cercare la posizione nel file, senza cambiare il formato. Va tenuto conto che i file ruotati possono sovrapporsi nel tempo.
 2. **Elenco sessioni che non blocca la registrazione**
    In parole semplici: l'elenco non deve fermare la registrazione.
-   Beneficio: evitare nella nuova app il blocco di circa 1 s misurato in PolarPAP all'avvio e allo stop. PP-10 lo richiede già.
+   Beneficio: evitare nella nuova app il blocco atteso in PolarPAP all'avvio e allo stop, dedotto dal codice (circa 1 s di lettura con 30 sessioni). PP-10 lo richiede già.
 3. **Riconoscere il rumore**
    In parole semplici: capire quando quello che arriva non è un ECG.
    Beneficio: dati non validi segnalati subito e base per lo stop automatico. Kubios, HRV Logger e NeuroKit2 offrono controlli simili. La soglia resta quella del ticket.
 4. **Aprire la sessione leggendo solo il necessario**
    In parole semplici: mostrare subito il riassunto e caricare il resto quando serve.
-   Beneficio: meno attesa e memoria. Il requisito è già in PP-10.
+   Beneficio: meno attesa e memoria. PP-10 fissa il tempo (2 s) ma nessun limite di memoria: il criterio andrebbe aggiunto, se il proprietario approva.
 5. **Copia con orario a memoria limitata**
    In parole semplici: la copia non deve occupare mezzo gigabyte.
-   Beneficio: meno rischio su Mac con poca memoria. In PolarPAP la causa non è confermata: nella nuova app va misurata la memoria.
+   Beneficio: meno rischio su Mac con poca memoria. In PolarPAP la causa non è confermata: nella nuova app va misurata la memoria. PP-09 e PP-12 non hanno un criterio su questo: andrebbe aggiunto, se il proprietario approva.
 6. **Annotazioni**
    In parole semplici: scrivere note sugli istanti della notte.
    Beneficio: contesto leggibile anche da Sleep Guardian. Il CSV previsto da PP-14 resta leggibile come testo, a differenza del formato WFDB.
