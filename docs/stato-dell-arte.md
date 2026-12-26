@@ -36,9 +36,9 @@ Fonti consultate il 2026-12-26. "Non verificato" significa che la pagina letta n
 ### Note per strumento
 
 - **HRV Logger**: si riconnette da solo quando la fascia cade, esporta in CSV o in un formato per Kubios, permette di annotare eventi e dichiara prove oltre le 24 ore.
-- **Kubios**: importa EDF, EDF+, FIT e CSV ed esporta CSV, PDF e MAT. È il riferimento per la pulizia degli R-R.
-- **NeuroKit2**: non registra. Può fare da [calcolo indipendente](https://neuropsychology.github.io/NeuroKit/functions/signal.html) per controllare i risultati di PolarPAP.
-- **EDFbrowser**: dichiara di gestire file grandi, fa zoom trascinando un rettangolo, ha un editor di annotazioni con import ed export. L'autore non supporta il Mac, ma indica istruzioni di compilazione e un pacchetto di terze parti.
+- **Kubios**: importa EDF, EDF+, FIT e CSV ed esporta CSV, PDF e MAT. Corregge in automatico battiti mancanti, in più o fuori posto.
+- **NeuroKit2**: non registra. Può fare da [calcolo indipendente](https://github.com/neuropsychology/NeuroKit) per controllare i risultati di PolarPAP.
+- **EDFbrowser**: dichiara di gestire file grandi, fa zoom trascinando un rettangolo, ha un editor di annotazioni con import ed export. Rileva i battiti (Pan-Tompkins) ed esporta gli intervalli R-R, quindi può servire da secondo controllo dopo un'esportazione EDF+. L'autore non supporta il Mac, ma indica istruzioni di compilazione e un pacchetto di terze parti.
 - **WFDB**: le annotazioni hanno un [formato binario compatto](https://physionet.org/physiotools/wag/annot-5.htm), non leggibile come testo.
 - **bleakheart**: legge ECG e R-R dall'H10. La registrazione nella memoria della fascia non è supportata.
 - **OpenHRV**: registra in CSV e permette annotazioni con orario durante la registrazione. La riconnessione è manuale.
@@ -147,6 +147,7 @@ PP-05, PP-13 e PP-15 restano come sono: la ricerca non aggiunge elementi.
 - La cache del disco non è stata svuotata: "Prima" non è un'apertura a freddo.
 - Le 30 sessioni dell'elenco sono collegamenti agli stessi file: con file distinti il tempo può essere più alto.
 - ECG a fine notte varia molto tra le ripetizioni (fino a 17,9 s): causa non indagata.
+- Il benchmark scrive su disco a blocchi di 64 KB; l'app anche ogni secondo, con sincronizzazione ogni 10. In una prova del revisore su 1 ora la differenza è stata di circa il 2%.
 - La notte sintetica è regolare, senza disconnessioni né rumore.
 - I risultati valgono per un solo Mac. Il benchmark non gira in CI.
 - Il confronto si basa sulle pagine dei prodotti: nessuno strumento è stato installato o provato.

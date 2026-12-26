@@ -130,7 +130,7 @@ enum Benchmark {
     // MARK: Parte principale
 
     static func benchmark(_ args: [String]) throws {
-        guard args.count >= 2, let hours = Double(args[0]), hours > 0 else {
+        guard args.count >= 2, let hours = Double(args[0]), hours.isFinite, hours > 0 else {
             throw BenchmarkError.failed("durata non valida: indica un numero di ore maggiore di zero")
         }
         let seconds = Int((hours * 3600).rounded())
