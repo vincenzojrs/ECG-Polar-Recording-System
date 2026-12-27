@@ -1,0 +1,419 @@
+//! Motore della registrazione, senza Bluetooth: riceve i pacchetti e l'ora e decide
+//! cosa scrivere. Segue Sources/PolarPAP.swift; l'ordine delle operazioni conta.
+//! `now` è in nanosecondi Unix, dall'orologio monotono ancorato all'avvio.
+
+use crate::hrv::{Beat, WindowAccumulator};
+use crate::session::{number, utc, SessionInfo, SessionWriter, Stream};
+use crate::signal::{EcgFrame, HrPacket};
+use crate::timeline::{EcgTimeline, RrScreen, RrTimeline};
+use std::io;
+use std::path::{Path, PathBuf};
+
+const SECOND: i64 = 1_000_000_000;
+
+pub enum Action {
+    Reconnect,
+}
+
+struct Recording {
+    writer: SessionWriter,
+    accumulator: WindowAccumulator,
+}
+
+pub struct Recorder {
+    connected: bool,
+    device: String,
+    firmware: String,
+    segment: u32,
+    timeline: EcgTimeline,
+    rr_timeline: RrTimeline,
+    screen: RrScreen,
+    last_ecg: Option<i64>,
+    last_hr: Option<i64>,
+    ecg_ready: bool,
+    hr_seen: bool,
+    ecg_gap_logged: bool,
+    hr_gap_logged: bool,
+    recording: Option<Recording>,
+    last_clock_warning: i64,
+    ticks: u64,
+    samples: u64,
+    beats: u64,
+    error: Option<String>,
+}
+
+impl Default for Recorder {
+    fn default() -> Self {
+        Self {
+            connected: false,
+            device: "Polar H10".into(),
+            firmware: "unknown".into(),
+            segment: 0,
+            timeline: EcgTimeline::default(),
+            rr_timeline: RrTimeline::default(),
+            screen: RrScreen::default(),
+            last_ecg: None,
+            last_hr: None,
+            ecg_ready: false,
+            hr_seen: false,
+            ecg_gap_logged: false,
+            hr_gap_logged: false,
+            recording: None,
+            last_clock_warning: 0,
+            ticks: 0,
+            samples: 0,
+            beats: 0,
+            error: None,
+        }
+    }
+}
+
+impl Recorder {
+    pub fn connected(&mut self, now: i64, name: &str) {
+        self.reset_transport();
+        self.connected = true;
+        self.device = name.into();
+        self.segment += 1;
+        let detail = format!("{name}; segment={}", self.segment);
+        self.event(now, "connected", &detail);
+    }
+
+    pub fn disconnected(&mut self, now: i64, reason: &str) {
+        self.connected = false;
+        self.reset_transport();
+        self.event(now, "disconnected", reason);
+    }
+
+    pub fn firmware(&mut self, now: i64, value: &str) {
+        self.firmware = value.trim_matches(char::is_control).into();
+        let value = self.firmware.clone();
+        self.event(now, "firmware", &value);
+    }
+
+    pub fn error(&mut self, now: i64, detail: &str) {
+        self.event(now, "bluetooth_or_parse_error", detail);
+    }
+
+    /// Stato del Bluetooth diverso da acceso, con il numero usato da macOS.
+    pub fn bluetooth_state(&mut self, now: i64, state: u8) {
+        self.event(now, "bluetooth_state", &state.to_string());
+    }
+
+    pub fn ecg(&mut self, now: i64, frame: &EcgFrame) {
+        let mapped = self.timeline.map(frame, now, self.recording.is_some());
+        if let Some(issue) = mapped.issue {
+            self.event(now, issue, &format!("sensor_ns={}", frame.last_sensor_ns));
+            self.segment += 1;
+            self.rr_timeline = RrTimeline::default();
+            self.screen = RrScreen::default();
+        }
+        self.last_ecg = Some(now);
+        self.ecg_gap_logged = false;
+        if self.timeline.calibration_frames() >= 10 {
+            self.ecg_ready = true;
+        }
+        let (segment, mut written) = (self.segment.to_string(), 0);
+        self.write(now, |r| {
+            let received = now.to_string();
+            for (i, &uv) in frame.microvolts.iter().enumerate() {
+                let time = mapped.unix[i];
+                if time < r.writer.start_ns() {
+                    continue;
+                }
+                r.writer.row(
+                    Stream::Ecg,
+                    now,
+                    &[
+                        &time.to_string(),
+                        &utc(time),
+                        &mapped.sensor[i].to_string(),
+                        &uv.to_string(),
+                        &number(Some(f64::from(uv) / 1000.0)),
+                        &received,
+                        &segment,
+                        "sensor_relative_mac_anchor_estimated",
+                    ],
+                )?;
+                written += 1;
+            }
+            Ok(())
+        });
+        self.samples += written;
+    }
+
+    pub fn hr(&mut self, now: i64, packet: &HrPacket) {
+        self.last_hr = Some(now);
+        self.hr_seen = true;
+        self.hr_gap_logged = false;
+        let contact = packet
+            .contact
+            .map_or_else(|| "unknown".to_string(), |c| c.to_string());
+        let bpm = packet.bpm.to_string();
+        let segment = self.segment.to_string();
+        self.write(now, |r| {
+            r.writer.row(
+                Stream::Hr,
+                now,
+                &[
+                    &now.to_string(),
+                    &utc(now),
+                    &bpm,
+                    &contact,
+                    &segment,
+                    "mac_notification_receipt",
+                ],
+            )
+        });
+        if packet.rr.is_empty() {
+            return;
+        }
+        let (times, reanchored) = self.rr_timeline.map(&packet.rr, now);
+        if reanchored {
+            self.event(
+                now,
+                "rr_time_reanchor",
+                "BLE timing gap; new beat-time estimate",
+            );
+            self.segment += 1;
+            self.screen = RrScreen::default();
+        }
+        for (&raw, &time) in packet.rr.iter().zip(&times) {
+            let (accepted, reason) = self.screen.classify(raw, packet.contact);
+            let Some(r) = &self.recording else { continue };
+            if time < r.writer.start_ns() {
+                continue;
+            }
+            if time < r.accumulator.start_ns() {
+                self.event(
+                    now,
+                    "hrv_late_rr",
+                    "RR remains in raw CSV but arrived after its HRV window was closed",
+                );
+            }
+            let beat = Beat {
+                ns: time,
+                raw,
+                accepted,
+                segment: self.segment,
+            };
+            let segment = self.segment.to_string();
+            self.write(now, |r| {
+                // Le finestre chiuse da questo battito si scrivono prima della sua riga.
+                for window in r.accumulator.append(beat) {
+                    r.writer.window(&window)?;
+                }
+                r.writer.row(
+                    Stream::Rr,
+                    now,
+                    &[
+                        &time.to_string(),
+                        &utc(time),
+                        &raw.to_string(),
+                        &number(Some(beat.ms())),
+                        &bpm,
+                        &now.to_string(),
+                        &contact,
+                        &accepted.to_string(),
+                        reason,
+                        &segment,
+                        "cumulative_rr_mac_receipt_anchor_estimated",
+                    ],
+                )
+            });
+            if self.recording.is_some() {
+                self.beats += 1;
+            }
+        }
+    }
+
+    /// Da chiamare ogni 200 ms, anche a fascia scollegata.
+    pub fn tick(&mut self, now: i64, wall: i64, uptime: u64) -> Option<Action> {
+        self.ticks += 1;
+        let silent = |last: Option<i64>, limit: i64| last.is_some_and(|t| now - t > limit * SECOND);
+        if silent(self.last_ecg, 3) && !self.ecg_gap_logged {
+            self.ecg_gap_logged = true;
+            self.ecg_ready = false;
+            self.event(
+                now,
+                "ecg_notifications_missing",
+                "No ECG for more than 3 seconds",
+            );
+        }
+        if silent(self.last_hr, 4) && !self.hr_gap_logged {
+            self.hr_gap_logged = true;
+            self.event(
+                now,
+                "hr_notifications_missing",
+                "No HR for more than 4 seconds",
+            );
+        }
+        let mut action = None;
+        if self.connected && silent(self.last_hr, 12) {
+            self.last_hr = None;
+            self.event(
+                now,
+                "reconnect_requested",
+                "HR stream stalled for more than 12 seconds",
+            );
+            action = Some(Action::Reconnect);
+        }
+        if self.ticks % 5 == 0 {
+            let sync = self.ticks % 50 == 0;
+            self.write(now, |r| {
+                // Due secondi per gli R-R in ritardo prima di chiudere la finestra.
+                for window in r.accumulator.advance(now - 2 * SECOND) {
+                    r.writer.window(&window)?;
+                }
+                r.writer.flush(sync)
+            });
+            if sync {
+                self.clock_row(now, wall, uptime);
+            }
+        }
+        action
+    }
+
+    /// Avvia una sessione in una cartella nuova dentro `parent`.
+    pub fn start(
+        &mut self,
+        now: i64,
+        wall: i64,
+        uptime: u64,
+        parent: &Path,
+        info: &SessionInfo,
+    ) -> Result<PathBuf, String> {
+        if !self.can_start() {
+            return Err("Attendi ECG e battito prima di registrare.".into());
+        }
+        self.error = None;
+        let writer = match SessionWriter::new(parent, now, &self.device, info) {
+            Ok(writer) => writer,
+            Err(error) => {
+                self.disk_failure(now, error);
+                return Err(self.error.clone().unwrap_or_default());
+            }
+        };
+        let folder = writer.directory().to_path_buf();
+        self.recording = Some(Recording {
+            writer,
+            accumulator: WindowAccumulator::new(now),
+        });
+        (self.samples, self.beats) = (0, 0);
+        let detail = format!(
+            "firmware={}; Mac/PAP same local clock assumed; NN not verified",
+            self.firmware
+        );
+        self.event(now, "recording_started", &detail);
+        self.clock_row(now, wall, uptime);
+        match &self.error {
+            Some(error) => Err(error.clone()),
+            None => Ok(folder),
+        }
+    }
+
+    pub fn stop(&mut self, now: i64) -> Result<(), String> {
+        let Some(mut r) = self.recording.take() else {
+            return Ok(());
+        };
+        let detail = format!("ecg_samples={}; rr_intervals={}", self.samples, self.beats);
+        let mut close = || -> io::Result<()> {
+            for window in r.accumulator.advance(now) {
+                r.writer.window(&window)?;
+            }
+            // L'ultimo tratto, parziale, senza metriche qualificate.
+            if let Some(window) = r.accumulator.partial(now) {
+                r.writer.window(&window)?;
+            }
+            r.writer.event(now, "recording_stopped", &detail)?;
+            r.writer.finish(now, "completed")
+        };
+        close().map_err(|error| {
+            let text = format!(
+                "Impossibile chiudere i file: {error}. Conserva la cartella della sessione."
+            );
+            self.error = Some(text.clone());
+            text
+        })
+    }
+
+    pub fn can_start(&self) -> bool {
+        self.recording.is_none() && self.connected && self.ecg_ready && self.hr_seen
+    }
+
+    pub fn ecg_ready(&self) -> bool {
+        self.ecg_ready
+    }
+
+    pub fn recording(&self) -> bool {
+        self.recording.is_some()
+    }
+
+    /// Secondi dall'avvio, se si sta registrando.
+    pub fn elapsed_s(&self, now: i64) -> Option<i64> {
+        let r = self.recording.as_ref()?;
+        Some(((now - r.writer.start_ns()) / SECOND).max(0))
+    }
+
+    pub fn samples(&self) -> u64 {
+        self.samples
+    }
+
+    pub fn beats(&self) -> u64 {
+        self.beats
+    }
+
+    /// Ultimo errore di disco; resta fino al prossimo avvio.
+    pub fn failure(&self) -> Option<&str> {
+        self.error.as_deref()
+    }
+
+    fn reset_transport(&mut self) {
+        self.timeline = EcgTimeline::default();
+        self.rr_timeline = RrTimeline::default();
+        self.screen = RrScreen::default();
+        (self.last_ecg, self.last_hr) = (None, None);
+        (self.ecg_ready, self.hr_seen) = (false, false);
+        (self.ecg_gap_logged, self.hr_gap_logged) = (false, false);
+    }
+
+    fn write(&mut self, now: i64, op: impl FnOnce(&mut Recording) -> io::Result<()>) {
+        if let Some(Err(error)) = self.recording.as_mut().map(op) {
+            self.disk_failure(now, error);
+        }
+    }
+
+    fn event(&mut self, now: i64, name: &str, detail: &str) {
+        self.write(now, |r| r.writer.event(now, name, detail));
+    }
+
+    fn clock_row(&mut self, now: i64, wall: i64, uptime: u64) {
+        let optional = |v: Option<i64>| v.map(|v| v.to_string()).unwrap_or_default();
+        let fields = [
+            now.to_string(),
+            utc(now),
+            wall.to_string(),
+            uptime.to_string(),
+            optional(self.timeline.previous_sensor()),
+            optional(self.timeline.offset_ns()),
+            self.segment.to_string(),
+        ];
+        let fields: Vec<&str> = fields.iter().map(String::as_str).collect();
+        self.write(now, |r| r.writer.row(Stream::Clock, now, &fields));
+        let drift = wall - now;
+        if drift.abs() > 250_000_000 && now - self.last_clock_warning > 60 * SECOND {
+            self.last_clock_warning = now;
+            let detail = format!("wall-minus-monotonic-anchor-ns={drift}; timeline retained");
+            self.event(now, "mac_clock_changed", &detail);
+        }
+    }
+
+    fn disk_failure(&mut self, now: i64, error: io::Error) {
+        self.error = Some(format!(
+            "Registrazione interrotta: {error}. Conserva la cartella della sessione e controlla lo spazio libero sul disco."
+        ));
+        if let Some(mut r) = self.recording.take() {
+            // Se anche la chiusura fallisce, resta lo stato "recording" su disco.
+            let _ = r.writer.finish(now, "write_error");
+        }
+    }
+}
