@@ -118,7 +118,6 @@ impl Recorder {
         if let Some(issue) = mapped.issue {
             self.event(now, issue, &format!("sensor_ns={}", frame.last_sensor_ns));
             self.segment += 1;
-            self.rr_timeline.reset();
             self.screen = RrScreen::default();
         }
         self.last_ecg = Some(now);

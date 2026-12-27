@@ -50,5 +50,8 @@ Uguali a PolarPAP:
 - Una sessione interrotta (uscita forzata, mancanza di corrente) lascia CSV leggibili ma senza `end_unix_ns`, e Sleep Guardian la rifiuta.
 - Le ultime righe non ancora passate al sistema (fino a circa un secondo) si perdono con un'uscita forzata.
 - Le voci "Esci" del Dock e l'uscita dall'account chiudono la sessione senza chiedere conferma.
-- Se dei battiti si perdono con il collegamento attivo, quelli dei 5 secondi successivi hanno un orario stimato in anticipo, e una coppia di battiti successivi può scavalcare il buco.
 - Non ci sono ancora l'elenco degli eventi dal vivo e l'RMSSD a schermo.
+
+Solo di questa app:
+
+- Se dei battiti si perdono con il collegamento attivo, quelli successivi hanno un orario stimato in anticipo di quanto è lungo il vuoto. Dopo 5 secondi di ritardo continuo l'orario viene riancorato all'arrivo. Una differenza tra battiti successivi può scavalcare il vuoto ed entrare nell'HRV.

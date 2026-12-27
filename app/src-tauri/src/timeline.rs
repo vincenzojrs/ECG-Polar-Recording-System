@@ -1,4 +1,5 @@
-//! Orari di campioni e battiti e filtro R-R, come in Sources/SignalCore.swift.
+//! Orari dei campioni ECG e filtro R-R come in Sources/SignalCore.swift. Gli orari dei
+//! battiti seguono invece una regola propria: non tornano indietro.
 
 use crate::signal::EcgFrame;
 
@@ -109,7 +110,6 @@ impl RrTimeline {
     /// Riparte dopo un'interruzione, senza dimenticare l'ultimo battito.
     pub fn reset(&mut self) {
         self.after_reset = true;
-        self.late_since_ns = None;
     }
 
     /// Orari stimati dei battiti e se è stato necessario riancorarli all'arrivo.

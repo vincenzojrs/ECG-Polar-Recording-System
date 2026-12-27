@@ -81,10 +81,11 @@ fn validate(folder: &Path, live: bool) {
 /// Differenze volute dai file Swift (PP-19, piano del ticket). Righe contate da 1,
 /// con l'intestazione: (file, prima, ultima, scostamento dell'orario in ns, del segmento).
 const SHIFTED: &[(&str, usize, usize, i64, i64)] = &[
-    // Dopo l'azzeramento per i buchi ECG: max(arrivo, ultimo battito + durate).
-    ("000_rr.csv", 5, 101, 45_117_188, 0),
+    // Buchi ECG: Swift riparte dall'arrivo, qui la somma delle durate continua.
+    ("000_rr.csv", 4, 4, -1_144_882_812, 0),
+    ("000_rr.csv", 5, 101, -1_099_765_624, 0),
     // Primo riaggancio rinviato di 5 s.
-    ("000_rr.csv", 102, 106, -4_954_781_233, -1),
+    ("000_rr.csv", 102, 106, -6_099_664_045, -1),
     ("000_rr.csv", 107, 295, 29_835_937, 0),
     // Il secondo riaggancio di Swift non serve più.
     ("000_rr.csv", 296, 317, 475_789_098, -1),
@@ -97,7 +98,8 @@ const SHIFTED: &[(&str, usize, usize, i64, i64)] = &[
     ("001_clock.csv", 2, 7, 0, -1),
     ("001_ecg.csv", 2, 37, 0, -1),
     ("001_hr.csv", 2, 62, 0, -1),
-    ("001_rr.csv", 2, 62, 0, -1),
+    // Stesso motivo dei buchi ECG, sul buco dopo la riconnessione.
+    ("001_rr.csv", 2, 62, -44_664_055, -1),
 ];
 
 /// Righe di eventi e HRV diverse, per intero; `None` se la riga Swift sparisce.

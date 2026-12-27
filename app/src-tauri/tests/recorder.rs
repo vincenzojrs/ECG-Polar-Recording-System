@@ -349,6 +349,15 @@ fn errore_di_disco_non_diventa_stop_automatico() {
     assert!(recorder.failure().is_some());
 }
 
+/// Orari dei battiti scritti nel file.
+fn rr_times(folder: &std::path::Path) -> Vec<i64> {
+    read(folder, "000_rr.csv")
+        .lines()
+        .skip(1)
+        .map(|l| l.split(',').next().unwrap().parse().unwrap())
+        .collect()
+}
+
 #[test]
 fn orari_rr_crescenti_dopo_discontinuita_e_riconnessione() {
     let temp = TempDir::new();
@@ -368,18 +377,26 @@ fn orari_rr_crescenti_dopo_discontinuita_e_riconnessione() {
     burst(&mut recorder, 4200);
     recorder.stop(at(5000)).unwrap();
     assert!(read(&folder, "000_events.csv").contains("ecg_gap_or_clock_discontinuity"));
-    let times: Vec<i64> = read(&folder, "000_rr.csv")
-        .lines()
-        .skip(1)
-        .map(|l| {
-            l.split(',')
-                .next()
-                .unwrap()
-                .trim_matches('"')
-                .parse()
-                .unwrap()
-        })
-        .collect();
+    let times = rr_times(&folder);
     assert_eq!(times.len(), 12);
     assert!(times.is_sorted(), "{times:?}");
+}
+
+#[test]
+fn raffica_rr_dopo_un_buco_ecg_mantiene_gli_orari_veri() {
+    let temp = TempDir::new();
+    let mut recorder = ready();
+    let folder = start(&mut recorder, &temp);
+    recorder.hr(at(3600), &beat());
+    recorder.hr(at(4600), &beat());
+    // Blocco di 10 s: tornano l'ECG, con un buco, e poi insieme i battiti dal 5600 al 14600.
+    recorder.ecg(at(15_000), &frame(60));
+    for k in 0..10 {
+        recorder.hr(at(15_000 + k), &beat());
+    }
+    recorder.hr(at(15_600), &beat());
+    recorder.stop(at(16_000)).unwrap();
+    assert!(read(&folder, "000_events.csv").contains("ecg_gap_or_clock_discontinuity"));
+    let expected: Vec<i64> = (0..13).map(|k| at(3600 + k * 1000)).collect();
+    assert_eq!(rr_times(&folder), expected);
 }
