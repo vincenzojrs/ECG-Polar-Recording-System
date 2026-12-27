@@ -6,9 +6,39 @@ Apri `index.html` in un browser. Non serve la rete. I collegamenti tra le scherm
 
 - Colori, caratteri e spaziature non sono decisi: se ne occupa PP-18 (#20).
 
-![Registrazione in corso](screenshot/Reg-InCorso.png)
+## Screenshot
 
-Altri screenshot in [`screenshot/`](screenshot).
+**Registrazione**
+
+| Pronta | In corso |
+|---|---|
+| ![Pronta](screenshot/Reg-Pronta.png) | ![In corso](screenshot/Reg-InCorso.png) |
+
+| Segnale non valido: rumore | Terminata |
+|---|---|
+| ![Segnale non valido: rumore](screenshot/Reg-Rumore.png) | ![Terminata](screenshot/Reg-Terminata.png) |
+
+**Consultazione**
+
+| Elenco sessioni | Dettaglio di una notte |
+|---|---|
+| ![Elenco sessioni](screenshot/Cons-Elenco.png) | ![Dettaglio di una notte](screenshot/Cons-Dettaglio.png) |
+
+**Postprocessing**
+
+| Annotazioni | Anomalie |
+|---|---|
+| ![Annotazioni](screenshot/Post-Annotazioni.png) | ![Anomalie](screenshot/Post-Anomalie.png) |
+
+| Esportazione EDF+ |
+|---|
+| ![Esportazione EDF+](screenshot/Post-Esportazione.png) |
+
+**Shift**
+
+| Anteprima |
+|---|
+| ![Anteprima](screenshot/Shift-Anteprima.png) |
 
 ## Da sapere
 
