@@ -92,6 +92,10 @@ function recording(r) {
   const error = r.errore ?? failed;
   $("errore-file").hidden = !error;
   text($("errore-file"), error);
+  $("segnale").hidden = !r.segnale;
+  text($("segnale"), r.segnale ? `Dati non validi: ${r.segnale}. Dopo 15 minuti la registrazione si chiude da sola.` : "");
+  $("avviso").hidden = !r.avviso;
+  text($("avviso"), r.avviso ?? "");
 }
 
 function render(view) {

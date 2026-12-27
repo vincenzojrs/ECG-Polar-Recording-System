@@ -1,6 +1,7 @@
 mod common;
 
 use common::{info, json, read, TempDir};
+use polarpap::quality::Reason;
 use polarpap::recorder::{Action, Recorder};
 use polarpap::signal::{EcgFrame, HrPacket};
 use std::path::PathBuf;
@@ -164,4 +165,186 @@ fn cartella_non_scrivibile() {
         .is_err());
     assert!(!recorder.recording());
     assert!(recorder.failure().is_some() && recorder.can_start());
+}
+
+/// Pacchetto `i` con un segnale regolare, o con rumore di ±300 µV.
+fn signal(i: i64, noisy: bool) -> EcgFrame {
+    let sample = |n: i64| match (noisy, n % 130, n % 2) {
+        (true, _, 0) => -300,
+        (true, _, _) => 300,
+        (false, 65, _) => 1000,
+        (false, _, odd) => odd as i32 * 10,
+    };
+    EcgFrame {
+        microvolts: (i * 36..(i + 1) * 36).map(sample).collect(),
+        ..frame(i)
+    }
+}
+
+/// Pacchetti ECG, battito e passi del motore per i pacchetti `range`.
+fn feed(recorder: &mut Recorder, range: std::ops::Range<i64>, noisy: bool) {
+    for i in range {
+        recorder.ecg(at(i * 277), &signal(i, noisy));
+        recorder.hr(at(i * 277), &beat());
+        recorder.tick(at(i * 277), at(i * 277), 0);
+    }
+}
+
+/// Passi ogni 200 ms finché il motore chiede lo stop; restituisce quando.
+fn auto_stop_at(recorder: &mut Recorder, from: i64) -> Option<i64> {
+    (1..=5000)
+        .map(|k| from + k * 200)
+        .find(|&ms| matches!(recorder.tick(at(ms), at(ms), 0), Some(Action::AutoStop)))
+}
+
+#[test]
+fn inizio_e_fine_del_tratto_sono_negli_eventi() {
+    let temp = TempDir::new();
+    let mut recorder = ready();
+    let folder = start(&mut recorder, &temp);
+    feed(&mut recorder, 11..60, true);
+    assert_eq!(recorder.signal_problem(), Some(Reason::Noise));
+    feed(&mut recorder, 60..110, false);
+    assert_eq!(recorder.signal_problem(), None);
+    recorder.stop(at(110 * 277)).unwrap();
+    let events = read(&folder, "000_events.csv");
+    for name in [
+        "\"invalid_data_start\",\"reason=noise; since_unix_ns=",
+        "\"invalid_data_end\",\"since_unix_ns=",
+    ] {
+        assert_eq!(events.matches(name).count(), 1, "{events}");
+    }
+}
+
+#[test]
+fn rr_irregolari_con_ecg_regolare_nessun_evento() {
+    let temp = TempDir::new();
+    let mut recorder = ready();
+    let folder = start(&mut recorder, &temp);
+    for i in 11..200 {
+        // R-R alternati di 600 e 1100 ms (614 e 1126 in 1/1024 di secondo).
+        let rr: u16 = if i % 2 == 0 { 614 } else { 1126 };
+        let [low, high] = rr.to_le_bytes();
+        recorder.ecg(at(i * 277), &signal(i, false));
+        recorder.hr(
+            at(i * 277),
+            &HrPacket::decode(&[0x10, 60, low, high]).unwrap(),
+        );
+        recorder.tick(at(i * 277), at(i * 277), 0);
+    }
+    recorder.stop(at(200 * 277)).unwrap();
+    let events = read(&folder, "000_events.csv");
+    assert!(!events.contains("invalid_data_start"), "{events}");
+}
+
+#[test]
+fn stop_automatico_a_fascia_scollegata() {
+    let temp = TempDir::new();
+    let mut recorder = ready();
+    let folder = start(&mut recorder, &temp);
+    feed(&mut recorder, 11..40, false);
+    let last_ecg = 39 * 277;
+    recorder.disconnected(at(last_ecg + 100), "Disconnected");
+    let stop = auto_stop_at(&mut recorder, last_ecg);
+    assert_eq!(stop, Some(last_ecg + 900_000));
+    recorder.auto_stop(at(last_ecg + 900_000)).unwrap();
+    assert!(!recorder.recording());
+    assert_eq!(recorder.signal_problem(), None);
+    let session = json(&folder);
+    assert_eq!(session["status"], "completed");
+    assert_eq!(
+        session["end_unix_ns"],
+        at(last_ecg + 900_000).to_string().as_str()
+    );
+    let events = read(&folder, "000_events.csv");
+    let row = format!(
+        "\"auto_stop\",\"15 minutes without valid data; since_unix_ns={}\"",
+        at(last_ecg)
+    );
+    let auto = events.find(&row).expect(&events);
+    assert!(
+        auto < events.find("\"recording_stopped\"").unwrap(),
+        "{events}"
+    );
+}
+
+#[test]
+fn stop_manuale_chiude_il_tratto() {
+    let temp = TempDir::new();
+    let mut recorder = ready();
+    let folder = start(&mut recorder, &temp);
+    feed(&mut recorder, 11..60, true);
+    recorder.stop(at(60 * 277)).unwrap();
+    let events = read(&folder, "000_events.csv");
+    let row = "\"invalid_data_end\",\"session_closed\"";
+    assert_eq!(events.matches(row).count(), 1, "{events}");
+}
+
+#[test]
+fn nuova_registrazione_riparte_da_zero() {
+    let temp = TempDir::new();
+    let mut recorder = ready();
+    start(&mut recorder, &temp);
+    recorder.disconnected(at(3000), "Disconnected");
+    let stopped = auto_stop_at(&mut recorder, 3000).unwrap();
+    recorder.auto_stop(at(stopped)).unwrap();
+
+    recorder.connected(at(stopped), "SYNTHETIC H10");
+    for i in 0..10 {
+        recorder.ecg(at(stopped + i * 277), &signal(i, false));
+    }
+    recorder.hr(at(stopped + 2600), &beat());
+    recorder
+        .start(at(stopped + 2800), at(stopped + 2800), 0, &temp.0, &info())
+        .unwrap();
+    assert!(!matches!(
+        recorder.tick(at(stopped + 3000), at(stopped + 3000), 0),
+        Some(Action::AutoStop)
+    ));
+    assert_eq!(recorder.signal_problem(), None);
+}
+
+#[test]
+fn contatto_assente_apre_un_tratto_e_il_ricollegamento_lo_dimentica() {
+    let temp = TempDir::new();
+    let mut recorder = ready();
+    let folder = start(&mut recorder, &temp);
+    // Contatto previsto dalla fascia ma non rilevato.
+    let loose = HrPacket::decode(&[0x14, 60, 0, 4]).unwrap();
+    for i in 11..40 {
+        recorder.ecg(at(i * 277), &signal(i, false));
+        recorder.hr(at(i * 277), &loose);
+        recorder.tick(at(i * 277), at(i * 277), 0);
+    }
+    assert_eq!(recorder.signal_problem(), Some(Reason::NoContact));
+
+    // Dopo il ricollegamento, prima del nuovo battito, il contatto di prima non vale più.
+    recorder.disconnected(at(40 * 277), "Disconnected");
+    recorder.connected(at(41 * 277), "SYNTHETIC H10");
+    for i in 41..80 {
+        recorder.ecg(at(i * 277), &signal(i, false));
+        recorder.tick(at(i * 277), at(i * 277), 0);
+    }
+    assert_eq!(recorder.signal_problem(), None);
+    recorder.stop(at(80 * 277)).unwrap();
+    let events = read(&folder, "000_events.csv");
+    let row = "\"invalid_data_start\",\"reason=no_contact; since_unix_ns=";
+    assert_eq!(events.matches(row).count(), 1, "{events}");
+}
+
+#[test]
+fn errore_di_disco_non_diventa_stop_automatico() {
+    let temp = TempDir::new();
+    let mut recorder = ready();
+    let folder = start(&mut recorder, &temp);
+    std::fs::write(folder.join("001_events.csv"), "intatto").unwrap();
+    recorder.disconnected(at(2900), "Disconnected");
+    // Un'ora dopo senza ECG: lo stop sarebbe dovuto, ma la scrittura fallisce prima.
+    let late = at(2800) + HOUR;
+    assert!(!matches!(
+        recorder.tick(late, late, 0),
+        Some(Action::AutoStop)
+    ));
+    assert!(!recorder.recording());
+    assert!(recorder.failure().is_some());
 }

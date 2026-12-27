@@ -1,6 +1,7 @@
 pub mod arrivals;
 pub mod hrv;
 pub mod pmd;
+pub mod quality;
 pub mod recorder;
 pub mod session;
 pub mod signal;
