@@ -10,6 +10,7 @@ use btleplug::platform::{Adapter, Manager, Peripheral, PeripheralId};
 use futures::StreamExt;
 use polarpap::arrivals::Arrivals;
 use polarpap::pmd::{Pmd, STOP_ECG};
+use polarpap::quality::Reason;
 use polarpap::recorder::{Action, Recorder};
 use polarpap::session::SessionInfo;
 use polarpap::signal::{EcgFrame, HrPacket};
@@ -110,6 +111,8 @@ struct Inner {
     reconnect: bool,
     device_id: String,
     folder: Option<PathBuf>,
+    /// Perché l'ultima registrazione si è chiusa da sola; fino alla successiva.
+    notice: Option<String>,
 }
 
 impl Inner {
@@ -139,6 +142,7 @@ impl Default for App {
                 reconnect: false,
                 device_id: String::new(),
                 folder: None,
+                notice: None,
             }),
             clock: Clock::new(),
         }
@@ -154,6 +158,8 @@ pub struct Registration {
     campioni: u64,
     battiti: u64,
     errore: Option<String>,
+    segnale: Option<&'static str>,
+    avviso: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -205,6 +211,13 @@ impl App {
                 campioni: recorder.samples(),
                 battiti: recorder.beats(),
                 errore: recorder.failure().map(str::to_string),
+                segnale: recorder.signal_problem().map(|reason| match reason {
+                    Reason::NoContact => "contatto assente",
+                    Reason::MissingData => "nessun ECG",
+                    Reason::Flat => "segnale piatto",
+                    Reason::Noise => "rumore",
+                }),
+                avviso: inner.notice.clone(),
             },
         }
     }
@@ -234,6 +247,7 @@ impl App {
         inner
             .recorder
             .start(now, wall_ns(), uptime, &parent, &info)?;
+        inner.notice = None;
         inner.view.stato = recording_status();
         Ok(())
     }
@@ -253,8 +267,17 @@ impl App {
     fn tick(&self) {
         let mut inner = self.lock();
         let (now, uptime) = (self.clock.now(), self.clock.uptime());
-        if let Some(Action::Reconnect) = inner.recorder.tick(now, wall_ns(), uptime) {
-            inner.reconnect = true;
+        match inner.recorder.tick(now, wall_ns(), uptime) {
+            Some(Action::Reconnect) => inner.reconnect = true,
+            Some(Action::AutoStop) => {
+                // Un errore di chiusura resta nel motore e viene mostrato a schermo.
+                if inner.recorder.auto_stop(now).is_ok() {
+                    inner.notice = Some(auto_stop_notice(now));
+                }
+                // Scollegare ferma i tentativi: la sessione è finita.
+                self.drop_link(&mut inner);
+            }
+            None => {}
         }
     }
 
@@ -285,6 +308,10 @@ impl App {
         if !inner.view.collegata || inner.recorder.recording() {
             return;
         }
+        self.drop_link(&mut inner);
+    }
+
+    fn drop_link(&self, inner: &mut Inner) {
         inner.begin();
         inner.stop = None;
         if inner.recorder.is_connected() {
@@ -294,6 +321,17 @@ impl App {
         }
         inner.view = View::new(disconnected("Fascia scollegata."));
     }
+}
+
+/// Ora locale della chiusura.
+fn auto_stop_notice(now: i64) -> String {
+    let time = jiff::Timestamp::from_nanosecond(now.into())
+        .map(|t| {
+            let local = jiff::tz::TimeZone::system().to_datetime(t);
+            format!("{:02}:{:02}", local.hour(), local.minute())
+        })
+        .unwrap_or_default();
+    format!("Registrazione chiusa da sola alle {time}: 15 minuti senza dati validi. I file sono salvati.")
 }
 
 pub fn run_clock(app: Arc<App>) {
