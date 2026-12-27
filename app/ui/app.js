@@ -176,8 +176,11 @@ function events(r) {
 }
 
 // Senza un messaggio nuovo resta quello di un nome non ancora salvato.
-function noteError(message) {
-  message ||= [...rows.values()].find(({ input }) => input.dataset.error)?.input.dataset.error ?? "";
+// L'invito a ripetere "Ferma" sta fuori da `dataset.error`: un nuovo tentativo non lo cancella.
+function noteError(message, input) {
+  if (!message) input ??= [...rows.values()].find((row) => row.input.dataset.error)?.input;
+  message ||= input?.dataset.error ?? "";
+  if (input?.dataset.warned) message += ' Premi di nuovo "Ferma registrazione" per fermare senza quel nome.';
   $("errore-annotazione").hidden = !message;
   text($("errore-annotazione"), message);
 }
@@ -188,6 +191,7 @@ let saving = Promise.resolve();
 function saveName(input, id) {
   const name = input.value;
   if (name === input.dataset.saved) {
+    delete input.dataset.warned;
     if (!input.dataset.error) return;
     delete input.dataset.error;
     return noteError("");
@@ -202,7 +206,7 @@ function saveName(input, id) {
         delete input.dataset.warned;
         noteError("");
       },
-      (error) => noteError((input.dataset.error = String(error))),
+      (error) => noteError((input.dataset.error = String(error)), input),
     );
 }
 
@@ -212,8 +216,7 @@ function holdStop() {
   const fresh = unsaved.filter(({ input }) => !input.dataset.warned);
   for (const { input } of fresh) {
     input.dataset.warned = "si";
-    input.dataset.error += ' Premi di nuovo "Ferma registrazione" per fermare senza quel nome.';
-    noteError(input.dataset.error);
+    noteError(input.dataset.error, input);
   }
   if (fresh.length) throw "";
   failed = unsaved.map(({ input }) => `Nome non salvato per l'annotazione delle ${input.dataset.at}: "${input.value}".`).join(" ");
@@ -258,10 +261,10 @@ function noteRow({ id, ora_ms }) {
     } catch (error) {
       return noteError(String(error));
     }
-    noteError("");
     const next = row.nextElementSibling ?? row.previousElementSibling;
     rows.delete(id);
     row.remove();
+    noteError("");
     (next?.querySelector("input") ?? $("segna")).focus();
   });
   confirm.hidden = cancel.hidden = true;
@@ -312,7 +315,9 @@ function recording(r) {
   const counts = `${r.campioni} campioni ECG, ${r.battiti} battiti`;
   text($("conteggi"), counts);
   $("conteggi").hidden = r.inizio_ms === null;
-  const error = r.errore ?? failed;
+  // Uno stop fallito non copre il nome perso; un testo già contenuto nell'altro non si ripete.
+  const stopped = r.errore ?? "";
+  const error = stopped.includes(failed) ? stopped : failed.includes(stopped) ? failed : `${stopped} ${failed}`;
   $("errore-file").hidden = !error;
   text($("errore-file"), error);
   $("segnale").hidden = !r.segnale;
