@@ -362,7 +362,7 @@ impl Copies {
                 let mut failures = failures.lock().unwrap_or_else(|e| e.into_inner());
                 failures.push(CopyFailure {
                     session: session.to_string_lossy().into_owned(),
-                    reason: message(error),
+                    reason: failure_reason(error, source.join(ANNOTATIONS).exists()),
                 });
             }
             let _ = slot.set(copy);
@@ -406,6 +406,15 @@ fn message(error: &io::Error) -> String {
     }
 }
 
+/// Il motivo in elenco: se rimanda a PolarPAP, avvisa di ciò che la sua copia non ha.
+fn failure_reason(error: &io::Error, annotated: bool) -> String {
+    let mut reason = message(error);
+    if annotated && error.kind() == io::ErrorKind::StorageFull {
+        reason.push_str(" La copia fatta con PolarPAP non contiene le annotazioni.");
+    }
+    reason
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -422,5 +431,14 @@ mod tests {
             "Spazio su disco insufficiente per la copia: liberalo e creala con PolarPAP."
         );
         assert_eq!(message(&invalid("altro motivo")), "altro motivo");
+        assert_eq!(
+            failure_reason(&full, true),
+            "Spazio su disco insufficiente per la copia: liberalo e creala con PolarPAP. La copia fatta con PolarPAP non contiene le annotazioni."
+        );
+        assert_eq!(failure_reason(&full, false), message(&full));
+        assert_eq!(
+            failure_reason(&invalid("altro motivo"), true),
+            "altro motivo"
+        );
     }
 }

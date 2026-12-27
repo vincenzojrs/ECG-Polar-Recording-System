@@ -175,7 +175,9 @@ function events(r) {
   $("eventi").replaceChildren(...rows);
 }
 
+// Senza un messaggio nuovo resta quello di un nome non ancora salvato.
 function noteError(message) {
+  message ||= [...rows.values()].find(({ input }) => input.dataset.error)?.input.dataset.error ?? "";
   $("errore-annotazione").hidden = !message;
   text($("errore-annotazione"), message);
 }
@@ -185,16 +187,36 @@ function noteError(message) {
 let saving = Promise.resolve();
 function saveName(input, id) {
   const name = input.value;
-  if (name === input.dataset.saved) return;
+  if (name === input.dataset.saved) {
+    if (!input.dataset.error) return;
+    delete input.dataset.error;
+    return noteError("");
+  }
   saving = saving
-    .then(() => invoke("rename_annotation", { id, name }))
+    // Lo stesso testo può essere già in coda: si scrive una volta sola.
+    .then(() => name !== input.dataset.saved && invoke("rename_annotation", { id, name }))
     .then(
       () => {
         input.dataset.saved = name;
+        delete input.dataset.error;
+        delete input.dataset.warned;
         noteError("");
       },
-      (error) => noteError(String(error)),
+      (error) => noteError((input.dataset.error = String(error))),
     );
+}
+
+// Con un nome non salvato il primo "Ferma" non ferma; il secondo ferma e lo dice.
+function holdStop() {
+  const unsaved = [...rows.values()].filter(({ input }) => input.value !== input.dataset.saved);
+  const fresh = unsaved.filter(({ input }) => !input.dataset.warned);
+  for (const { input } of fresh) {
+    input.dataset.warned = "si";
+    input.dataset.error += ' Premi di nuovo "Ferma registrazione" per fermare senza quel nome.';
+    noteError(input.dataset.error);
+  }
+  if (fresh.length) throw "";
+  failed = unsaved.map(({ input }) => `Nome non salvato per l'annotazione delle ${input.dataset.at}: "${input.value}".`).join(" ");
 }
 
 function button(label, onClick) {
@@ -216,6 +238,7 @@ function noteRow({ id, ora_ms }) {
   input.placeholder = "Nome";
   input.autocomplete = "off";
   input.dataset.saved = "";
+  input.dataset.at = at;
   input.addEventListener("blur", () => saveName(input, id));
   input.addEventListener("keydown", (e) => e.key === "Enter" && saveName(input, id));
 
@@ -253,7 +276,6 @@ function annotations(r) {
   $("annotazione").classList.toggle("spento", !r.attiva);
   $("annotazione-spenta").hidden = r.attiva;
   $("annotazione-attiva").hidden = !r.attiva;
-  if (!r.attiva) noteError("");
   const ids = new Set(r.annotazioni.map((a) => a.id));
   for (const [id, { row }] of rows) {
     if (ids.has(id)) continue;
@@ -269,6 +291,7 @@ function annotations(r) {
     }
   }
   $("elenco-annotazioni").hidden = rows.size === 0;
+  if (!r.attiva) noteError("");
 }
 
 // Errore restituito dall'ultimo comando, finché non se ne preme un altro.
@@ -345,8 +368,11 @@ function render(view) {
 
   // Se il comando con il focus sparisce da solo, il focus passa a quello accanto.
   const gone = focused.tagName === "BUTTON" && (focused.hidden || focused.disabled);
-  // Lo stop spegne il riquadro Annotazione con tutto quello che contiene.
-  if (gone || (!r.attiva && annotating)) {
+  // Lo stop spegne il riquadro Annotazione. Chi stava scrivendo va sul titolo:
+  // su un pulsante, Invio o Spazio lo azionerebbero.
+  if (!r.attiva && annotating) {
+    $("titolo").focus();
+  } else if (gone) {
     $(r.attiva ? "stop" : view.ricerca ? "ferma" : view.collegata ? "scollega" : "cerca").focus();
   }
 
@@ -399,11 +425,15 @@ command("collega", "connect", () => ({ id: $("fasce").value }), "scollega");
 command("scollega", "disconnect", null, "cerca");
 command("scegli", "choose_folder", null, "registra");
 command("registra", "start_recording", () => ({ scartoS: offset() }), "stop");
-command("stop", "stop_recording", null, "registra");
+// Prima si ritenta di salvare i nomi: questo ascolto precede quello del comando.
+$("stop").addEventListener("click", () => rows.forEach(({ input }, id) => saveName(input, id)));
+command("stop", "stop_recording", holdStop, "registra");
 
+// Blocco a parte: "Ferma" premuto subito dopo non va perso.
+let noting = false;
 $("segna").addEventListener("click", async () => {
-  if (busy) return;
-  busy = true;
+  if (noting) return;
+  noting = true;
   try {
     const id = await invoke("annotate");
     noteError("");
@@ -412,7 +442,7 @@ $("segna").addEventListener("click", async () => {
   } catch (error) {
     noteError(String(error));
   } finally {
-    setTimeout(() => (busy = false), 500);
+    setTimeout(() => (noting = false), 500);
   }
 });
 
