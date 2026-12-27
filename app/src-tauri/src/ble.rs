@@ -752,6 +752,7 @@ impl App {
             if inner.recorder.is_connected() {
                 inner.recorder.disconnected(now, "Disconnected");
             }
+            let fasce = std::mem::take(&mut inner.view.fasce);
             inner.view = View::new(status(
                 "warn",
                 "Riconnessione",
@@ -761,6 +762,7 @@ impl App {
                 ),
             ));
             inner.view.collegata = true;
+            inner.view.fasce = fasce;
         });
     }
 }
@@ -1137,6 +1139,21 @@ mod tests {
         // Senza battito non c'è nemmeno l'R-R.
         view.hr(&HrPacket::decode(&[0x10, 0, 0, 4]).unwrap());
         assert_eq!(view.rr_ms, None);
+    }
+
+    #[test]
+    fn riconnessione_conserva_il_nome_della_fascia() {
+        let app = App::default();
+        app.lock().view.fasce.push(Device {
+            id: "a".into(),
+            nome: "Polar H10 SINTETICA".into(),
+            dbm: Some(-58),
+        });
+        let generation = app.lock().generation;
+        app.lost(generation, lost_link("La fascia si è disconnessa."));
+        let view = app.snapshot();
+        assert_eq!(view.view.fasce.len(), 1);
+        assert_eq!(view.view.fasce[0].nome, "Polar H10 SINTETICA");
     }
 
     #[test]

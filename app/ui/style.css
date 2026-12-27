@@ -9,7 +9,7 @@ aside { display: flex; flex-direction: column; gap: var(--spazio-6); padding: va
 nav { display: flex; flex-direction: column; gap: var(--spazio-1); }
 nav > * { display: flex; align-items: center; min-height: var(--spazio-8); padding: 0 var(--spazio-3); border-radius: var(--raggio-pillola); font-size: 15px; }
 nav [aria-current] { background: var(--accento-tenue); color: var(--accento-forte); font-weight: 600; box-shadow: inset 0 0 0 1px var(--accento-contorno); }
-nav button:disabled { background: none; border-color: transparent; text-align: left; }
+nav button:disabled { background: none; border: 0; padding: 0 var(--spazio-3); text-align: left; }
 aside .card { padding: var(--spazio-3); margin: 0; }
 aside h2 { font-size: 15px; margin: 0; }
 main { width: 100%; min-width: 0; max-width: var(--larghezza-pagina); margin: 0 auto; padding: var(--spazio-5) var(--spazio-7) var(--spazio-7); }

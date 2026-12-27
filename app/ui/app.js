@@ -121,10 +121,10 @@ function shift(r) {
   $("scarto").disabled = r.attiva;
   compact("riquadro-scarto", r.attiva, "scarto", "verso-spiegato");
   const typed = r.attiva ? r.scarto : typedOffset();
+  if (typed !== null) $("errore-scarto").hidden = true;
   $("scarto-impostato").hidden = typed === null;
   if (typed !== null) text($("scarto-impostato"), r.attiva ? signed(typed) : `Scarto impostato: ${signed(typed)}`);
   if (!r.attiva) return;
-  $("errore-scarto").hidden = true;
   const total = Math.abs(r.scarto);
   $("verso").value = r.scarto < 0 ? "-" : "+";
   $("ore").value = Math.floor(total / 3600);

@@ -3,8 +3,8 @@
 "Grigi e azzurro", comune a SleepGuardian e scelto dal proprietario il 27 dicembre 2026. Regole, componenti e catalogo stanno in [SleepGuardian, docs/design](https://github.com/vincenzojrs/SleepGuardian/tree/main/docs/design). Qui ci sono solo le scelte di PolarPAP. L'originale di questi token e di queste regole è ancora nella [PR #112 di vincenzojrs/SleepGuardian](https://github.com/vincenzojrs/SleepGuardian/pull/112), non su `main`.
 
 - **Valori:** `app/ui/tokens.css` e `app/ui/fonts/` sono copie identiche di quelli di SleepGuardian (`app/tokens.css`, `app/fonts/`). Si cambiano lì e poi si ricopiano. Nel resto dell'app nessun colore scritto a mano, nemmeno nel canvas.
-- **Azione principale:** "Registra". "Collega" è l'azione di contesto della scheda Fascia.
-- **Viste:** Registrazione, Consultazione, Postprocessing, Shift, in un menu a sinistra. Oggi esiste solo Registrazione, senza menu.
+- **Azione principale:** "Avvia registrazione". "Collega" è l'azione di contesto della scheda Fascia.
+- **Viste:** Registrazione, Consultazione, Postprocessing, Shift, in un menu a sinistra. Il menu c'è, ma oggi è attiva solo Registrazione: le altre voci sono disattivate.
 - **Dati:** ECG, battito, R-R e HRV in `dato-rosa`, che è un grigio. L'azzurro va su annotazioni e istante scelto.
 - **Carattere:** Plus Jakarta Sans, licenza SIL OFL 1.1 (`app/ui/fonts/OFL.txt`).
 
