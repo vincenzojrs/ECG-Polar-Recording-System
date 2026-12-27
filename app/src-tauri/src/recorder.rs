@@ -3,6 +3,7 @@
 //! `now` è in nanosecondi Unix, dall'orologio monotono ancorato all'avvio.
 
 use crate::hrv::{Beat, WindowAccumulator};
+use crate::quality::{Change, Quality, Reason};
 use crate::session::{number, utc, SessionInfo, SessionWriter, Stream};
 use crate::signal::{EcgFrame, HrPacket};
 use crate::system::Awake;
@@ -16,6 +17,8 @@ const SETUP_LIMIT: i64 = 35 * SECOND;
 
 pub enum Action {
     Reconnect,
+    /// Troppo a lungo senza dati validi: chiamare `auto_stop` e scollegare.
+    AutoStop,
 }
 
 struct Recording {
@@ -35,6 +38,7 @@ pub struct Recorder {
     timeline: EcgTimeline,
     rr_timeline: RrTimeline,
     screen: RrScreen,
+    quality: Quality,
     last_ecg: Option<i64>,
     last_hr: Option<i64>,
     ecg_ready: bool,
@@ -60,6 +64,7 @@ impl Default for Recorder {
             timeline: EcgTimeline::default(),
             rr_timeline: RrTimeline::default(),
             screen: RrScreen::default(),
+            quality: Quality::default(),
             last_ecg: None,
             last_hr: None,
             ecg_ready: false,
@@ -148,12 +153,19 @@ impl Recorder {
             Ok(())
         });
         self.samples += written;
+        if self.recording() {
+            let change = self.quality.samples(now, &frame.microvolts);
+            self.quality_event(now, change);
+        }
     }
 
     pub fn hr(&mut self, now: i64, packet: &HrPacket) {
         self.last_hr = Some(now);
         self.hr_seen = true;
         self.hr_gap_logged = false;
+        if self.recording() {
+            self.quality.contact(packet.contact);
+        }
         let contact = packet
             .contact
             .map_or_else(|| "unknown".to_string(), |c| c.to_string());
@@ -285,6 +297,13 @@ impl Recorder {
                 self.clock_row(now, wall, uptime);
             }
         }
+        if self.recording() {
+            let change = self.quality.step(now);
+            self.quality_event(now, change);
+            if self.quality.expired(now) {
+                action = Some(Action::AutoStop);
+            }
+        }
         action
     }
 
@@ -315,6 +334,7 @@ impl Recorder {
             _awake: Awake::new(),
         });
         (self.samples, self.beats) = (0, 0);
+        self.quality.start(now);
         let detail = format!(
             "firmware={}; Mac/PAP same local clock assumed; NN not verified",
             self.firmware
@@ -328,6 +348,18 @@ impl Recorder {
     }
 
     pub fn stop(&mut self, now: i64) -> Result<(), String> {
+        self.close(now, None)
+    }
+
+    /// Chiude la sessione come completata, con il motivo negli eventi.
+    pub fn auto_stop(&mut self, now: i64) -> Result<(), String> {
+        let since = self.quality.counting_since().unwrap_or(now);
+        let reason = format!("15 minutes without valid data; since_unix_ns={since}");
+        self.close(now, Some(&reason))
+    }
+
+    fn close(&mut self, now: i64, auto: Option<&str>) -> Result<(), String> {
+        let open = self.quality.invalid().is_some();
         let Some(mut r) = self.recording.take() else {
             return Ok(());
         };
@@ -339,6 +371,12 @@ impl Recorder {
             // L'ultimo tratto, parziale, senza metriche qualificate.
             if let Some(window) = r.accumulator.partial(now) {
                 r.writer.window(&window)?;
+            }
+            if open {
+                r.writer.event(now, "invalid_data_end", "session_closed")?;
+            }
+            if let Some(reason) = auto {
+                r.writer.event(now, "auto_stop", reason)?;
             }
             r.writer.event(now, "recording_stopped", &detail)?;
             r.writer.finish(now, "completed")
@@ -375,6 +413,11 @@ impl Recorder {
         Some(((now - r.writer.start_ns()) / SECOND).max(0))
     }
 
+    /// Motivo del tratto non valido in corso, solo in registrazione.
+    pub fn signal_problem(&self) -> Option<Reason> {
+        self.quality.invalid().filter(|_| self.recording())
+    }
+
     pub fn samples(&self) -> u64 {
         self.samples
     }
@@ -393,6 +436,7 @@ impl Recorder {
         self.timeline = EcgTimeline::default();
         self.rr_timeline = RrTimeline::default();
         self.screen = RrScreen::default();
+        self.quality.link_reset();
         (self.last_ecg, self.last_hr) = (None, None);
         (self.ecg_ready, self.hr_seen) = (false, false);
         (self.ecg_gap_logged, self.hr_gap_logged) = (false, false);
@@ -406,6 +450,20 @@ impl Recorder {
 
     fn event(&mut self, now: i64, name: &str, detail: &str) {
         self.write(now, |r| r.writer.event(now, name, detail));
+    }
+
+    fn quality_event(&mut self, now: i64, change: Option<Change>) {
+        match change {
+            Some(Change::Started { reason, since }) => {
+                let detail = format!("reason={}; since_unix_ns={since}", reason.as_str());
+                self.event(now, "invalid_data_start", &detail);
+            }
+            Some(Change::Ended { since }) => {
+                let detail = format!("since_unix_ns={since}");
+                self.event(now, "invalid_data_end", &detail);
+            }
+            None => {}
+        }
     }
 
     fn clock_row(&mut self, now: i64, wall: i64, uptime: u64) {

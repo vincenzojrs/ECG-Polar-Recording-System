@@ -95,7 +95,15 @@ fn file_identici_a_quelli_dell_app_swift() {
     got.sort();
     assert_eq!(got, names);
     for name in names.iter().filter(|n| n.ends_with(".csv")) {
-        let (want, have) = (read(&expected, name), read(&folder, name));
+        let (want, mut have) = (read(&expected, name), read(&folder, name));
+        // L'app Swift non scrive questi eventi: si tolgono solo queste righe.
+        if name.ends_with("_events.csv") {
+            let new = ["invalid_data_start", "invalid_data_end", "auto_stop"];
+            have = have
+                .split_inclusive('\n')
+                .filter(|l| !new.iter().any(|e| l.contains(&format!("\"{e}\""))))
+                .collect();
+        }
         for (i, (w, h)) in want.lines().zip(have.lines()).enumerate() {
             assert_eq!(h, w, "{name}, riga {}", i + 1);
         }
