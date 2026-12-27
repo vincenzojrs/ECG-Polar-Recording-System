@@ -4,6 +4,7 @@ pub mod pmd;
 pub mod quality;
 pub mod recorder;
 pub mod session;
+pub mod shift;
 pub mod signal;
 pub mod system;
 pub mod timeline;

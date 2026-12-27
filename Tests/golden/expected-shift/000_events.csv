@@ -1,0 +1,25 @@
+timestamp_unix_ns,timestamp_utc,event,detail
+1789999858123456768,2026-09-21T14:10:58.123Z,recording_started,firmware=5.0.0; Mac/PAP same local clock assumed; NN not verified
+1789999861523456768,2026-09-21T14:11:01.523Z,ecg_gap_or_clock_discontinuity,sensor_ns=600006161538463
+1789999862123456768,2026-09-21T14:11:02.123Z,sensor_clock_reset,sensor_ns=5276923077
+1789999865523456768,2026-09-21T14:11:05.523Z,ecg_notifications_missing,No ECG for more than 3 seconds
+1789999885323456768,2026-09-21T14:11:25.323Z,bluetooth_or_parse_error,Connection setup timed out; retrying.
+1789999962523456768,2026-09-21T14:12:42.523Z,hr_notifications_missing,No HR for more than 4 seconds
+1789999964442456768,2026-09-21T14:12:44.442Z,rr_time_reanchor,BLE timing gap; new beat-time estimate
+1790000160623456768,2026-09-21T14:16:00.623Z,rr_time_reanchor,BLE timing gap; new beat-time estimate
+1790000160623456768,2026-09-21T14:16:00.623Z,hrv_late_rr,RR remains in raw CSV but arrived after its HRV window was closed
+1790000179123456768,2026-09-21T14:16:19.123Z,disconnected,Connection lost
+1790000360123456768,2026-09-21T14:19:20.123Z,mac_clock_changed,wall-minus-monotonic-anchor-ns=3600000000000; timeline retained
+1790000430123456768,2026-09-21T14:20:30.123Z,mac_clock_changed,wall-minus-monotonic-anchor-ns=3600000000000; timeline retained
+1790000500123456768,2026-09-21T14:21:40.123Z,mac_clock_changed,wall-minus-monotonic-anchor-ns=3600000000000; timeline retained
+1790000570123456768,2026-09-21T14:22:50.123Z,mac_clock_changed,wall-minus-monotonic-anchor-ns=3600000000000; timeline retained
+1790000640123456768,2026-09-21T14:24:00.123Z,mac_clock_changed,wall-minus-monotonic-anchor-ns=3600000000000; timeline retained
+1790000710123456768,2026-09-21T14:25:10.123Z,mac_clock_changed,wall-minus-monotonic-anchor-ns=3600000000000; timeline retained
+1790000780123456768,2026-09-21T14:26:20.123Z,mac_clock_changed,wall-minus-monotonic-anchor-ns=-1500000000; timeline retained
+1790000850123456768,2026-09-21T14:27:30.123Z,mac_clock_changed,wall-minus-monotonic-anchor-ns=-1500000000; timeline retained
+1790000920123456768,2026-09-21T14:28:40.123Z,mac_clock_changed,wall-minus-monotonic-anchor-ns=-1500000000; timeline retained
+1790000990123456768,2026-09-21T14:29:50.123Z,mac_clock_changed,wall-minus-monotonic-anchor-ns=-1500000000; timeline retained
+1790003418123456768,2026-09-21T15:10:18.123Z,connected,SYNTHETIC H10; segment=6
+1790003418173456768,2026-09-21T15:10:18.173Z,firmware,5.0.0
+1790003424523456768,2026-09-21T15:10:24.523Z,ecg_notifications_missing,No ECG for more than 3 seconds
+1790003453323456768,2026-09-21T15:10:53.323Z,bluetooth_or_parse_error,Connection setup timed out; retrying.

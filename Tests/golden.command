@@ -1,6 +1,7 @@
 #!/bin/zsh
 # File di riferimento prodotti dal codice vero dell'app Swift, con orologio finto.
-# Senza argomenti confronta con Tests/golden/expected/; con --write li aggiorna.
+# Senza argomenti confronta con Tests/golden/expected/ (sessione) ed expected-shift/ (copia con
+# scarto); con --write li aggiorna.
 set -euo pipefail
 cd "${0:A:h}/.."
 work=$(mktemp -d "${TMPDIR:-/tmp}/polarpap-golden.XXXXXX")
@@ -38,17 +39,25 @@ xcrun swiftc -swift-version 5 -parse-as-library -target arm64-apple-macos14.0 -m
   "$work/SignalCore.swift" Sources/TimeShift.swift Sources/Sessions.swift Sources/AppUI.swift "$work/Golden.swift" \
   -o "$work/golden"
 
-mkdir "$work/out" "$work/got"
+mkdir "$work/out" "$work/got" "$work/got-shift"
 session=$(TZ=UTC "$work/golden" Tests/golden/packets.txt "$work/out")
 cp "$session"/*.csv "$work/got/"
 # I campi che dipendono dal computer non si confrontano.
 sed -E 's/^(  "(operating_system|time_zone|utc_offset_at_start_s)" : ).*[^,](,?)$/\1"variabile"\3/' "$session/session.json" > "$work/got/session.json"
 
+# La copia con scarto fatta da TimeShift.swift sulla stessa sessione.
+copy=$(TZ=UTC "$work/golden" shift "$session")
+cp "$copy"/*.csv "$work/got-shift/"
+sed -E 's/^(  "(operating_system|time_zone|utc_offset_at_start_s|time_shift_source_time_zone|time_shift_created_at_unix_ns)" : ).*[^,](,?)$/\1"variabile"\3/' "$copy/session.json" > "$work/got-shift/session.json"
+
 if [[ "${1:-}" == "--write" ]]; then
   rm -rf Tests/golden/expected
   cp -R "$work/got" Tests/golden/expected
-  echo "Riferimento aggiornato in Tests/golden/expected/"
+  rm -rf Tests/golden/expected-shift
+  cp -R "$work/got-shift" Tests/golden/expected-shift
+  echo "Riferimento aggiornato in Tests/golden/expected/ e Tests/golden/expected-shift/"
 else
   diff -r Tests/golden/expected "$work/got"
-  echo "PASS: i file dell'app Swift coincidono con Tests/golden/expected/"
+  diff -r Tests/golden/expected-shift "$work/got-shift"
+  echo "PASS: i file dell'app Swift coincidono con Tests/golden/expected/ e expected-shift/"
 fi
