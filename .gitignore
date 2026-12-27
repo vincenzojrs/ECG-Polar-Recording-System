@@ -3,3 +3,5 @@ PolarPAP.app/
 .build/
 .swiftpm/
 *.xcuserstate
+app/src-tauri/target/
+app/src-tauri/gen/

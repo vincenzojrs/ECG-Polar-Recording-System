@@ -1,0 +1,17 @@
+[package]
+name = "polarpap"
+version = "2.0.0"
+edition = "2021"
+rust-version = "1.88"
+publish = false
+
+[dependencies]
+btleplug = "0.13"
+serde = { version = "1", features = ["derive"] }
+tauri = { version = "2", features = [] }
+# Già nell'albero tramite btleplug e tauri: servono per gli stream e i timer.
+futures = "0.3"
+tokio = { version = "1", features = ["macros", "time"] }
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }

@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <title>PolarPAP 2.0</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Registrazione</h1>
+      <p>ECG dal Polar H10.</p>
+    </header>
+
+    <section id="stato" class="msg" role="status">
+      <strong id="titolo"></strong>
+      <p id="testo"></p>
+      <p id="errore" hidden></p>
+    </section>
+
+    <section class="card">
+      <h2>Fascia</h2>
+      <div class="row">
+        <label>Polar H10 <select id="fasce"></select></label>
+        <button id="cerca" type="button">Cerca</button>
+        <button id="ferma" type="button" hidden>Ferma ricerca</button>
+        <button id="collega" type="button" class="main" hidden>Collega</button>
+        <button id="scollega" type="button" hidden>Scollega</button>
+      </div>
+    </section>
+
+    <div class="cols">
+      <section class="card"><h2>Battito</h2><p id="battito"></p></section>
+      <section class="card"><h2>Contatto</h2><p id="contatto"></p></section>
+      <section class="card"><h2>Batteria</h2><p id="batteria"></p></section>
+    </div>
+
+    <section class="card">
+      <h2>ECG dal vivo</h2>
+      <p class="soft">Ultimi 10 secondi, 130 Hz, mV</p>
+      <div class="chart">
+        <canvas id="ecg" role="img"></canvas>
+        <p id="senza-ecg">ECG non disponibile</p>
+      </div>
+      <div class="axis soft"><span>-10 s</span><span>-5 s</span><span>ora</span></div>
+    </section>
+
+    <p class="soft">Registrazione personale esplorativa: battiti NN non verificati, non per diagnosi.</p>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>
