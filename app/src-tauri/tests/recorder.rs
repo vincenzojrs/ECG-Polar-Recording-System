@@ -338,6 +338,7 @@ fn errore_di_disco_non_diventa_stop_automatico() {
     let mut recorder = ready();
     let folder = start(&mut recorder, &temp);
     std::fs::write(folder.join("001_events.csv"), "intatto").unwrap();
+    recorder.disconnected(at(2900), "Disconnected");
     // Un'ora dopo senza ECG: lo stop sarebbe dovuto, ma la scrittura fallisce prima.
     let late = at(2800) + HOUR;
     assert!(!matches!(
