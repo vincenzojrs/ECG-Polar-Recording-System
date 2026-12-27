@@ -8,6 +8,7 @@ use btleplug::api::{
 };
 use btleplug::platform::{Adapter, Manager, Peripheral, PeripheralId};
 use futures::StreamExt;
+use polarpap::arrivals::Arrivals;
 use polarpap::pmd::{Pmd, STOP_ECG};
 use polarpap::recorder::{Action, Recorder};
 use polarpap::session::SessionInfo;
@@ -723,13 +724,7 @@ async fn stream(
                 Some("Polar ECG service missing. Check that this is an H10 with current firmware."),
             ));
         };
-        let notifications = peripheral.notifications().await.map_err(ble_error)?;
-        // Le notifiche di controllo e dati devono essere attive prima del primo comando.
-        peripheral.subscribe(control).await.map_err(ble_error)?;
-        peripheral.subscribe(data).await.map_err(ble_error)?;
-        if let Some(hr) = find(uuid_from_u16(HR_MEASUREMENT).as_u128()) {
-            peripheral.subscribe(hr).await.map_err(ble_error)?;
-        }
+        // Le letture vengono prima delle notifiche, che così non aspettano in coda.
         if let Some(battery) = find(uuid_from_u16(BATTERY_LEVEL).as_u128()) {
             if let Ok(value) = peripheral.read(battery).await {
                 let level = value.first().copied().filter(|&v| v <= 100);
@@ -743,9 +738,19 @@ async fn stream(
                 app.update(generation, |inner| inner.recorder.firmware(now, text));
             }
         }
+        let stream = peripheral.notifications().await.map_err(ble_error)?;
+        let clock = app.clock;
+        let notifications = Arrivals::new(stream, move || clock.now());
+        // Le notifiche di controllo e dati devono essere attive prima del primo comando.
+        peripheral.subscribe(control).await.map_err(ble_error)?;
+        peripheral.subscribe(data).await.map_err(ble_error)?;
         link.control = Some(control.clone());
         let first = link.pmd.begin();
         command(peripheral, control, first).await?;
+        // Il battito per ultimo: i suoi primi orari ancorano tutti gli R-R del tratto.
+        if let Some(hr) = find(uuid_from_u16(HR_MEASUREMENT).as_u128()) {
+            peripheral.subscribe(hr).await.map_err(ble_error)?;
+        }
         Ok((control.clone(), notifications))
     };
     let (control, mut notifications) = timeout(SETUP_TIME, setup).await.map_err(|_| {
@@ -761,9 +766,8 @@ async fn stream(
     loop {
         tokio::select! {
             notification = notifications.next() => {
-                // L'ora di ricezione si prende prima di ogni scrittura.
-                let now = app.clock.now();
-                let Some(n) = notification else {
+                // L'ora è quella di arrivo, segnata da `Arrivals`.
+                let Some((now, n)) = notification else {
                     return Err(lost_link("La fascia ha smesso di inviare dati."));
                 };
                 let uuid = n.uuid.as_u128();

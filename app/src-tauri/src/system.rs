@@ -36,6 +36,7 @@ fn monotonic_ns() -> u64 {
 }
 
 /// Ora ancorata una volta sola: i cambi dell'ora di sistema non riscrivono i dati.
+#[derive(Clone, Copy)]
 pub struct Clock {
     anchor_unix_ns: i64,
     anchor_uptime_ns: u64,

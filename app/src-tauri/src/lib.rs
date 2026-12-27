@@ -1,3 +1,4 @@
+pub mod arrivals;
 pub mod hrv;
 pub mod pmd;
 pub mod recorder;
