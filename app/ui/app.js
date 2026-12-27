@@ -79,6 +79,8 @@ function duration(seconds) {
   return `${two(Math.floor(seconds / 3600))}:${two(Math.floor(seconds / 60) % 60)}:${two(seconds % 60)}`;
 }
 
+// Errore restituito dall'ultimo comando, finché non se ne preme un altro.
+let failed = "";
 function recording(r) {
   text($("cartella"), r.cartella ?? "Nessuna cartella scelta");
   $("scegli").disabled = r.attiva;
@@ -87,8 +89,9 @@ function recording(r) {
   $("stop").hidden = !r.attiva;
   const counts = `${r.campioni} campioni ECG, ${r.battiti} battiti`;
   text($("conteggi"), r.attiva ? `Durata ${duration(r.durata)}: ${counts}` : counts);
-  $("errore-file").hidden = !r.errore;
-  text($("errore-file"), r.errore ?? "");
+  const error = r.errore ?? failed;
+  $("errore-file").hidden = !error;
+  text($("errore-file"), error);
 }
 
 function render(view) {
@@ -134,7 +137,12 @@ function command(button, name, args, next) {
     if (busy) return;
     busy = true;
     try {
-      await invoke(name, args?.());
+      failed = "";
+      try {
+        await invoke(name, args?.());
+      } catch (error) {
+        failed = String(error);
+      }
       await refresh();
       const target = $(next);
       if (!target.hidden && !target.disabled) target.focus();
