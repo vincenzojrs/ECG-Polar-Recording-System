@@ -64,7 +64,7 @@ Uguali a PolarPAP:
 - Una sessione interrotta (uscita forzata, mancanza di corrente) lascia CSV leggibili ma senza `end_unix_ns`, e Sleep Guardian la rifiuta.
 - Le ultime righe non ancora passate al sistema (fino a circa un secondo) si perdono con un'uscita forzata.
 - Le voci "Esci" del Dock e l'uscita dall'account chiudono la sessione senza chiedere conferma.
-- Non ci sono ancora l'elenco degli eventi dal vivo e l'RMSSD a schermo.
+- Non c'è ancora l'RMSSD a schermo.
 
 Solo di questa app:
 

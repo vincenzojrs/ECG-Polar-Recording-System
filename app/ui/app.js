@@ -229,6 +229,9 @@ function render(view) {
   compact("fascia", r.attiva, "comandi-fascia");
   $("scelta-fascia").hidden = view.collegata;
   $("dato-nome").hidden = $("dato-dbm").hidden = r.attiva || !view.collegata;
+  // `collegata` resta vero anche mentre si ritenta: lo dice solo il titolo dello stato.
+  const linking = ["Riconnessione", "Preparazione ECG"].includes(view.stato.titolo);
+  text($("etichetta-nome"), linking ? "Fascia" : "Fascia collegata");
   value("fascia-nome", device?.nome ?? null);
   value("fascia-dbm", device?.dbm ?? null, " dBm");
 

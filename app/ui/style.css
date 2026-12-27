@@ -9,7 +9,7 @@ aside { display: flex; flex-direction: column; gap: var(--spazio-6); padding: va
 nav { display: flex; flex-direction: column; gap: var(--spazio-1); }
 nav > * { display: flex; align-items: center; min-height: var(--spazio-8); padding: 0 var(--spazio-3); border-radius: var(--raggio-pillola); font-size: 15px; }
 nav [aria-current] { background: var(--accento-tenue); color: var(--accento-forte); font-weight: 600; box-shadow: inset 0 0 0 1px var(--accento-contorno); }
-nav button:disabled { background: none; border: 0; padding: 0 var(--spazio-3); text-align: left; }
+nav button:disabled { background: none; border: 0; padding: 0 var(--spazio-3); text-align: left; font-size: 15px; }
 aside .card { padding: var(--spazio-3); margin: 0; }
 aside h2 { font-size: 15px; margin: 0; }
 main { width: 100%; min-width: 0; max-width: var(--larghezza-pagina); margin: 0 auto; padding: var(--spazio-5) var(--spazio-7) var(--spazio-7); }
@@ -60,6 +60,7 @@ button:disabled, select:disabled, input:disabled, fieldset:disabled select, fiel
 .dati { display: flex; flex-wrap: wrap; gap: var(--spazio-3) var(--spazio-5); margin-bottom: var(--spazio-3); }
 .compatta { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--spazio-1) var(--spazio-4); padding-top: var(--spazio-3); padding-bottom: var(--spazio-3); }
 .testa > .compatta { align-self: flex-start; }
+#fascia.compatta { flex-direction: column; justify-content: flex-start; align-items: flex-start; }
 .compatta h2 { font-size: 15px; font-weight: 400; color: var(--testo-secondario); margin: 0; }
 .compatta p { margin: 0; }
 .compatta .dati { margin: 0; }
