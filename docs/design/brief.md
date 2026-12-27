@@ -24,12 +24,14 @@ In parole semplici: un'app per computer che registra di notte il segnale del cuo
 | Battito | Frequenza cardiaca inviata dalla fascia | bpm |
 | R-R | Tempo tra due battiti | ms |
 | HRV | Variabilità degli intervalli R-R, calcolata su finestre di 5 minuti: R-R medio, SDRR, RMSSD (ms), pNN50 (%) | ms, % |
+| R-R filtrati (candidati) | R-R rimasti dopo aver escluso in automatico quelli sospetti; i grezzi sono tutti quelli ricevuti. Restano non verificati | ms |
 | Battiti NN | Battiti di origine normale. L'app non li verifica: va sempre scritto | - |
 | Contatto | La fascia dice se tocca la pelle: buono o da controllare | - |
 | Segnale non valido | Contatto assente, ECG rumoroso o dati mancanti. Un R-R irregolare da solo non basta | - |
 | Scarto | Differenza costante tra l'orologio del computer e quello del PAP, con segno. Proposta: + vuol dire che l'orologio del PAP è avanti rispetto al computer e la copia si sposta in avanti; - il contrario | durata con segno, per esempio +2 min 30 s |
 | Sessione | Una registrazione: una cartella `PolarPAP-<inizio UTC>-<6 caratteri>` (per esempio `PolarPAP-2026-01-15T21-15-00.000Z-000000`) con `session.json` e, per ogni ora, i file `000_ecg.csv`, `000_rr.csv`, `000_hr.csv`, `000_hrv.csv`, `000_events.csv`, `000_clock.csv` (poi `001_...`) | - |
 | Sessione interrotta | Registrazione mai chiusa, per esempio per un arresto forzato: i dati scritti restano leggibili | - |
+| EDF+ | Formato di file standard per scambiare segnali e annotazioni con altri programmi | - |
 | Sleep Guardian | Altro programma dello stesso utente che legge queste sessioni e le confronta con il PAP | - |
 
 **Come si scrivono i tempi.** Le ore del giorno sono in formato `hh:mm:ss` (per esempio 22:15:00). Le durate hanno sempre le unità (per esempio 6 min 12 s, 1 h 12 min 44 s), compresi conteggi e scarto. Così non si confondono.
@@ -45,7 +47,7 @@ Come si apre, si cambia e si chiude:
 - **Si chiude** con "Chiudi sessione" nella barra laterale: si torna all'elenco in Consultazione; Postprocessing e Shift mostrano "Nessuna sessione aperta".
 - Passando tra le aree la sessione resta la stessa.
 
-Ogni schermata ha la stessa impostazione: in testa un pannello principale con titolo, spiegazione, un valore in evidenza (di solito la durata) e il comando principale; accanto, un riquadro con i comandi secondari; sotto, riquadri, grafici e tabelle. Con una sessione aperta, il giorno sta in testa al pannello principale (per esempio "15-16 gennaio 2026"), in un solo posto.
+Ogni schermata ha la stessa impostazione: in testa un pannello principale con titolo, spiegazione, un valore in evidenza (di solito la durata) e il comando principale; accanto, un riquadro con i comandi secondari; sotto, riquadri, grafici e tabelle. Con una sessione aperta, il giorno sta in testa al pannello principale (per esempio "15-16 gennaio 2026").
 
 Una registrazione in corso resta visibile da ogni area, con un avviso in alto (stato, durata, scarto, "Vai alla registrazione") e l'indicazione "(in corso)" nel menu. Anche stop automatico ed errori di salvataggio si vedono da ogni area.
 
@@ -72,7 +74,7 @@ Sono vietati durante la registrazione: cambiare fascia, scollegare, cambiare car
 Scopo: guardare le sessioni senza poterle modificare. Etichetta fissa **Sola lettura**: vale per quest'area, non per la sessione. La stessa sessione aperta si può poi annotare in Postprocessing o copiare in Shift.
 
 - Si apre una cartella (di una sessione o che ne contiene) o un archivio ZIP.
-- Elenco: inizio, durata, stato (Completata, Interrotta, In registrazione), note (stop automatico, interruzioni, da ZIP). La sessione in registrazione non si apre fino allo stop.
+- Elenco: inizio, durata, stato (Completata, Interrotta, In registrazione), note (stop automatico, interruzioni, file illeggibile, da ZIP). La sessione in registrazione non si apre fino allo stop.
 - Dettaglio: inizio, durata, battito medio (bpm), numero di interruzioni, fuso orario, fascia. Due viste: Grafici, Eventi e annotazioni. Il riquadro Cartella ha "Mostra nella cartella", per vedere i file nel sistema.
 - Grafici: Battito (bpm), R-R (ms), HRV (ms, %), ECG (mV). Intervallo: tutta la notte, 1 ora, 5 minuti, 30 secondi, 10 secondi; campi "Da" e "A" con Mostra, precedente, successivo, trascinamento per ingrandire. Sopra un'annotazione compare la sua nota; se manca, il tipo.
 - ECG: oltre 30 secondi è una **panoramica ridotta**, che non mostra con affidabilità i singoli battiti; fino a 30 secondi mostra i **campioni originali**. L'etichetta va sempre scritta.
@@ -235,7 +237,7 @@ Da decidere (non inventare una risposta; il designer può proporre, dichiarandol
 - Quali HRV e R-R mostrare aprendo una copia con il filtro R-R. È già deciso che i valori HRV nei file restano quelli calcolati sull'originale.
 - Cosa succede a un modulo di annotazione non salvato quando si chiude la sessione o l'app.
 - Il segno dello scarto: la proposta "+ = orologio del PAP avanti rispetto al computer, copia spostata in avanti" va confermata dal proprietario.
-- Come appare una sessione chiusa per errore di scrittura (stato `write_error`) in elenco, Consultazione, Postprocessing e Shift. Lo Shift dell'app attuale accetta solo sessioni completate.
+- Come appare una sessione chiusa per errore di scrittura (stato `write_error`) in elenco, Consultazione, Postprocessing e Shift. Lo Shift dell'app attuale (PolarPAP per Mac, che questa sostituirà) accetta solo sessioni completate.
 - Dove si salvano le annotazioni segnate durante la registrazione e che tipo ricevono.
 - Se rimettere due avvisi che il wireframe approvato non mostra: in Registrazione la nota fissa (coperchio aperto, battiti NN non verificati, non per diagnosi); in Shift, che nella copia l'HRV resta calcolata sull'originale.
 - Se dopo un errore di scrittura nasce la copia con scarto. Il wireframe propone di no, perché la sessione non è completata.
