@@ -2310,12 +2310,15 @@ dependencies = [
  "btleplug",
  "futures",
  "jiff",
+ "libc",
+ "objc2-foundation",
  "serde",
  "serde_json",
  "tauri",
  "tauri-build",
  "tokio",
  "uuid",
+ "windows",
 ]
 
 [[package]]

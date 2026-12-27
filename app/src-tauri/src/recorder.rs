@@ -5,6 +5,7 @@
 use crate::hrv::{Beat, WindowAccumulator};
 use crate::session::{number, utc, SessionInfo, SessionWriter, Stream};
 use crate::signal::{EcgFrame, HrPacket};
+use crate::system::Awake;
 use crate::timeline::{EcgTimeline, RrScreen, RrTimeline};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -18,6 +19,8 @@ pub enum Action {
 struct Recording {
     writer: SessionWriter,
     accumulator: WindowAccumulator,
+    /// Il computer resta sveglio quanto dura la sessione: stop, errore e uscita la chiudono.
+    _awake: Awake,
 }
 
 pub struct Recorder {
@@ -297,6 +300,7 @@ impl Recorder {
         self.recording = Some(Recording {
             writer,
             accumulator: WindowAccumulator::new(now),
+            _awake: Awake::new(),
         });
         (self.samples, self.beats) = (0, 0);
         let detail = format!(
