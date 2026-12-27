@@ -48,7 +48,7 @@ Prima di iniziare chiudi PolarPAP e le altre app che usano la fascia. Indossa la
 Uguali a PolarPAP:
 
 - Una sessione interrotta (uscita forzata, mancanza di corrente) lascia CSV leggibili ma senza `end_unix_ns`, e Sleep Guardian la rifiuta.
-- Quando l'orario degli R-R viene riancorato, qualche R-R può risultare precedente al precedente: Sleep Guardian rifiuta quei file. La copia con orario spostato di PolarPAP ha un filtro per toglierli.
 - Le ultime righe non ancora passate al sistema (fino a circa un secondo) si perdono con un'uscita forzata.
 - Le voci "Esci" del Dock e l'uscita dall'account chiudono la sessione senza chiedere conferma.
+- Se dei battiti si perdono con il collegamento attivo, quelli dei 5 secondi successivi hanno un orario stimato in anticipo, e una coppia di battiti successivi può scavalcare il buco.
 - Non ci sono ancora l'elenco degli eventi dal vivo e l'RMSSD a schermo.

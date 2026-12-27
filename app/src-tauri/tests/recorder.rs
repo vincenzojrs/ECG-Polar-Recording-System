@@ -348,3 +348,38 @@ fn errore_di_disco_non_diventa_stop_automatico() {
     assert!(!recorder.recording());
     assert!(recorder.failure().is_some());
 }
+
+#[test]
+fn orari_rr_crescenti_dopo_discontinuita_e_riconnessione() {
+    let temp = TempDir::new();
+    let mut recorder = ready();
+    let folder = start(&mut recorder, &temp);
+    // Battiti di un secondo arrivati ogni 100 ms: le stime vanno avanti sull'arrivo.
+    let burst = |recorder: &mut Recorder, from: i64| {
+        for k in 0..4 {
+            recorder.hr(at(from + k * 100), &beat());
+        }
+    };
+    burst(&mut recorder, 3000);
+    recorder.ecg(at(3400), &frame(20));
+    burst(&mut recorder, 3500);
+    recorder.disconnected(at(4000), "Disconnected");
+    recorder.connected(at(4100), "SYNTHETIC H10");
+    burst(&mut recorder, 4200);
+    recorder.stop(at(5000)).unwrap();
+    assert!(read(&folder, "000_events.csv").contains("ecg_gap_or_clock_discontinuity"));
+    let times: Vec<i64> = read(&folder, "000_rr.csv")
+        .lines()
+        .skip(1)
+        .map(|l| {
+            l.split(',')
+                .next()
+                .unwrap()
+                .trim_matches('"')
+                .parse()
+                .unwrap()
+        })
+        .collect();
+    assert_eq!(times.len(), 12);
+    assert!(times.is_sorted(), "{times:?}");
+}
