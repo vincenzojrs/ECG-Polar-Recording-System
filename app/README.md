@@ -34,7 +34,7 @@ Prima di iniziare chiudi PolarPAP e le altre app che usano la fascia. Indossa la
 
 1. Con la fascia "Pronta" premi "Registra": la prima volta chiede la cartella. "Scollega" si disattiva.
 2. Registra almeno 10 minuti e premi "Ferma". Dalla cartella principale: `python3 Tests/validate_session.py <cartella della sessione>` non deve dare errori.
-3. Durante una registrazione allontanati e torna: si ricollega e la sessione resta una sola.
+3. Durante una registrazione allontanati per poco e torna: si ricollega e la sessione resta una sola. Poi allontanati per almeno 5 minuti e torna: stesso risultato.
 4. Durante una registrazione spegni e riaccendi il Bluetooth: stesso risultato.
 5. Lascia il Mac fermo oltre il tempo di stop: resta sveglio. Dopo "Ferma" può andare in stop.
 6. Durante una registrazione chiudi la finestra, o premi Cmd+Q: chiede conferma. Poi forza l'uscita: le righe già scritte restano.
