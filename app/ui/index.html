@@ -30,6 +30,18 @@
     </section>
 
     <section class="card">
+      <h2 id="titolo-scarto">Scarto dell'orologio PAP</h2>
+      <fieldset id="scarto" class="row" aria-labelledby="titolo-scarto">
+        <label>Verso <select id="verso"><option>+</option><option>-</option></select></label>
+        <label>Ore <input id="ore" type="number" min="0" step="1" value="0" autocomplete="off"></label>
+        <label>Minuti <input id="minuti" type="number" min="0" max="59" step="1" value="0" autocomplete="off"></label>
+        <label>Secondi <input id="secondi" type="number" min="0" max="59" step="1" value="0" autocomplete="off"></label>
+      </fieldset>
+      <p class="soft">+ : l'orologio del PAP è avanti rispetto al computer, la copia si sposta in avanti</p>
+      <p id="errore-scarto" class="msg alert" role="alert" hidden></p>
+    </section>
+
+    <section class="card">
       <h2>Registrazione</h2>
       <p id="cartella" class="soft"></p>
       <div class="row">
@@ -41,6 +53,16 @@
       <p id="segnale" class="msg warn" role="status" hidden></p>
       <p id="avviso" class="msg warn" role="status" hidden></p>
       <p id="errore-file" class="msg alert" role="alert" hidden></p>
+      <div id="esito" class="msg path" role="status" hidden>
+        <strong>Registrazione terminata</strong>
+        <p>La sessione è completata e salvata.</p>
+        <p id="originale"></p>
+        <p id="copia" hidden></p>
+      </div>
+      <div id="copia-fallita" class="msg alert path" role="alert" hidden>
+        <strong>Sessione salvata, copia con scarto non riuscita</strong>
+        <p id="copia-errore"></p>
+      </div>
     </section>
 
     <div class="cols">

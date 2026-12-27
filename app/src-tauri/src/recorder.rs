@@ -46,6 +46,8 @@ pub struct Recorder {
     ecg_gap_logged: bool,
     hr_gap_logged: bool,
     recording: Option<Recording>,
+    /// Cartella appena chiusa come completata, finché qualcuno non la ritira.
+    completed: Option<PathBuf>,
     last_clock_warning: i64,
     ticks: u64,
     samples: u64,
@@ -72,6 +74,7 @@ impl Default for Recorder {
             ecg_gap_logged: false,
             hr_gap_logged: false,
             recording: None,
+            completed: None,
             last_clock_warning: 0,
             ticks: 0,
             samples: 0,
@@ -381,13 +384,22 @@ impl Recorder {
             r.writer.event(now, "recording_stopped", &detail)?;
             r.writer.finish(now, "completed")
         };
-        close().map_err(|error| {
+        let closed = close();
+        if closed.is_ok() {
+            self.completed = Some(r.writer.directory().to_path_buf());
+        }
+        closed.map_err(|error| {
             let text = format!(
                 "Impossibile chiudere i file: {error}. Conserva la cartella della sessione."
             );
             self.error = Some(text.clone());
             text
         })
+    }
+
+    /// La cartella dell'ultima sessione chiusa come completata, una volta sola.
+    pub fn take_completed(&mut self) -> Option<PathBuf> {
+        self.completed.take()
     }
 
     pub fn can_start(&self) -> bool {

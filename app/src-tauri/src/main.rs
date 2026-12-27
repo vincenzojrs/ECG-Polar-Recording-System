@@ -49,14 +49,14 @@ fn choose_folder(handle: AppHandle, app: State<Arc<App>>) {
 
 /// Senza cartella la chiede, poi avvia.
 #[tauri::command(async)]
-fn start_recording(handle: AppHandle, app: State<Arc<App>>) -> Result<(), String> {
+fn start_recording(handle: AppHandle, app: State<Arc<App>>, scarto_s: i64) -> Result<(), String> {
     if !app.has_folder() {
         choose_folder(handle, app.clone());
         if !app.has_folder() {
             return Ok(());
         }
     }
-    app.start_recording()
+    app.start_recording(scarto_s)
 }
 
 #[tauri::command(async)]
@@ -64,25 +64,40 @@ fn stop_recording(app: State<Arc<App>>) {
     app.stop_recording();
 }
 
+/// Vero dalla domanda di conferma fino a quando sessione e copie sono chiuse.
+static ASKING: AtomicBool = AtomicBool::new(false);
+
+/// Uscire ora perderebbe la registrazione o l'avviso di una copia fallita.
+fn must_confirm(handle: &AppHandle) -> bool {
+    ASKING.load(Ordering::SeqCst) || handle.state::<Arc<App>>().recording()
+}
+
 /// Chiede conferma prima di uscire a registrazione in corso, una domanda per volta.
 fn confirm_quit(handle: &AppHandle) {
-    static ASKING: AtomicBool = AtomicBool::new(false);
     if ASKING.swap(true, Ordering::SeqCst) {
         return;
     }
     let on_answer = handle.clone();
+    let message = if handle.state::<Arc<App>>().will_copy() {
+        "I file della registrazione vengono chiusi prima di uscire. Poi viene creata la copia con lo scarto."
+    } else {
+        "I file della registrazione vengono chiusi prima di uscire."
+    };
     handle
         .dialog()
-        .message("I file della registrazione vengono chiusi prima di uscire.")
+        .message(message)
         .title("Fermare la registrazione e chiudere?")
         .buttons(MessageDialogButtons::OkCancelCustom(
             "Ferma e chiudi".into(),
             "Continua a registrare".into(),
         ))
+        // La risposta arriva su un thread del plugin, non su quello della finestra:
+        // qui si può aspettare la copia senza bloccare la schermata.
         .show(move |stop| {
+            // Con una copia fallita l'app resta aperta; la chiusura successiva esce.
+            let exit = stop && on_answer.state::<Arc<App>>().quit();
             ASKING.store(false, Ordering::SeqCst);
-            if stop {
-                on_answer.state::<Arc<App>>().stop_recording();
+            if exit {
                 on_answer.exit(0);
             }
         });
@@ -98,7 +113,7 @@ fn main() {
         })
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
-                if window.state::<Arc<App>>().recording() {
+                if must_confirm(window.app_handle()) {
                     api.prevent_close();
                     confirm_quit(window.app_handle());
                 }
@@ -149,7 +164,7 @@ fn main() {
         })
         .on_menu_event(|handle, event| {
             if event.id() == "quit" {
-                if handle.state::<Arc<App>>().recording() {
+                if must_confirm(handle) {
                     confirm_quit(handle);
                 } else {
                     handle.exit(0);
@@ -162,12 +177,15 @@ fn main() {
         .run(|handle, event| match event {
             RunEvent::ExitRequested {
                 code: None, api, ..
-            } if handle.state::<Arc<App>>().recording() => {
+            } if must_confirm(handle) => {
                 api.prevent_exit();
                 confirm_quit(handle);
             }
-            // Spegnimento o uscita dal sistema: la sessione si chiude comunque.
-            RunEvent::Exit => handle.state::<Arc<App>>().stop_recording(),
+            // Spegnimento o uscita dal sistema: la sessione si chiude comunque,
+            // e le copie in corso finiscono prima di uscire.
+            RunEvent::Exit => {
+                handle.state::<Arc<App>>().quit();
+            }
             _ => {}
         });
 }

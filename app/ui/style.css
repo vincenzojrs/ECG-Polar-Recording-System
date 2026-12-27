@@ -6,11 +6,17 @@ h1 { font-size: 27px; margin: 0; }
 h2 { font-size: 17px; margin: 0 0 8px; }
 p { margin: 4px 0; }
 header { border-bottom: 1px solid var(--line); padding-bottom: 12px; margin-bottom: 14px; }
-button, select { font: inherit; color: var(--ink); background: #eee; border: 1px solid #666; border-radius: 6px; padding: 5px 10px; }
-select { background: #fff; min-width: 260px; }
+button, select, input { font: inherit; color: var(--ink); background: #eee; border: 1px solid #666; border-radius: 6px; padding: 5px 10px; }
+select, input { background: #fff; }
+select { min-width: 260px; }
+#verso { min-width: 0; }
+input { width: 6em; }
+fieldset { border: 0; margin: 0; padding: 0; }
+.path { overflow-wrap: anywhere; }
+#copia-errore { white-space: pre-line; }
 button { cursor: pointer; }
 button.main { background: #222; color: #fff; border-color: #222; }
-button:disabled, select:disabled { cursor: default; background: #ddd; color: var(--soft); border-style: dashed; }
+button:disabled, select:disabled, input:disabled, fieldset:disabled select, fieldset:disabled input { cursor: default; background: #ddd; color: var(--soft); border-style: dashed; }
 :focus-visible { outline: 3px solid #000; outline-offset: 2px; }
 [hidden] { display: none !important; }
 .card, .msg { background: var(--card); border: 1px solid var(--hair); border-radius: 10px; padding: 14px 16px; margin-bottom: 12px; }

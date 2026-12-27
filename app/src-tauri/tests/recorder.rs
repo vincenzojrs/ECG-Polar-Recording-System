@@ -400,3 +400,33 @@ fn raffica_rr_dopo_un_buco_ecg_mantiene_gli_orari_veri() {
     let expected: Vec<i64> = (0..13).map(|k| at(3600 + k * 1000)).collect();
     assert_eq!(rr_times(&folder), expected);
 }
+
+#[test]
+fn sessione_completata_dopo_stop_e_dopo_stop_automatico() {
+    let temp = TempDir::new();
+    let mut recorder = ready();
+    let folder = start(&mut recorder, &temp);
+    assert_eq!(recorder.take_completed(), None);
+    recorder.stop(at(3000)).unwrap();
+    assert_eq!(recorder.take_completed(), Some(folder));
+    assert_eq!(recorder.take_completed(), None);
+
+    let temp = TempDir::new();
+    let mut recorder = ready();
+    let folder = start(&mut recorder, &temp);
+    recorder.auto_stop(at(3000)).unwrap();
+    assert_eq!(recorder.take_completed(), Some(folder));
+    assert_eq!(recorder.take_completed(), None);
+}
+
+#[test]
+fn errore_di_scrittura_senza_sessione_completata() {
+    let temp = TempDir::new();
+    let mut recorder = ready();
+    let folder = start(&mut recorder, &temp);
+    std::fs::write(folder.join("001_ecg.csv"), "intatto").unwrap();
+    recorder.hr(at(2800) + HOUR, &beat());
+    assert!(recorder.failure().is_some());
+    recorder.stop(at(3000) + HOUR).unwrap();
+    assert_eq!(recorder.take_completed(), None);
+}
