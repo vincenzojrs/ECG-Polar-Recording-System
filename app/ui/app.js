@@ -105,6 +105,8 @@ function offset() {
   $("errore-scarto").hidden = seconds !== null;
   if (seconds === null) {
     text($("errore-scarto"), "Scarto non valido: scrivi numeri interi senza segno, con minuti e secondi da 0 a 59.");
+    // Il riquadro sta sotto: su una finestra bassa il messaggio resterebbe fuori vista.
+    $("errore-scarto").scrollIntoView({ block: "nearest" });
     throw "";
   }
   return seconds;
