@@ -6,7 +6,7 @@ La versione Windows si compila nei controlli automatici ma **non è provata**.
 
 ## Compilare e avviare (Mac)
 
-Servono Rust (1.88 o successivo), gli strumenti a riga di comando di Xcode e la CLI di Tauri (`cargo install tauri-cli --version "^2" --locked`). Dalla cartella `app/`:
+Servono Rust (1.97 o successivo), gli strumenti a riga di comando di Xcode e la CLI di Tauri (`cargo install tauri-cli --version "^2" --locked`). Dalla cartella `app/`:
 
 ```sh
 cargo tauri build --bundles app
