@@ -54,4 +54,4 @@ Uguali a PolarPAP:
 
 Solo di questa app:
 
-- Se dei battiti si perdono con il collegamento attivo, quelli successivi hanno un orario stimato in anticipo di quanto è lungo il vuoto. Dopo 5 secondi di ritardo continuo l'orario viene riancorato all'arrivo. Una differenza tra battiti successivi può scavalcare il vuoto ed entrare nell'HRV.
+- Se dei battiti si perdono con il collegamento attivo, quelli successivi hanno un orario stimato in anticipo di quanto è lungo il vuoto. Se il ritardo supera 1,5 secondi per almeno 5 secondi, l'orario viene riancorato all'arrivo; uno scarto più piccolo (per esempio un solo battito perso) può restare fino alla riconnessione. Una differenza tra battiti successivi può scavalcare il vuoto ed entrare nell'HRV.
