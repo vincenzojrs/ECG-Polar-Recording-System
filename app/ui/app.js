@@ -41,9 +41,11 @@ function draw(samples) {
   const millivolt = Math.min(height / 4, 60);
 
   // Griglia: un secondo in orizzontale, 0,5 mV in verticale.
-  g.strokeStyle = "#ddd";
-  g.fillStyle = "#555";
-  g.font = "11px system-ui, sans-serif";
+  // I colori vengono dal foglio di stile a ogni disegno, così seguono il tema.
+  const css = getComputedStyle(canvas);
+  g.strokeStyle = css.borderTopColor;
+  g.fillStyle = css.color;
+  g.font = `14px ${css.fontFamily}`;
   g.beginPath();
   for (let s = 0; s <= 10; s++) {
     const x = (s / 10) * width;
@@ -59,7 +61,7 @@ function draw(samples) {
   for (const mv of [-1, 0, 1]) g.fillText(`${mv} mV`, 4, center - mv * millivolt - 3);
 
   // Il campione più recente sta a destra.
-  g.strokeStyle = "#222";
+  g.strokeStyle = css.color;
   g.lineWidth = 1.2;
   g.beginPath();
   samples.forEach((mv, i) => {
