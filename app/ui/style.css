@@ -42,16 +42,13 @@ button:disabled, select:disabled, input:disabled, fieldset:disabled select, fiel
 /* Un allarme sul segnale non è un errore dell'app. */
 #stato.alert { border-color: var(--avviso-bordo); background: var(--avviso-fondo); }
 .msg strong { display: block; font-size: 20px; line-height: 26px; font-weight: 600; }
-.testa { display: flex; flex-wrap: wrap; gap: var(--spazio-4); margin-bottom: var(--spazio-4); }
-.testa > section { margin: 0; min-width: 0; }
-#stato { flex: 2 1 560px; display: flex; flex-wrap: wrap; align-content: flex-start; align-items: flex-start; gap: var(--spazio-4) var(--spazio-7); padding: var(--spazio-5) var(--spazio-6); }
+#stato { display: flex; flex-wrap: wrap; align-content: flex-start; align-items: flex-start; gap: var(--spazio-4) var(--spazio-7); padding: var(--spazio-5) var(--spazio-6); }
 .dice { flex: 1 1 280px; }
 #titolo { font-size: 32px; line-height: 42px; letter-spacing: -.02em; }
 .comando { flex: 0 1 260px; display: flex; flex-direction: column; gap: var(--spazio-2); }
 .esiti { flex: 1 1 100%; }
 .esiti:not(:has(> :not([hidden]))) { display: none; }
 .esiti > :first-child { margin-top: 0; }
-#riquadro-scarto { flex: 1 1 320px; }
 #scarto { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--spazio-2); }
 #scarto label { display: flex; flex-direction: column; gap: var(--spazio-1); }
 #scarto select, #scarto input { width: 100%; margin: 0; }
@@ -59,7 +56,6 @@ button:disabled, select:disabled, input:disabled, fieldset:disabled select, fiel
 .due > .card { margin: 0; min-width: 0; }
 .dati { display: flex; flex-wrap: wrap; gap: var(--spazio-3) var(--spazio-5); margin-bottom: var(--spazio-3); }
 .compatta { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--spazio-1) var(--spazio-4); padding-top: var(--spazio-3); padding-bottom: var(--spazio-3); }
-.testa > .compatta { align-self: flex-start; }
 #fascia.compatta { flex-direction: column; justify-content: flex-start; align-items: flex-start; }
 .compatta h2 { font-size: 15px; font-weight: 400; color: var(--testo-secondario); margin: 0; }
 .compatta p { margin: 0; }

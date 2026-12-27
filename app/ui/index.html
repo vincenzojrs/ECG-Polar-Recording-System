@@ -23,55 +23,40 @@
   <main>
     <h1>Registrazione</h1>
 
-    <div class="testa">
-      <section id="stato" class="msg">
-        <div class="dice" role="status">
-          <p id="livello" class="soft"></p>
-          <h2 id="titolo"></h2>
-          <p id="testo"></p>
-          <p id="errore" hidden></p>
+    <section id="stato" class="msg">
+      <div class="dice" role="status">
+        <p id="livello" class="soft"></p>
+        <h2 id="titolo"></h2>
+        <p id="testo"></p>
+        <p id="errore" hidden></p>
+      </div>
+      <div class="comando">
+        <dl>
+          <dt>Durata</dt>
+          <dd id="durata"></dd>
+        </dl>
+        <p class="soft">Ora di inizio: <span id="inizio"></span></p>
+        <button id="registra" type="button" class="main">Avvia registrazione</button>
+        <button id="stop" type="button" class="main" hidden>Ferma registrazione</button>
+        <p id="attesa" class="soft" hidden>Avvia si attiva quando la fascia è pronta.</p>
+        <p id="conteggi" class="soft"></p>
+      </div>
+      <div class="esiti">
+        <p id="segnale" class="msg warn" role="status" hidden></p>
+        <p id="avviso" class="msg warn" role="status" hidden></p>
+        <p id="errore-file" class="msg alert" role="alert" hidden></p>
+        <div id="esito" class="msg path" role="status" hidden>
+          <strong>Registrazione terminata</strong>
+          <p>La sessione è completata e salvata.</p>
+          <p id="originale"></p>
+          <p id="copia" hidden></p>
         </div>
-        <div class="comando">
-          <dl>
-            <dt>Durata</dt>
-            <dd id="durata"></dd>
-          </dl>
-          <p class="soft">Ora di inizio: <span id="inizio"></span></p>
-          <button id="registra" type="button" class="main">Avvia registrazione</button>
-          <button id="stop" type="button" class="main" hidden>Ferma registrazione</button>
-          <p id="attesa" class="soft" hidden>Avvia si attiva quando la fascia è pronta.</p>
-          <p id="conteggi" class="soft"></p>
+        <div id="copia-fallita" class="msg alert path" role="alert" hidden>
+          <strong>Sessione salvata, copia con scarto non riuscita</strong>
+          <p id="copia-errore"></p>
         </div>
-        <div class="esiti">
-          <p id="segnale" class="msg warn" role="status" hidden></p>
-          <p id="avviso" class="msg warn" role="status" hidden></p>
-          <p id="errore-file" class="msg alert" role="alert" hidden></p>
-          <div id="esito" class="msg path" role="status" hidden>
-            <strong>Registrazione terminata</strong>
-            <p>La sessione è completata e salvata.</p>
-            <p id="originale"></p>
-            <p id="copia" hidden></p>
-          </div>
-          <div id="copia-fallita" class="msg alert path" role="alert" hidden>
-            <strong>Sessione salvata, copia con scarto non riuscita</strong>
-            <p id="copia-errore"></p>
-          </div>
-        </div>
-      </section>
-
-      <section id="riquadro-scarto" class="card">
-        <h2 id="titolo-scarto">Scarto dell'orologio PAP</h2>
-        <fieldset id="scarto" aria-labelledby="titolo-scarto">
-          <label>Verso <select id="verso"><option>+</option><option>-</option></select></label>
-          <label>Ore <input id="ore" type="number" min="0" step="1" value="0" autocomplete="off"></label>
-          <label>Minuti <input id="minuti" type="number" min="0" max="59" step="1" value="0" autocomplete="off"></label>
-          <label>Secondi <input id="secondi" type="number" min="0" max="59" step="1" value="0" autocomplete="off"></label>
-        </fieldset>
-        <p id="verso-spiegato" class="soft">+ : l'orologio del PAP è avanti rispetto al computer, la copia si sposta in avanti</p>
-        <p id="scarto-impostato" class="forte"></p>
-        <p id="errore-scarto" class="msg alert" role="alert" hidden></p>
-      </section>
-    </div>
+      </div>
+    </section>
 
     <div class="due">
       <section id="fascia" class="card">
@@ -99,6 +84,19 @@
         </div>
       </section>
     </div>
+
+    <section id="riquadro-scarto" class="card">
+      <h2 id="titolo-scarto">Scarto dell'orologio PAP</h2>
+      <fieldset id="scarto" aria-labelledby="titolo-scarto">
+        <label>Verso <select id="verso"><option>+</option><option>-</option></select></label>
+        <label>Ore <input id="ore" type="number" min="0" step="1" value="0" autocomplete="off"></label>
+        <label>Minuti <input id="minuti" type="number" min="0" max="59" step="1" value="0" autocomplete="off"></label>
+        <label>Secondi <input id="secondi" type="number" min="0" max="59" step="1" value="0" autocomplete="off"></label>
+      </fieldset>
+      <p id="verso-spiegato" class="soft">+ : l'orologio del PAP è avanti rispetto al computer, la copia si sposta in avanti</p>
+      <p id="scarto-impostato" class="forte"></p>
+      <p id="errore-scarto" class="msg alert" role="alert" hidden></p>
+    </section>
 
     <div class="due" role="group" aria-label="Valori dal vivo">
       <div class="card valori">
