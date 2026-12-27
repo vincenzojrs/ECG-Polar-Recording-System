@@ -12,7 +12,7 @@
 |---|---|
 | Informazione | Scheda normale |
 | Attenzione (`warn`) | Fondo `avviso-fondo`, bordo tratteggiato |
-| Allarme (`alert`), per esempio ECG interrotto | Fondo `avviso-fondo`, bordo continuo |
-| Errore sui file | Fondo `errore-fondo`, bordo continuo |
+| Allarme sul segnale (stato `alert`), per esempio ECG interrotto | Fondo `avviso-fondo`, bordo continuo |
+| Errore (`alert` altrove): scrittura, copia, scarto non valido | Fondo `errore-fondo`, bordo continuo |
 
 Il testo dice sempre che cosa è successo: il colore non basta.

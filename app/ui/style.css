@@ -9,23 +9,30 @@ h2 { font-size: 18px; line-height: 24px; font-weight: 600; margin: 0 0 var(--spa
 p { margin: var(--spazio-1) 0; }
 header { margin-bottom: var(--spazio-5); }
 header p { color: var(--testo-secondario); }
-button, select { min-height: var(--spazio-8); font: inherit; color: var(--testo); background: var(--superficie); border: 1px solid var(--bordo-comando); border-radius: var(--raggio-pillola); padding: 0 var(--spazio-4); }
+button, select, input { min-height: var(--spazio-8); font: inherit; color: var(--testo); background: var(--superficie); border: 1px solid var(--bordo-comando); border-radius: var(--raggio-pillola); padding: 0 var(--spazio-4); }
 button { cursor: pointer; }
 button:hover { background: var(--superficie-quieta); }
-select { min-width: 260px; margin-left: var(--spazio-2); border-color: var(--bordo-campo); border-radius: var(--raggio-scheda); padding: 0 var(--spazio-3); }
+select, input { margin-left: var(--spazio-2); border-color: var(--bordo-campo); border-radius: var(--raggio-scheda); padding: 0 var(--spazio-3); }
+select { min-width: 260px; }
+#verso { min-width: 0; }
+input { width: 6em; background: var(--superficie); font-variant-numeric: tabular-nums; }
+fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.path { overflow-wrap: anywhere; }
+#copia-errore { white-space: pre-line; }
 button.main { background: var(--accento-pieno); border-color: var(--accento-pieno); color: var(--su-pieno); font-weight: 500; }
 button.main:hover { filter: brightness(.92); }
 /* Una sola azione principale: collegare la fascia serve a registrare. */
 #collega { background: var(--accento-tenue); border-color: var(--bordo-comando); color: var(--accento-forte); }
-button:disabled, select:disabled { opacity: 1; cursor: default; filter: none; background: var(--filetto); border-color: var(--filetto); color: var(--testo-secondario); }
+button:disabled, select:disabled, input:disabled, fieldset:disabled select, fieldset:disabled input { opacity: 1; cursor: default; filter: none; background: var(--filetto); border-color: var(--filetto); color: var(--testo-secondario); }
 :focus-visible { outline: 2px solid var(--accento-forte); outline-offset: 2px; }
 .card, .msg { background: var(--superficie); border: 1px solid var(--bordo-scheda); border-radius: var(--raggio-scheda); box-shadow: var(--ombra-scheda); padding: 20px var(--spazio-5); margin-bottom: var(--spazio-4); }
 .card .msg { box-shadow: none; padding: var(--spazio-3) var(--spazio-4); margin: var(--spazio-3) 0 0; }
 .msg.warn { border: 2px dashed var(--avviso-bordo); background: var(--avviso-fondo); }
-.msg.alert { border: 2px solid var(--avviso-bordo); background: var(--avviso-fondo); }
-#errore-file { border-color: var(--errore-bordo); background: var(--errore-fondo); }
+.msg.alert { border: 2px solid var(--errore-bordo); background: var(--errore-fondo); }
+/* Un allarme sul segnale non è un errore dell'app. */
+#stato.alert { border-color: var(--avviso-bordo); background: var(--avviso-fondo); }
 .msg strong { display: block; font-size: 20px; line-height: 26px; font-weight: 600; }
-.row { display: flex; flex-wrap: wrap; gap: var(--spazio-2); align-items: center; }
+.row { display: flex; flex-wrap: wrap; gap: var(--spazio-2) var(--spazio-4); align-items: center; }
 .cols { display: grid; gap: var(--spazio-4); grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: var(--spazio-4); }
 .cols .card { margin: 0; }
 .cols h2 { font-size: 15px; font-weight: 400; color: var(--testo-secondario); margin: 0; }

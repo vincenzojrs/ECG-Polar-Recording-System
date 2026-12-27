@@ -81,6 +81,47 @@ function duration(seconds) {
   return `${two(Math.floor(seconds / 3600))}:${two(Math.floor(seconds / 60) % 60)}:${two(seconds % 60)}`;
 }
 
+// Scarto in secondi con il segno. Un campo vuoto, negativo o con decimali ferma
+// l'avvio: non diventa zero né un altro numero.
+function offset() {
+  const parts = ["ore", "minuti", "secondi"].map((id) => $(id).value);
+  const valid = parts.every((part) => /^\d{1,4}$/.test(part)) && parts[1] <= 59 && parts[2] <= 59;
+  $("errore-scarto").hidden = valid;
+  if (!valid) {
+    text($("errore-scarto"), "Scarto non valido: scrivi numeri interi senza segno, con minuti e secondi da 0 a 59.");
+    throw "";
+  }
+  const [hours, minutes, seconds] = parts.map(Number);
+  return ($("verso").value === "-" ? -1 : 1) * (hours * 3600 + minutes * 60 + seconds);
+}
+
+// Durante la registrazione i campi mostrano lo scarto in uso, bloccati.
+function shift(r) {
+  $("scarto").disabled = r.attiva;
+  if (!r.attiva) return;
+  $("errore-scarto").hidden = true;
+  const total = Math.abs(r.scarto);
+  $("verso").value = r.scarto < 0 ? "-" : "+";
+  $("ore").value = Math.floor(total / 3600);
+  $("minuti").value = Math.floor(total / 60) % 60;
+  $("secondi").value = total % 60;
+}
+
+// Le copie fallite restano a video finché l'app è aperta.
+function failures(list) {
+  $("copia-fallita").hidden = list.length === 0;
+  const lines = list.map((f) => `${f.sessione}: l'originale è completo e intatto. ${f.motivo}`);
+  text($("copia-errore"), lines.join("\n"));
+}
+
+function outcome(r) {
+  $("esito").hidden = !r.originale;
+  text($("originale"), r.originale ? `Originale: ${r.originale}` : "");
+  const state = r.copia?.esito;
+  $("copia").hidden = state !== "in_corso" && state !== "creata";
+  text($("copia"), state === "creata" ? `Copia creata: ${r.copia.dettaglio}` : "Creazione della copia...");
+}
+
 // Errore restituito dall'ultimo comando, finché non se ne preme un altro.
 let failed = "";
 function recording(r) {
@@ -98,6 +139,9 @@ function recording(r) {
   text($("segnale"), r.segnale ? `Dati non validi: ${r.segnale}. Dopo 15 minuti la registrazione si chiude da sola.` : "");
   $("avviso").hidden = !r.avviso;
   text($("avviso"), r.avviso ?? "");
+  shift(r);
+  outcome(r);
+  failures(r.copie_fallite);
 }
 
 function render(view) {
@@ -162,7 +206,7 @@ command("ferma", "stop_scan", null, "cerca");
 command("collega", "connect", () => ({ id: $("fasce").value }), "scollega");
 command("scollega", "disconnect", null, "cerca");
 command("scegli", "choose_folder", null, "registra");
-command("registra", "start_recording", null, "stop");
+command("registra", "start_recording", () => ({ scartoS: offset() }), "stop");
 command("stop", "stop_recording", null, "registra");
 
 async function loop() {

@@ -1,0 +1,186 @@
+//! Copia con gli orari spostati, contro quella di Sources/TimeShift.swift (Tests/golden.command).
+
+mod common;
+
+use common::{json, read, TempDir};
+use polarpap::shift::{create_shifted_copy, Copies, CopyState};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+fn repo(path: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .join(path)
+}
+
+fn names(folder: &Path) -> Vec<String> {
+    let mut names: Vec<String> = fs::read_dir(folder)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .collect();
+    names.sort();
+    names
+}
+
+/// La sessione di riferimento, copiata in una cartella temporanea.
+fn source(temp: &TempDir) -> PathBuf {
+    let folder = temp.0.join("originale");
+    fs::create_dir(&folder).unwrap();
+    let expected = repo("Tests/golden/expected");
+    for name in names(&expected) {
+        fs::copy(expected.join(&name), folder.join(&name)).unwrap();
+    }
+    folder
+}
+
+fn ns(value: &serde_json::Value) -> i64 {
+    value.as_str().unwrap().parse().unwrap()
+}
+
+#[test]
+fn copia_come_quella_dell_app_swift() {
+    let temp = TempDir::new();
+    let swift = repo("Tests/golden/expected-shift");
+    let mut want = json(&swift);
+    let offset = ns(&want["time_shift_offset_ns"]);
+    let copy = create_shifted_copy(&source(&temp), offset).unwrap();
+
+    assert_eq!(names(&copy), names(&swift));
+    for name in names(&swift).iter().filter(|n| n.ends_with(".csv")) {
+        let (have, want) = (read(&copy, name), read(&swift, name));
+        for (i, (h, w)) in have.lines().zip(want.lines()).enumerate() {
+            assert_eq!(h, w, "{name}, riga {}", i + 1);
+        }
+        assert!(have == want, "{name}: byte diversi");
+    }
+
+    let mut have = json(&copy);
+    assert!(have["time_zone"].is_string());
+    assert!(have["utc_offset_at_start_s"].is_i64());
+    assert!(ns(&have["time_shift_created_at_unix_ns"]) > 0);
+    for key in [
+        "time_zone",
+        "utc_offset_at_start_s",
+        "time_shift_created_at_unix_ns",
+    ] {
+        want.as_object_mut().unwrap().remove(key).unwrap();
+        have.as_object_mut().unwrap().remove(key).unwrap();
+    }
+    assert_eq!(have, want);
+    let name = copy.file_name().unwrap().to_str().unwrap();
+    assert!(name.len() == 25 && name.ends_with("_shifted"), "{name}");
+}
+
+#[test]
+fn originale_intatto_e_scarto_positivo() {
+    let temp = TempDir::new();
+    let source = source(&temp);
+    let files = |folder: &Path| -> Vec<(String, Vec<u8>)> {
+        names(folder)
+            .into_iter()
+            .map(|n| (n.clone(), fs::read(folder.join(n)).unwrap()))
+            .collect()
+    };
+    let before = files(&source);
+    let offset = 90_000_000_000;
+    let copy = create_shifted_copy(&source, offset).unwrap();
+
+    assert!(files(&source) == before, "originale modificato");
+    let start = |folder: &Path| ns(&json(folder)["start_unix_ns"]);
+    assert_eq!(start(&copy), start(&source) + offset);
+    let output = Command::new("python3")
+        .arg(repo("Tests/validate_session.py"))
+        .arg(&copy)
+        .output()
+        .unwrap();
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["errors"], serde_json::json!([]), "{report}");
+}
+
+#[test]
+fn scarto_zero_o_sessione_non_completata_senza_copia() {
+    let temp = TempDir::new();
+    let source = source(&temp);
+    assert!(create_shifted_copy(&source, 0).is_err());
+    let metadata = read(&source, "session.json").replace("\"completed\"", "\"write_error\"");
+    fs::write(source.join("session.json"), metadata).unwrap();
+    assert!(create_shifted_copy(&source, 1_000_000_000).is_err());
+    assert_eq!(names(&temp.0), ["originale"]);
+}
+
+#[test]
+fn errore_senza_copie_parziali() {
+    let temp = TempDir::new();
+    let source = source(&temp);
+    // L'ultimo CSV: gli altri sono già stati scritti quando l'errore arriva.
+    let broken = read(&source, "001_rr.csv") + "x,x,1,1,60,1,true,true,ok,1,x\n";
+    fs::write(source.join("001_rr.csv"), broken).unwrap();
+    assert!(create_shifted_copy(&source, 1_000_000_000).is_err());
+    assert_eq!(names(&temp.0), ["originale"]);
+}
+
+#[test]
+fn nomi_gia_presenti() {
+    let temp = TempDir::new();
+    let source = source(&temp);
+    let first = create_shifted_copy(&source, 1_000_000_000).unwrap();
+    let second = create_shifted_copy(&source, 1_000_000_000).unwrap();
+    let name = |p: &Path| p.file_name().unwrap().to_str().unwrap().to_string();
+    assert_eq!(name(&second), format!("{}-2", name(&first)));
+}
+
+#[test]
+fn copie_con_scarto_zero_non_fa_nulla() {
+    let temp = TempDir::new();
+    let copies = Copies::default();
+    copies.start(source(&temp), 0);
+    copies.wait();
+    assert_eq!(copies.state(), CopyState::None);
+    assert_eq!(names(&temp.0), ["originale"]);
+}
+
+#[test]
+fn copie_attendono_e_riportano_l_esito() {
+    let temp = TempDir::new();
+    let copies = Copies::default();
+    copies.start(source(&temp), 1_000_000_000);
+    copies.wait();
+    let CopyState::Done(copy) = copies.state() else {
+        panic!("{:?}", copies.state());
+    };
+    assert_eq!(json(&copy)["time_shift_offset_ns"], "1000000000");
+
+    copies.start(temp.0.join("manca"), 1_000_000_000);
+    copies.wait();
+    let state = copies.state();
+    assert!(matches!(state, CopyState::Failed(_)), "{state:?}");
+}
+
+/// Un CSV che è una pipe tiene la copia in corso finché il test non ci scrive.
+#[cfg(unix)]
+#[test]
+fn ogni_attesa_aspetta_la_copia_in_corso() {
+    let temp = TempDir::new();
+    let source = source(&temp);
+    let pipe = source.join("002_ecg.csv");
+    assert!(Command::new("mkfifo")
+        .arg(&pipe)
+        .status()
+        .unwrap()
+        .success());
+    let copies = Copies::default();
+    copies.start(source, 1_000_000_000);
+    std::thread::scope(|scope| {
+        let pause = || std::thread::sleep(std::time::Duration::from_millis(200));
+        let first = scope.spawn(|| copies.wait());
+        pause();
+        let second = scope.spawn(|| copies.wait());
+        pause();
+        let early = second.is_finished();
+        fs::write(&pipe, "timestamp_unix_ns\n").unwrap();
+        first.join().unwrap();
+        assert!(!early, "la seconda attesa non ha aspettato la copia");
+    });
+    assert!(matches!(copies.state(), CopyState::Done(_)));
+}

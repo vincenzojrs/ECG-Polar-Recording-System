@@ -1,0 +1,4 @@
+timestamp_unix_ns,timestamp_utc,event,detail
+1790003458323456768,2026-09-21T15:10:58.323Z,ecg_gap_or_clock_discontinuity,sensor_ns=9015876923078
+1790003461523456768,2026-09-21T15:11:01.523Z,ecg_notifications_missing,No ECG for more than 3 seconds
+1790003519123456768,2026-09-21T15:11:59.123Z,recording_stopped,ecg_samples=898; rr_intervals=416
