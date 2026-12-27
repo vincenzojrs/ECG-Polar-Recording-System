@@ -72,6 +72,41 @@ fn battito_fermo_chiede_di_ricollegare_una_volta() {
     assert!(!tick(&mut recorder, 30_000));
 }
 
+/// Come PolarPAP: 35 secondi dopo il collegamento, senza ECG pronto, si rifà tutto.
+#[test]
+fn ecg_fermo_con_battito_vivo_chiede_di_ricollegare() {
+    let temp = TempDir::new();
+    let mut recorder = ready();
+    let folder = start(&mut recorder, &temp);
+    let mut asked = Vec::new();
+    for ms in (3000..=60_000).step_by(200) {
+        recorder.hr(at(ms), &beat());
+        if tick(&mut recorder, ms) {
+            asked.push(ms);
+        }
+    }
+    assert_eq!(asked, [35_200]);
+    recorder.stop(at(60_000)).unwrap();
+    let events = read(&folder, "000_events.csv");
+    let row = "\"bluetooth_or_parse_error\",\"Connection setup timed out; retrying.\"";
+    assert_eq!(events.matches(row).count(), 1, "{events}");
+}
+
+#[test]
+fn ecg_mai_pronto_chiede_di_ricollegare_e_quello_regolare_no() {
+    let mut silent = Recorder::default();
+    silent.connected(at(0), "SYNTHETIC H10");
+    assert!(!tick(&mut silent, 35_000));
+    assert!(tick(&mut silent, 35_200));
+
+    let mut regular = ready();
+    for i in 10..200 {
+        regular.ecg(at(i * 277), &frame(i));
+        regular.hr(at(i * 277), &beat());
+        assert!(!tick(&mut regular, i * 277));
+    }
+}
+
 #[test]
 fn eventi_di_collegamento_nel_file() {
     let temp = TempDir::new();

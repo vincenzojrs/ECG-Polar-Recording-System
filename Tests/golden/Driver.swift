@@ -20,6 +20,7 @@ extension Recorder {
             // Ciò che fa didConnect, che richiede un CBPeripheral.
             connected = true; resetTransport(); connectionSegment += 1
             deviceName = "SYNTHETIC H10"; ecgStarted = true
+            connectedAt = Double(FakeTime.elapsed) / 1e9
             hrChar = FakeHeartRate(type: Self.hrID, properties: .notify, value: nil, permissions: .readable)
             event("connected", "\(deviceName); segment=\(connectionSegment)")
         case "ecg": try consumeECG(ECGFrame.decode(packet()))
@@ -38,7 +39,15 @@ extension Recorder {
         default: fatalError("azione sconosciuta: \(verb)")
         }
     }
-    func goldenTick() { tick() }
+    func goldenTick() {
+        // Il ramo di tick() sul collegamento senza ECG pronto richiede un CBPeripheral:
+        // stessa condizione sull'orologio finto, nello stesso ordine. La disconnessione
+        // che l'app farebbe subito dopo non è riprodotta.
+        if let connectedAt, !ecgReady, Double(FakeTime.elapsed) / 1e9 - connectedAt > 35 {
+            self.connectedAt = nil; transportError("Connection setup timed out; retrying.")
+        }
+        tick()
+    }
 }
 
 @main struct Golden {
@@ -57,7 +66,7 @@ extension Recorder {
             FakeTime.elapsed = ms * 1_000_000
             try recorder.golden(parts[1], parts.count > 2 ? parts[2] : "", parent: parent)
         }
-        precondition(recorder.errorText == nil, recorder.errorText ?? "")
+        precondition(recorder.errorText == nil || recorder.errorText == "Connection setup timed out; retrying.", recorder.errorText ?? "")
         print(recorder.lastFolder!.path)
     }
 }

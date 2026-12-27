@@ -105,7 +105,7 @@ struct Inner {
     adapter: Option<Adapter>,
     found: Vec<Peripheral>,
     recorder: Recorder,
-    /// Il motore chiede di rifare il collegamento (battito fermo).
+    /// Il motore chiede di rifare il collegamento (ECG o battito fermi).
     reconnect: bool,
     device_id: String,
     folder: Option<PathBuf>,
@@ -706,7 +706,6 @@ async fn stream(
 ) -> Result<(), End> {
     app.update(generation, |inner| inner.reconnect = false);
     let mut events = adapter.events().await.map_err(ble_error)?;
-    let started = Instant::now();
     let setup = async {
         peripheral.connect().await.map_err(ble_error)?;
         let now = app.clock.now();
@@ -842,11 +841,8 @@ async fn stream(
                 if link.pmd.pending().is_some() && command_sent.elapsed() > COMMAND_TIME {
                     return Err(command_timeout());
                 }
-                if last_ecg.is_none() && started.elapsed() > SETUP_TIME {
-                    return Err(lost_link("Nessun ECG dalla fascia."));
-                }
                 if app.lock().reconnect {
-                    return Err(lost_link("Battito fermo da più di 12 secondi."));
+                    return Err(lost_link("La fascia ha smesso di inviare dati utili."));
                 }
                 if last_ecg.is_some_and(|t| t.elapsed() > ECG_GAP) {
                     app.update(generation, |inner| {

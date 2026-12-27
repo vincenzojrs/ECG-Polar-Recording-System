@@ -11,6 +11,8 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 const SECOND: i64 = 1_000_000_000;
+/// Tempo concesso dal collegamento per avere l'ECG pronto.
+const SETUP_LIMIT: i64 = 35 * SECOND;
 
 pub enum Action {
     Reconnect,
@@ -25,6 +27,8 @@ struct Recording {
 
 pub struct Recorder {
     connected: bool,
+    /// `None` se scollegata o se il rinnovo è già stato chiesto.
+    connected_at: Option<i64>,
     device: String,
     firmware: String,
     segment: u32,
@@ -49,6 +53,7 @@ impl Default for Recorder {
     fn default() -> Self {
         Self {
             connected: false,
+            connected_at: None,
             device: "Polar H10".into(),
             firmware: "unknown".into(),
             segment: 0,
@@ -75,6 +80,7 @@ impl Recorder {
     pub fn connected(&mut self, now: i64, name: &str) {
         self.reset_transport();
         self.connected = true;
+        self.connected_at = Some(now);
         self.device = name.into();
         self.segment += 1;
         let detail = format!("{name}; segment={}", self.segment);
@@ -233,6 +239,13 @@ impl Recorder {
     pub fn tick(&mut self, now: i64, wall: i64, uptime: u64) -> Option<Action> {
         self.ticks += 1;
         let silent = |last: Option<i64>, limit: i64| last.is_some_and(|t| now - t > limit * SECOND);
+        let mut action = None;
+        // Prima del controllo sul buco, come in PolarPAP: agisce dal passo successivo.
+        if !self.ecg_ready && self.connected_at.is_some_and(|t| now - t > SETUP_LIMIT) {
+            self.connected_at = None;
+            self.error(now, "Connection setup timed out; retrying.");
+            action = Some(Action::Reconnect);
+        }
         if silent(self.last_ecg, 3) && !self.ecg_gap_logged {
             self.ecg_gap_logged = true;
             self.ecg_ready = false;
@@ -250,7 +263,6 @@ impl Recorder {
                 "No HR for more than 4 seconds",
             );
         }
-        let mut action = None;
         if self.connected && silent(self.last_hr, 12) {
             self.last_hr = None;
             self.event(
@@ -377,6 +389,7 @@ impl Recorder {
     }
 
     fn reset_transport(&mut self) {
+        self.connected_at = None;
         self.timeline = EcgTimeline::default();
         self.rr_timeline = RrTimeline::default();
         self.screen = RrScreen::default();
