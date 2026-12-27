@@ -74,6 +74,23 @@ function draw(samples) {
   canvas.setAttribute("aria-label", samples.length ? "Tracciato ECG degli ultimi 10 secondi" : "ECG non disponibile");
 }
 
+function duration(seconds) {
+  const two = (n) => String(n).padStart(2, "0");
+  return `${two(Math.floor(seconds / 3600))}:${two(Math.floor(seconds / 60) % 60)}:${two(seconds % 60)}`;
+}
+
+function recording(r) {
+  text($("cartella"), r.cartella ?? "Nessuna cartella scelta");
+  $("scegli").disabled = r.attiva;
+  $("registra").hidden = r.attiva;
+  $("registra").disabled = !r.pronta;
+  $("stop").hidden = !r.attiva;
+  const counts = `${r.campioni} campioni ECG, ${r.battiti} battiti`;
+  text($("conteggi"), r.attiva ? `Durata ${duration(r.durata)}: ${counts}` : counts);
+  $("errore-file").hidden = !r.errore;
+  text($("errore-file"), r.errore ?? "");
+}
+
 function render(view) {
   const focused = document.activeElement;
   $("stato").className = `msg ${view.stato.livello}`;
@@ -91,10 +108,13 @@ function render(view) {
   $("ferma").hidden = !view.ricerca;
   $("collega").hidden = !choosing;
   $("scollega").hidden = !view.collegata;
+  $("scollega").disabled = view.registrazione.attiva;
+  recording(view.registrazione);
 
   // Se il comando con il focus sparisce da solo, il focus passa a quello accanto.
   if (focused.tagName === "BUTTON" && (focused.hidden || focused.disabled)) {
-    $(view.ricerca ? "ferma" : view.collegata ? "scollega" : "cerca").focus();
+    const r = view.registrazione;
+    $(r.attiva ? "stop" : view.ricerca ? "ferma" : view.collegata ? "scollega" : "cerca").focus();
   }
 
   value("battito", view.battito, " bpm");
@@ -127,6 +147,9 @@ command("cerca", "scan", null, "ferma");
 command("ferma", "stop_scan", null, "cerca");
 command("collega", "connect", () => ({ id: $("fasce").value }), "scollega");
 command("scollega", "disconnect", null, "cerca");
+command("scegli", "choose_folder", null, "registra");
+command("registra", "start_recording", null, "stop");
+command("stop", "stop_recording", null, "registra");
 
 async function loop() {
   try {

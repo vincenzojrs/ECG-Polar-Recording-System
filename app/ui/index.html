@@ -9,7 +9,7 @@
   <main>
     <header>
       <h1>Registrazione</h1>
-      <p>ECG dal Polar H10.</p>
+      <p>ECG, battito e R-R dal Polar H10.</p>
     </header>
 
     <section id="stato" class="msg" role="status">
@@ -27,6 +27,18 @@
         <button id="collega" type="button" class="main" hidden>Collega</button>
         <button id="scollega" type="button" hidden>Scollega</button>
       </div>
+    </section>
+
+    <section class="card">
+      <h2>Registrazione</h2>
+      <p id="cartella" class="soft"></p>
+      <div class="row">
+        <button id="scegli" type="button">Scegli cartella</button>
+        <button id="registra" type="button" class="main">Registra</button>
+        <button id="stop" type="button" hidden>Ferma</button>
+      </div>
+      <p id="conteggi" class="soft"></p>
+      <p id="errore-file" class="msg alert" role="alert" hidden></p>
     </section>
 
     <div class="cols">
