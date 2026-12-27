@@ -430,3 +430,98 @@ fn errore_di_scrittura_senza_sessione_completata() {
     recorder.stop(at(3000) + HOUR).unwrap();
     assert_eq!(recorder.take_completed(), None);
 }
+
+#[test]
+fn eventi_recenti_partono_dall_avvio() {
+    let temp = TempDir::new();
+    let mut recorder = ready();
+    // Prima dell'avvio non si tiene nulla.
+    assert_eq!(recorder.recent_events().count(), 0);
+    start(&mut recorder, &temp);
+    let (ns, name, _) = recorder.recent_events().next().unwrap();
+    assert_eq!((ns, name), (at(2800), "recording_started"));
+}
+
+#[test]
+fn eventi_recenti_al_massimo_venti() {
+    let temp = TempDir::new();
+    let mut recorder = ready();
+    start(&mut recorder, &temp);
+    for i in 0..30 {
+        recorder.error(at(3000 + i), &format!("sintetico {i}"));
+    }
+    assert_eq!(recorder.recent_events().count(), 20);
+    let (ns, name, detail) = recorder.recent_events().next().unwrap();
+    assert_eq!(
+        (ns, name, detail),
+        (at(3029), "bluetooth_or_parse_error", "sintetico 29")
+    );
+}
+
+#[test]
+fn un_nuovo_avvio_svuota_gli_eventi() {
+    let temp = TempDir::new();
+    let mut recorder = ready();
+    start(&mut recorder, &temp);
+    recorder.error(at(3000), "sintetico");
+    recorder.stop(at(4000)).unwrap();
+    // Dopo la chiusura l'elenco resta, con la fine in testa, e non cresce più.
+    recorder.error(at(4500), "a sessione chiusa");
+    let names: Vec<&str> = recorder.recent_events().map(|e| e.1).collect();
+    assert_eq!(
+        names,
+        [
+            "recording_stopped",
+            "bluetooth_or_parse_error",
+            "recording_started"
+        ]
+    );
+    recorder
+        .start(at(5000), at(5000), 0, &temp.0, &info())
+        .unwrap();
+    let names: Vec<&str> = recorder.recent_events().map(|e| e.1).collect();
+    assert_eq!(names, ["recording_started"]);
+    assert_eq!(recorder.last_session(), Some((at(5000), 0)));
+}
+
+#[test]
+fn la_durata_resta_dopo_lo_stop() {
+    let temp = TempDir::new();
+    let mut recorder = ready();
+    assert_eq!(recorder.last_session(), None);
+    start(&mut recorder, &temp);
+    recorder.tick(at(12_800), at(12_800), 0);
+    assert_eq!(recorder.last_session(), Some((at(2800), 10)));
+    recorder.stop(at(92_800)).unwrap();
+    assert_eq!(recorder.last_session().unwrap().1, 90);
+    recorder.tick(at(200_000), at(200_000), 0);
+    assert_eq!(recorder.last_session(), Some((at(2800), 90)));
+}
+
+/// Stop con il segnale non valido: il file chiude il tratto, ma a video il segnale
+/// non è tornato valido.
+#[test]
+fn chiusura_nel_tratto_non_valido_non_dice_segnale_tornato() {
+    let temp = TempDir::new();
+    let mut recorder = ready();
+    start(&mut recorder, &temp);
+    feed(&mut recorder, 11..60, true);
+    recorder.auto_stop(at(60 * 277)).unwrap();
+    let names: Vec<&str> = recorder.recent_events().map(|e| e.1).collect();
+    assert_eq!(
+        names[..3],
+        ["recording_stopped", "auto_stop", "invalid_data_start"]
+    );
+}
+
+#[test]
+fn errore_di_scrittura_lascia_durata_ed_eventi() {
+    let temp = TempDir::new();
+    let mut recorder = ready();
+    let folder = start(&mut recorder, &temp);
+    std::fs::write(folder.join("001_hr.csv"), "intatto").unwrap();
+    recorder.hr(at(2800) + HOUR, &beat());
+    assert!(!recorder.recording());
+    assert_eq!(recorder.last_session(), Some((at(2800), 3600)));
+    assert!(recorder.recent_events().any(|e| e.1 == "recording_started"));
+}

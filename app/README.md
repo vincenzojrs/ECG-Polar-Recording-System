@@ -32,11 +32,11 @@ Prima di iniziare chiudi PolarPAP e le altre app che usano la fascia. Indossa la
 
 ## Prova della registrazione
 
-1. Con la fascia "Pronta" premi "Registra": la prima volta chiede la cartella. "Scollega" si disattiva.
-2. Registra almeno 10 minuti e premi "Ferma". Dalla cartella principale: `python3 Tests/validate_session.py <cartella della sessione>` non deve dare errori.
+1. Con la fascia "Pronta" premi "Avvia registrazione": la prima volta chiede la cartella. "Scollega" si disattiva.
+2. Registra almeno 10 minuti e premi "Ferma registrazione". Dalla cartella principale: `python3 Tests/validate_session.py <cartella della sessione>` non deve dare errori.
 3. Durante una registrazione allontanati per poco e torna: si ricollega e la sessione resta una sola. Poi allontanati per almeno 5 minuti e torna: stesso risultato.
 4. Durante una registrazione spegni e riaccendi il Bluetooth: stesso risultato.
-5. Lascia il Mac fermo oltre il tempo di stop: resta sveglio. Dopo "Ferma" può andare in stop.
+5. Lascia il Mac fermo oltre il tempo di stop: resta sveglio. Dopo "Ferma registrazione" può andare in stop.
 6. Durante una registrazione chiudi la finestra, o premi Cmd+Q: chiede conferma. Poi forza l'uscita: le righe già scritte restano.
 7. Durante una registrazione tieni la fascia indossata per 5 minuti: non devono comparire avvisi "Dati non validi".
 8. Stacca la fascia: dopo pochi secondi compare l'avviso; rimettila e l'avviso sparisce.
@@ -48,9 +48,9 @@ Prima di iniziare chiudi PolarPAP e le altre app che usano la fascia. Indossa la
 Lo scarto è quanto l'orologio del PAP è avanti (+) o indietro (-) rispetto al computer. Non si ricorda tra un avvio e l'altro.
 
 1. Con scarto zero registra e ferma: compare solo la cartella originale.
-2. Imposta + 0 h 2 min 30 s e registra: i campi dello scarto restano visibili e bloccati. Premi "Ferma": compaiono l'originale e la copia `AAAA-MM-GG_hhmmss_shifted`, con l'ora spostata avanti di 2 min 30 s.
+2. Imposta + 0 h 2 min 30 s e registra: i campi dello scarto restano visibili e bloccati. Premi "Ferma registrazione": compaiono l'originale e la copia `AAAA-MM-GG_hhmmss_shifted`, con l'ora spostata avanti di 2 min 30 s.
 3. Ripeti con il segno -: l'ora della copia è indietro.
-4. Svuota un campo, oppure scrivi un numero negativo o con decimali, e premi "Registra": compare "Scarto non valido" e la registrazione non parte.
+4. Svuota un campo, oppure scrivi un numero negativo o con decimali, e premi "Avvia registrazione": compare "Scarto non valido" e la registrazione non parte.
 5. Con uno scarto diverso da zero premi Cmd+Q durante la registrazione: la conferma nomina la copia. "Ferma e chiudi": riaprendo la cartella ci sono originale e copia, senza cartelle nascoste `.PolarPAP-shift-*`.
 6. Con uno scarto diverso da zero lascia la fascia staccata fino allo stop automatico: la copia nasce comunque.
 7. Dalla cartella principale: `python3 Tests/validate_session.py <cartella della copia>` non deve dare errori.
@@ -64,7 +64,7 @@ Uguali a PolarPAP:
 - Una sessione interrotta (uscita forzata, mancanza di corrente) lascia CSV leggibili ma senza `end_unix_ns`, e Sleep Guardian la rifiuta.
 - Le ultime righe non ancora passate al sistema (fino a circa un secondo) si perdono con un'uscita forzata.
 - Le voci "Esci" del Dock e l'uscita dall'account chiudono la sessione senza chiedere conferma.
-- Non ci sono ancora l'elenco degli eventi dal vivo e l'RMSSD a schermo.
+- Non c'è ancora l'RMSSD a schermo.
 
 Solo di questa app:
 

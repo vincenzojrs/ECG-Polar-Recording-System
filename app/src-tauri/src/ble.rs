@@ -77,6 +77,8 @@ pub struct View {
     collegata: bool,
     fasce: Vec<Device>,
     battito: Option<u16>,
+    /// Ultimo intervallo R-R ricevuto, in ms.
+    rr_ms: Option<u16>,
     contatto: Option<bool>,
     batteria: Option<u8>,
     ecg: VecDeque<f64>,
@@ -92,10 +94,23 @@ impl View {
             collegata: false,
             fasce: Vec::new(),
             battito: None,
+            rr_ms: None,
             contatto: None,
             batteria: None,
             ecg: VecDeque::new(),
         }
+    }
+
+    fn hr(&mut self, packet: &HrPacket) {
+        self.errore_battito = None;
+        self.battito = Some(packet.bpm).filter(|&bpm| bpm > 0);
+        self.contatto = packet.contact;
+        // La fascia manda gli R-R in 1/1024 di secondo.
+        let last = packet
+            .rr
+            .last()
+            .map(|&rr| ((u32::from(rr) * 1000 + 512) / 1024) as u16);
+        self.rr_ms = self.battito.and(last.or(self.rr_ms));
     }
 }
 
@@ -174,6 +189,43 @@ pub struct Registration {
     originale: Option<String>,
     copia: Option<Copy>,
     copie_fallite: Vec<Failure>,
+    /// Inizio della sessione in corso o dell'ultima chiusa, in ms Unix.
+    inizio_ms: Option<i64>,
+    /// Eventi recenti, dal più recente.
+    eventi: Vec<Event>,
+}
+
+#[derive(Serialize)]
+pub struct Event {
+    ora_ms: i64,
+    nome: String,
+    /// In italiano, o vuoto: il dettaglio interno in inglese non va a schermo.
+    dettaglio: String,
+}
+
+fn reason_text(reason: Reason) -> &'static str {
+    match reason {
+        Reason::NoContact => "contatto assente",
+        Reason::MissingData => "nessun ECG",
+        Reason::Flat => "segnale piatto",
+        Reason::Noise => "rumore",
+    }
+}
+
+fn event_text(name: &str, detail: &str) -> &'static str {
+    match name {
+        "invalid_data_start" => [
+            Reason::NoContact,
+            Reason::MissingData,
+            Reason::Flat,
+            Reason::Noise,
+        ]
+        .into_iter()
+        .find(|r| detail.starts_with(&format!("reason={};", r.as_str())))
+        .map_or("", reason_text),
+        "auto_stop" => "15 minuti senza dati validi",
+        _ => "",
+    }
 }
 
 #[derive(Serialize)]
@@ -247,22 +299,29 @@ impl App {
                 error.to_string()
             }
         });
+        let session = recorder.last_session();
         Snapshot {
             view: inner.view.clone(),
             registrazione: Registration {
                 attiva: recorder.recording(),
                 pronta: recorder.can_start(),
                 cartella: inner.folder.as_ref().map(|f| f.display().to_string()),
-                durata: recorder.elapsed_s(self.clock.now()),
+                durata: recorder
+                    .elapsed_s(self.clock.now())
+                    .or(session.map(|s| s.1)),
+                inizio_ms: session.map(|s| s.0 / 1_000_000),
+                eventi: recorder
+                    .recent_events()
+                    .map(|(ns, name, detail)| Event {
+                        ora_ms: ns / 1_000_000,
+                        nome: name.into(),
+                        dettaglio: event_text(name, detail).into(),
+                    })
+                    .collect(),
                 campioni: recorder.samples(),
                 battiti: recorder.beats(),
                 errore,
-                segnale: recorder.signal_problem().map(|reason| match reason {
-                    Reason::NoContact => "contatto assente",
-                    Reason::MissingData => "nessun ECG",
-                    Reason::Flat => "segnale piatto",
-                    Reason::Noise => "rumore",
-                }),
+                segnale: recorder.signal_problem().map(reason_text),
                 avviso: inner.notice.clone(),
                 scarto: recorder
                     .recording()
@@ -693,6 +752,7 @@ impl App {
             if inner.recorder.is_connected() {
                 inner.recorder.disconnected(now, "Disconnected");
             }
+            let fasce = std::mem::take(&mut inner.view.fasce);
             inner.view = View::new(status(
                 "warn",
                 "Riconnessione",
@@ -702,6 +762,7 @@ impl App {
                 ),
             ));
             inner.view.collegata = true;
+            inner.view.fasce = fasce;
         });
     }
 }
@@ -944,9 +1005,7 @@ async fn stream(
                             last_hr = Some(Instant::now());
                             app.update(generation, |inner| {
                                 inner.recorder.hr(now, &hr);
-                                inner.view.errore_battito = None;
-                                inner.view.battito = Some(hr.bpm).filter(|&bpm| bpm > 0);
-                                inner.view.contatto = hr.contact;
+                                inner.view.hr(&hr);
                             });
                         }
                         Err(error) => app.update(generation, |inner| {
@@ -986,6 +1045,7 @@ async fn stream(
                 if last_hr.is_some_and(|t| t.elapsed() > HR_GAP) {
                     app.update(generation, |inner| {
                         inner.view.battito = None;
+                        inner.view.rr_ms = None;
                         inner.view.contatto = None;
                     });
                 }
@@ -1065,6 +1125,62 @@ mod tests {
         let copy = app.snapshot().registrazione.copia.unwrap();
         assert_eq!(copy.esito, "creata", "{}", copy.dettaglio);
         PathBuf::from(copy.dettaglio)
+    }
+
+    #[test]
+    fn rr_in_millisecondi() {
+        let mut view = View::new(ready_to_search());
+        // Battito 60 e un R-R di 1024/1024 di secondo.
+        view.hr(&HrPacket::decode(&[0x10, 60, 0, 4]).unwrap());
+        assert_eq!(view.rr_ms, Some(1000));
+        // Un pacchetto senza R-R non cancella l'ultimo ricevuto.
+        view.hr(&HrPacket::decode(&[0x00, 60]).unwrap());
+        assert_eq!(view.rr_ms, Some(1000));
+        // Senza battito non c'è nemmeno l'R-R.
+        view.hr(&HrPacket::decode(&[0x10, 0, 0, 4]).unwrap());
+        assert_eq!(view.rr_ms, None);
+    }
+
+    #[test]
+    fn riconnessione_conserva_il_nome_della_fascia() {
+        let app = App::default();
+        app.lock().view.fasce.push(Device {
+            id: "a".into(),
+            nome: "Polar H10 SINTETICA".into(),
+            dbm: Some(-58),
+        });
+        let generation = app.lock().generation;
+        app.lost(generation, lost_link("La fascia si è disconnessa."));
+        let view = app.snapshot();
+        assert_eq!(view.view.fasce.len(), 1);
+        assert_eq!(view.view.fasce[0].nome, "Polar H10 SINTETICA");
+    }
+
+    #[test]
+    fn istantanea_con_inizio_durata_ed_eventi_in_italiano() {
+        let temp = TempDir::new();
+        let app = ready_app(&temp);
+        let before = app.snapshot().registrazione;
+        assert_eq!((before.inizio_ms, before.durata), (None, None));
+        assert!(before.eventi.is_empty());
+
+        app.start_recording(0).unwrap();
+        // Ultimo ECG di 16 minuti fa: il passo successivo segna il tratto e chiude da solo.
+        let past = app.clock.now() - 16 * 60 * 1_000_000_000;
+        app.lock().recorder.ecg(past, &frame(10));
+        app.tick();
+
+        let after = app.snapshot().registrazione;
+        assert!(after.inizio_ms.is_some() && after.durata.is_some());
+        let seen: Vec<(&str, &str)> = after
+            .eventi
+            .iter()
+            .map(|e| (e.nome.as_str(), e.dettaglio.as_str()))
+            .collect();
+        assert_eq!(seen[0], ("recording_stopped", ""));
+        assert_eq!(seen[1], ("auto_stop", "15 minuti senza dati validi"));
+        assert_eq!(seen[2], ("invalid_data_start", "nessun ECG"));
+        assert_eq!(seen.last(), Some(&("recording_started", "")));
     }
 
     #[test]

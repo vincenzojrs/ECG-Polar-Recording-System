@@ -8,12 +8,15 @@ use crate::session::{number, utc, SessionInfo, SessionWriter, Stream};
 use crate::signal::{EcgFrame, HrPacket};
 use crate::system::Awake;
 use crate::timeline::{EcgTimeline, RrScreen, RrTimeline};
+use std::collections::VecDeque;
 use std::io;
 use std::path::{Path, PathBuf};
 
 const SECOND: i64 = 1_000_000_000;
 /// Tempo concesso dal collegamento per avere l'ECG pronto.
 const SETUP_LIMIT: i64 = 35 * SECOND;
+/// Eventi tenuti in memoria per lo schermo.
+const RECENT_EVENTS: usize = 20;
 
 pub enum Action {
     Reconnect,
@@ -53,6 +56,10 @@ pub struct Recorder {
     samples: u64,
     beats: u64,
     error: Option<String>,
+    /// Eventi della sessione in corso o dell'ultima, dal più recente.
+    events: VecDeque<(i64, String, String)>,
+    /// Inizio e ultimo istante della sessione in corso o dell'ultima.
+    session: Option<(i64, i64)>,
 }
 
 impl Default for Recorder {
@@ -80,6 +87,8 @@ impl Default for Recorder {
             samples: 0,
             beats: 0,
             error: None,
+            events: VecDeque::new(),
+            session: None,
         }
     }
 }
@@ -252,6 +261,9 @@ impl Recorder {
     /// Da chiamare ogni 200 ms, anche a fascia scollegata.
     pub fn tick(&mut self, now: i64, wall: i64, uptime: u64) -> Option<Action> {
         self.ticks += 1;
+        if let Some(r) = &self.recording {
+            self.session = Some((r.writer.start_ns(), now));
+        }
         let silent = |last: Option<i64>, limit: i64| last.is_some_and(|t| now - t > limit * SECOND);
         let mut action = None;
         // Prima del controllo sul buco, come in PolarPAP: agisce dal passo successivo.
@@ -323,6 +335,8 @@ impl Recorder {
             return Err("Attendi ECG e battito prima di registrare.".into());
         }
         self.error = None;
+        self.events.clear();
+        self.session = None;
         let writer = match SessionWriter::new(parent, now, &self.device, info) {
             Ok(writer) => writer,
             Err(error) => {
@@ -331,6 +345,7 @@ impl Recorder {
             }
         };
         let folder = writer.directory().to_path_buf();
+        self.session = Some((writer.start_ns(), now));
         self.recording = Some(Recording {
             writer,
             accumulator: WindowAccumulator::new(now),
@@ -366,6 +381,7 @@ impl Recorder {
         let Some(mut r) = self.recording.take() else {
             return Ok(());
         };
+        self.session = Some((r.writer.start_ns(), now));
         let detail = format!("ecg_samples={}; rr_intervals={}", self.samples, self.beats);
         let mut close = || -> io::Result<()> {
             for window in r.accumulator.advance(now) {
@@ -386,6 +402,12 @@ impl Recorder {
         };
         let closed = close();
         if closed.is_ok() {
+            // La riga "invalid_data_end" di chiusura resta solo nel file: a video
+            // direbbe che il segnale è tornato valido.
+            if let Some(reason) = auto {
+                self.remember(now, "auto_stop", reason);
+            }
+            self.remember(now, "recording_stopped", &detail);
             self.completed = Some(r.writer.directory().to_path_buf());
         }
         closed.map_err(|error| {
@@ -430,6 +452,19 @@ impl Recorder {
         self.quality.invalid().filter(|_| self.recording())
     }
 
+    /// Ora, nome e dettaglio degli eventi scritti dall'avvio, dal più recente.
+    pub fn recent_events(&self) -> impl Iterator<Item = (i64, &str, &str)> {
+        self.events
+            .iter()
+            .map(|(ns, name, detail)| (*ns, name.as_str(), detail.as_str()))
+    }
+
+    /// Inizio in ns e durata in secondi della sessione in corso o dell'ultima chiusa.
+    pub fn last_session(&self) -> Option<(i64, i64)> {
+        self.session
+            .map(|(start, end)| (start, ((end - start) / SECOND).max(0)))
+    }
+
     pub fn samples(&self) -> u64 {
         self.samples
     }
@@ -460,7 +495,15 @@ impl Recorder {
         }
     }
 
+    fn remember(&mut self, now: i64, name: &str, detail: &str) {
+        self.events.push_front((now, name.into(), detail.into()));
+        self.events.truncate(RECENT_EVENTS);
+    }
+
     fn event(&mut self, now: i64, name: &str, detail: &str) {
+        if self.recording() {
+            self.remember(now, name, detail);
+        }
         self.write(now, |r| r.writer.event(now, name, detail));
     }
 
@@ -504,6 +547,7 @@ impl Recorder {
             "Registrazione interrotta: {error}. Conserva la cartella della sessione e controlla lo spazio libero sul disco."
         ));
         if let Some(mut r) = self.recording.take() {
+            self.session = Some((r.writer.start_ns(), now));
             // Se anche la chiusura fallisce, resta lo stato "recording" su disco.
             let _ = r.writer.finish(now, "write_error");
         }

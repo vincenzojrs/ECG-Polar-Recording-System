@@ -76,30 +76,55 @@ function draw(samples) {
   canvas.setAttribute("aria-label", samples.length ? "Tracciato ECG degli ultimi 10 secondi" : "ECG non disponibile");
 }
 
+// Durata con le unità: "6 min 12 s", "1 h 12 min 44 s".
 function duration(seconds) {
-  const two = (n) => String(n).padStart(2, "0");
-  return `${two(Math.floor(seconds / 3600))}:${two(Math.floor(seconds / 60) % 60)}:${two(seconds % 60)}`;
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor(seconds / 60) % 60;
+  const parts = [`${seconds % 60} s`];
+  if (hours || minutes) parts.unshift(`${minutes} min`);
+  if (hours) parts.unshift(`${hours} h`);
+  return parts.join(" ");
 }
 
-// Scarto in secondi con il segno. Un campo vuoto, negativo o con decimali ferma
-// l'avvio: non diventa zero né un altro numero.
-function offset() {
+const signed = (s) => (s > 0 ? "+" : s < 0 ? "-" : "") + duration(Math.abs(s));
+const time = (ms) => new Date(ms).toLocaleTimeString("it-IT");
+const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+
+// Scarto in secondi con il segno; `null` se un campo è vuoto, negativo o con decimali.
+function typedOffset() {
   const parts = ["ore", "minuti", "secondi"].map((id) => $(id).value);
   const valid = parts.every((part) => /^\d{1,4}$/.test(part)) && parts[1] <= 59 && parts[2] <= 59;
-  $("errore-scarto").hidden = valid;
-  if (!valid) {
+  if (!valid) return null;
+  const [hours, minutes, seconds] = parts.map(Number);
+  return ($("verso").value === "-" ? -1 : 1) * (hours * 3600 + minutes * 60 + seconds);
+}
+
+// Uno scarto non valido ferma l'avvio: non diventa zero né un altro numero.
+function offset() {
+  const seconds = typedOffset();
+  $("errore-scarto").hidden = seconds !== null;
+  if (seconds === null) {
     text($("errore-scarto"), "Scarto non valido: scrivi numeri interi senza segno, con minuti e secondi da 0 a 59.");
     throw "";
   }
-  const [hours, minutes, seconds] = parts.map(Number);
-  return ($("verso").value === "-" ? -1 : 1) * (hours * 3600 + minutes * 60 + seconds);
+  return seconds;
+}
+
+// In registrazione un riquadro diventa una riga: restano titolo e valore.
+function compact(card, on, ...extras) {
+  $(card).classList.toggle("compatta", on);
+  for (const id of extras) $(id).hidden = on;
 }
 
 // Durante la registrazione i campi mostrano lo scarto in uso, bloccati.
 function shift(r) {
   $("scarto").disabled = r.attiva;
+  compact("riquadro-scarto", r.attiva, "scarto", "verso-spiegato");
+  const typed = r.attiva ? r.scarto : typedOffset();
+  if (typed !== null) $("errore-scarto").hidden = true;
+  $("scarto-impostato").hidden = typed === null;
+  if (typed !== null) text($("scarto-impostato"), r.attiva ? signed(typed) : `Scarto impostato: ${signed(typed)}`);
   if (!r.attiva) return;
-  $("errore-scarto").hidden = true;
   const total = Math.abs(r.scarto);
   $("verso").value = r.scarto < 0 ? "-" : "+";
   $("ore").value = Math.floor(total / 3600);
@@ -122,16 +147,50 @@ function outcome(r) {
   text($("copia"), state === "creata" ? `Copia creata: ${r.copia.dettaglio}` : "Creazione della copia...");
 }
 
+const EVENTS = {
+  recording_started: "Avvio",
+  recording_stopped: "Fine",
+  auto_stop: "Stop automatico",
+  connected: "Fascia collegata",
+  disconnected: "Fascia scollegata",
+  invalid_data_start: "Dati non validi",
+  invalid_data_end: "Segnale di nuovo valido",
+};
+
+let shown = "";
+function events(r) {
+  $("riquadro-eventi").hidden = r.inizio_ms === null;
+  const key = JSON.stringify(r.eventi);
+  if (key === shown) return;
+  shown = key;
+  const rows = r.eventi.map((e) => {
+    const row = document.createElement("tr");
+    for (const cell of [time(e.ora_ms), EVENTS[e.nome] ?? "Avviso tecnico", capital(e.dettaglio)]) {
+      row.insertCell().textContent = cell;
+    }
+    return row;
+  });
+  $("eventi").replaceChildren(...rows);
+}
+
 // Errore restituito dall'ultimo comando, finché non se ne preme un altro.
 let failed = "";
 function recording(r) {
   text($("cartella"), r.cartella ?? "Nessuna cartella scelta");
+  compact("riquadro-cartella", r.attiva, "cartella-nota", "comandi-cartella");
+  $("in-corso").hidden = !r.attiva;
+  $("attesa").hidden = r.attiva || r.pronta;
+  value("durata", r.durata === null ? null : duration(r.durata));
+  value("inizio", r.inizio_ms === null ? null : time(r.inizio_ms));
+  $("inizio").className = "";
+  events(r);
   $("scegli").disabled = r.attiva;
   $("registra").hidden = r.attiva;
   $("registra").disabled = !r.pronta;
   $("stop").hidden = !r.attiva;
   const counts = `${r.campioni} campioni ECG, ${r.battiti} battiti`;
-  text($("conteggi"), r.attiva ? `Durata ${duration(r.durata)}: ${counts}` : counts);
+  text($("conteggi"), counts);
+  $("conteggi").hidden = r.inizio_ms === null;
   const error = r.errore ?? failed;
   $("errore-file").hidden = !error;
   text($("errore-file"), error);
@@ -147,6 +206,7 @@ function recording(r) {
 function render(view) {
   const focused = document.activeElement;
   $("stato").className = `msg ${view.stato.livello}`;
+  text($("livello"), { info: "Informazione", warn: "Attenzione", alert: "Allarme" }[view.stato.livello]);
   text($("titolo"), view.stato.titolo);
   text($("testo"), view.stato.testo);
   const errors = [view.errore_ecg, view.errore_battito].filter(Boolean).join(". ");
@@ -164,15 +224,33 @@ function render(view) {
   $("scollega").disabled = view.registrazione.attiva;
   recording(view.registrazione);
 
+  const r = view.registrazione;
+  const device = view.fasce.find((d) => d.id === $("fasce").value);
+  compact("fascia", r.attiva, "comandi-fascia");
+  $("scelta-fascia").hidden = view.collegata;
+  $("dato-nome").hidden = $("dato-dbm").hidden = r.attiva || !view.collegata;
+  // `collegata` resta vero anche mentre si ritenta: lo dice solo il titolo dello stato.
+  const linking = ["Riconnessione", "Preparazione ECG"].includes(view.stato.titolo);
+  text($("etichetta-nome"), linking ? "Fascia" : "Fascia collegata");
+  value("fascia-nome", device?.nome ?? null);
+  value("fascia-dbm", device?.dbm ?? null, " dBm");
+
+  // Contatto e segnale servono dall'avvio. Il segnale si giudica solo in
+  // registrazione e, senza ECG, non si può dire "Valido".
+  $("riquadro-contatto").hidden = $("riquadro-segnale").hidden = r.inizio_ms === null;
+  const judged = r.attiva && (r.segnale !== null || view.ecg.length > 0);
+  value("segnale-stato", judged ? (r.segnale ? "Non valido" : "Valido") : null);
+  text($("segnale-motivo"), r.attiva && r.segnale ? capital(r.segnale) : "");
+
   // Se il comando con il focus sparisce da solo, il focus passa a quello accanto.
   if (focused.tagName === "BUTTON" && (focused.hidden || focused.disabled)) {
-    const r = view.registrazione;
     $(r.attiva ? "stop" : view.ricerca ? "ferma" : view.collegata ? "scollega" : "cerca").focus();
   }
 
   value("battito", view.battito, " bpm");
   value("contatto", view.contatto === null ? null : view.contatto ? "Buono" : "Controlla la fascia");
-  value("batteria", view.batteria, "%");
+  value("rr", view.rr_ms, " ms");
+  value("batteria", view.batteria, " %");
   draw(view.ecg);
 }
 
