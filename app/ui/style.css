@@ -13,17 +13,17 @@ button, select, input { min-height: var(--spazio-8); font: inherit; color: var(-
 button { cursor: pointer; }
 button:hover { background: var(--superficie-quieta); }
 select, input { margin-left: var(--spazio-2); border-color: var(--bordo-campo); border-radius: var(--raggio-scheda); padding: 0 var(--spazio-3); }
-select { min-width: 260px; }
+select { min-width: 260px; height: var(--spazio-8); }
 #verso { min-width: 0; }
 input { width: 6em; background: var(--superficie); font-variant-numeric: tabular-nums; }
 fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 .path { overflow-wrap: anywhere; }
 #copia-errore { white-space: pre-line; }
 button.main { background: var(--accento-pieno); border-color: var(--accento-pieno); color: var(--su-pieno); font-weight: 500; }
-button.main:hover { filter: brightness(.92); }
+button.main:enabled:hover { filter: brightness(.92); }
 /* Una sola azione principale: collegare la fascia serve a registrare. */
 #collega { background: var(--accento-tenue); border-color: var(--bordo-comando); color: var(--accento-forte); }
-button:disabled, select:disabled, input:disabled, fieldset:disabled select, fieldset:disabled input { opacity: 1; cursor: default; filter: none; background: var(--filetto); border-color: var(--filetto); color: var(--testo-secondario); }
+button:disabled, select:disabled, input:disabled, fieldset:disabled select, fieldset:disabled input { opacity: 1; cursor: default; background: var(--filetto); border-color: var(--filetto); color: var(--testo-secondario); }
 :focus-visible { outline: 2px solid var(--accento-forte); outline-offset: 2px; }
 .card, .msg { background: var(--superficie); border: 1px solid var(--bordo-scheda); border-radius: var(--raggio-scheda); box-shadow: var(--ombra-scheda); padding: 20px var(--spazio-5); margin-bottom: var(--spazio-4); }
 .card .msg { box-shadow: none; padding: var(--spazio-3) var(--spazio-4); margin: var(--spazio-3) 0 0; }
@@ -41,5 +41,5 @@ button:disabled, select:disabled, input:disabled, fieldset:disabled select, fiel
 .chart { position: relative; }
 /* Il tracciato legge questi due colori: la curva da color, la griglia da border-color. */
 canvas { display: block; width: 100%; height: 240px; color: var(--dato-rosa); border: 0 solid var(--filetto); }
-.chart p { position: absolute; inset: 0; display: grid; place-content: center; margin: 0; border-radius: var(--raggio-scheda); background: var(--superficie-quieta); color: var(--testo-secondario); }
+.chart p { position: absolute; inset: 0; display: grid; place-content: center; margin: 0; background: var(--superficie-quieta); color: var(--testo-secondario); }
 .axis { display: flex; justify-content: space-between; margin-top: var(--spazio-1); }
