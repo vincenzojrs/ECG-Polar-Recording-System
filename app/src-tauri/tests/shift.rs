@@ -156,3 +156,31 @@ fn copie_attendono_e_riportano_l_esito() {
     let state = copies.state();
     assert!(matches!(state, CopyState::Failed(_)), "{state:?}");
 }
+
+/// Un CSV che è una pipe tiene la copia in corso finché il test non ci scrive.
+#[cfg(unix)]
+#[test]
+fn ogni_attesa_aspetta_la_copia_in_corso() {
+    let temp = TempDir::new();
+    let source = source(&temp);
+    let pipe = source.join("002_ecg.csv");
+    assert!(Command::new("mkfifo")
+        .arg(&pipe)
+        .status()
+        .unwrap()
+        .success());
+    let copies = Copies::default();
+    copies.start(source, 1_000_000_000);
+    std::thread::scope(|scope| {
+        let pause = || std::thread::sleep(std::time::Duration::from_millis(200));
+        let first = scope.spawn(|| copies.wait());
+        pause();
+        let second = scope.spawn(|| copies.wait());
+        pause();
+        let early = second.is_finished();
+        fs::write(&pipe, "timestamp_unix_ns\n").unwrap();
+        first.join().unwrap();
+        assert!(!early, "la seconda attesa non ha aspettato la copia");
+    });
+    assert!(matches!(copies.state(), CopyState::Done(_)));
+}

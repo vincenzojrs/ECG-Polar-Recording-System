@@ -173,12 +173,19 @@ pub struct Registration {
     scarto: Option<i64>,
     originale: Option<String>,
     copia: Option<Copy>,
+    copie_fallite: Vec<Failure>,
+}
+
+#[derive(Serialize)]
+pub struct Failure {
+    sessione: String,
+    motivo: String,
 }
 
 #[derive(Serialize)]
 pub struct Copy {
     esito: &'static str,
-    /// Cartella creata, oppure il motivo del fallimento.
+    /// La cartella creata; vuoto finché la copia è in corso.
     dettaglio: String,
 }
 
@@ -226,8 +233,9 @@ impl App {
             Some((_, true)) => match self.copies.state() {
                 CopyState::None => None,
                 CopyState::Running => copy("in_corso", String::new()),
+                // Sta in `copie_fallite`, che non dipende dall'ultima registrazione.
+                CopyState::Failed(_) => None,
                 CopyState::Done(folder) => copy("creata", folder.display().to_string()),
-                CopyState::Failed(reason) => copy("fallita", reason),
             },
             _ => None,
         };
@@ -261,6 +269,15 @@ impl App {
                     .then_some(inner.offset_ns / 1_000_000_000),
                 originale: inner.closed.as_ref().map(|c| c.0.display().to_string()),
                 copia,
+                copie_fallite: self
+                    .copies
+                    .failures()
+                    .into_iter()
+                    .map(|f| Failure {
+                        sessione: f.session,
+                        motivo: f.reason,
+                    })
+                    .collect(),
             },
         }
     }
@@ -329,10 +346,12 @@ impl App {
         self.lock().offset_ns != 0
     }
 
-    /// Prima di uscire: chiude la sessione e aspetta le copie.
-    pub fn quit(&self) {
+    /// Prima di uscire: chiude la sessione e aspetta le copie. `false` se qualcosa
+    /// va ancora mostrato: una copia fallita o una registrazione avviata nel frattempo.
+    pub fn quit(&self) -> bool {
         self.stop_recording();
         self.copies.wait();
+        self.copies.failures().is_empty() && !self.recording()
     }
 
     fn tick(&self) {
@@ -972,5 +991,139 @@ async fn stream(
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::Path;
+
+    struct TempDir(PathBuf);
+
+    impl TempDir {
+        fn new() -> Self {
+            let path = std::env::temp_dir().join(format!("polarpap-ble-{}", uuid::Uuid::new_v4()));
+            std::fs::create_dir_all(&path).unwrap();
+            Self(path)
+        }
+    }
+
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn frame(i: i64) -> EcgFrame {
+        EcgFrame {
+            last_sensor_ns: 1_000_000_000 + i * 276_923_077,
+            microvolts: vec![5; 36],
+        }
+    }
+
+    /// App con cartella scelta e fascia sintetica pronta, senza Tauri né Bluetooth.
+    fn ready_app(temp: &TempDir) -> App {
+        let app = App::default();
+        app.set_folder(temp.0.clone());
+        connect_synthetic(&app);
+        app
+    }
+
+    fn connect_synthetic(app: &App) {
+        let now = app.clock.now();
+        let mut inner = app.lock();
+        inner.recorder.connected(now, "SYNTHETIC H10");
+        for i in 0..10 {
+            inner.recorder.ecg(now, &frame(i));
+        }
+        inner
+            .recorder
+            .hr(now, &HrPacket::decode(&[0x10, 60, 0, 4]).unwrap());
+    }
+
+    /// La cartella della sessione in corso, l'unica ancora "recording".
+    fn open_session(parent: &Path) -> PathBuf {
+        std::fs::read_dir(parent)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .find(|p| {
+                std::fs::read_to_string(p.join("session.json"))
+                    .unwrap()
+                    .contains("\"recording\"")
+            })
+            .unwrap()
+    }
+
+    /// Un CSV senza colonne di orari: la copia di questa sessione non può riuscire.
+    fn spoil(session: &Path) {
+        std::fs::write(session.join("999_ecg.csv"), "x\n").unwrap();
+    }
+
+    fn created(app: &App) -> PathBuf {
+        app.copies.wait();
+        let copy = app.snapshot().registrazione.copia.unwrap();
+        assert_eq!(copy.esito, "creata", "{}", copy.dettaglio);
+        PathBuf::from(copy.dettaglio)
+    }
+
+    #[test]
+    fn stop_manuale_avvia_la_copia() {
+        let temp = TempDir::new();
+        let app = ready_app(&temp);
+        app.start_recording(60).unwrap();
+        app.stop_recording();
+        assert!(created(&app).join("session.json").exists());
+    }
+
+    #[test]
+    fn stop_automatico_avvia_la_copia() {
+        let temp = TempDir::new();
+        let app = ready_app(&temp);
+        app.start_recording(60).unwrap();
+        // Ultimo ECG di 16 minuti fa: il passo successivo chiude da solo.
+        let past = app.clock.now() - 16 * 60 * 1_000_000_000;
+        app.lock().recorder.ecg(past, &frame(10));
+        app.tick();
+        assert!(!app.recording());
+        assert!(created(&app).join("session.json").exists());
+    }
+
+    #[test]
+    fn copia_fallita_resta_visibile_dopo_le_registrazioni_successive() {
+        let temp = TempDir::new();
+        let app = ready_app(&temp);
+        app.start_recording(60).unwrap();
+        let first = open_session(&temp.0);
+        spoil(&first);
+        app.stop_recording();
+        app.copies.wait();
+        let name = first.file_name().unwrap().to_str().unwrap();
+        let failed = |app: &App| -> Vec<String> {
+            let failures = app.snapshot().registrazione.copie_fallite;
+            failures.into_iter().map(|f| f.sessione).collect()
+        };
+        assert_eq!(failed(&app), [name]);
+
+        connect_synthetic(&app);
+        app.start_recording(60).unwrap();
+        assert_eq!(failed(&app), [name], "durante la registrazione");
+        app.stop_recording();
+        created(&app);
+        assert_eq!(failed(&app), [name], "dopo una copia riuscita");
+    }
+
+    #[test]
+    fn uscita_consentita_solo_senza_copie_fallite() {
+        let temp = TempDir::new();
+        let app = ready_app(&temp);
+        app.start_recording(60).unwrap();
+        assert!(app.quit());
+
+        connect_synthetic(&app);
+        app.start_recording(60).unwrap();
+        spoil(&open_session(&temp.0));
+        assert!(!app.quit());
+        assert!(!app.recording());
     }
 }

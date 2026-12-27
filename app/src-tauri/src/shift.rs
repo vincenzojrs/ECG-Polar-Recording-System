@@ -315,7 +315,19 @@ pub enum CopyState {
 
 /// Le copie in corso, ognuna in un thread con la sessione e lo scarto ricevuti all'avvio.
 #[derive(Default)]
-pub struct Copies(Mutex<Running>);
+pub struct Copies {
+    running: Mutex<Running>,
+    /// Tenuto durante l'attesa: anche una seconda attesa aspetta le copie in corso.
+    joining: Mutex<()>,
+    failures: Arc<Mutex<Vec<CopyFailure>>>,
+}
+
+/// Una copia non riuscita, con il nome della cartella di partenza.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CopyFailure {
+    pub session: String,
+    pub reason: String,
+}
 
 #[derive(Default)]
 struct Running {
@@ -325,7 +337,7 @@ struct Running {
 
 impl Copies {
     fn lock(&self) -> MutexGuard<'_, Running> {
-        self.0.lock().unwrap_or_else(|e| e.into_inner())
+        self.running.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     /// Con scarto zero non nasce nessuna copia.
@@ -335,8 +347,19 @@ impl Copies {
         }
         let result = Arc::new(OnceLock::new());
         let slot = result.clone();
+        let failures = self.failures.clone();
         let thread = std::thread::spawn(move || {
-            let _ = slot.set(create_shifted_copy(&source, offset_ns));
+            let copy = create_shifted_copy(&source, offset_ns);
+            // Prima l'elenco, poi l'esito: chi vede "fallita" la trova già elencata.
+            if let Err(error) = &copy {
+                let session = source.file_name().unwrap_or_default();
+                let mut failures = failures.lock().unwrap_or_else(|e| e.into_inner());
+                failures.push(CopyFailure {
+                    session: session.to_string_lossy().into_owned(),
+                    reason: message(error),
+                });
+            }
+            let _ = slot.set(copy);
         });
         let mut running = self.lock();
         running.threads.push(thread);
@@ -348,15 +371,50 @@ impl Copies {
             None => CopyState::None,
             Some(None) => CopyState::Running,
             Some(Some(Ok(folder))) => CopyState::Done(folder.clone()),
-            Some(Some(Err(error))) => CopyState::Failed(error.to_string()),
+            Some(Some(Err(error))) => CopyState::Failed(message(error)),
         }
+    }
+
+    /// Tutte le copie non riuscite dall'avvio dell'app.
+    pub fn failures(&self) -> Vec<CopyFailure> {
+        let failures = self.failures.lock().unwrap_or_else(|e| e.into_inner());
+        failures.clone()
     }
 
     /// Torna quando tutte le copie avviate sono finite.
     pub fn wait(&self) {
+        let _joining = self.joining.lock().unwrap_or_else(|e| e.into_inner());
         let threads = std::mem::take(&mut self.lock().threads);
         for thread in threads {
             let _ = thread.join();
         }
+    }
+}
+
+/// Il testo a video di una copia fallita.
+fn message(error: &io::Error) -> String {
+    if error.kind() == io::ErrorKind::StorageFull {
+        "Spazio su disco insufficiente per la copia: liberalo e creala con PolarPAP.".into()
+    } else {
+        error.to_string()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn disco_pieno_in_italiano() {
+        // ENOSPC, come lo restituisce il sistema.
+        #[cfg(unix)]
+        let full = io::Error::from_raw_os_error(libc::ENOSPC);
+        #[cfg(not(unix))]
+        let full = io::Error::from(io::ErrorKind::StorageFull);
+        assert_eq!(
+            message(&full),
+            "Spazio su disco insufficiente per la copia: liberalo e creala con PolarPAP."
+        );
+        assert_eq!(message(&invalid("altro motivo")), "altro motivo");
     }
 }

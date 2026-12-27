@@ -105,14 +105,19 @@ function shift(r) {
   $("secondi").value = total % 60;
 }
 
+// Le copie fallite restano a video finché l'app è aperta.
+function failures(list) {
+  $("copia-fallita").hidden = list.length === 0;
+  const lines = list.map((f) => `${f.sessione}: l'originale è completo e intatto. ${f.motivo}`);
+  text($("copia-errore"), lines.join("\n"));
+}
+
 function outcome(r) {
   $("esito").hidden = !r.originale;
   text($("originale"), r.originale ? `Originale: ${r.originale}` : "");
   const state = r.copia?.esito;
   $("copia").hidden = state !== "in_corso" && state !== "creata";
   text($("copia"), state === "creata" ? `Copia creata: ${r.copia.dettaglio}` : "Creazione della copia...");
-  $("copia-fallita").hidden = state !== "fallita";
-  text($("copia-errore"), state === "fallita" ? `L'originale è completo e intatto. ${r.copia.dettaglio}` : "");
 }
 
 // Errore restituito dall'ultimo comando, finché non se ne preme un altro.
@@ -134,6 +139,7 @@ function recording(r) {
   text($("avviso"), r.avviso ?? "");
   shift(r);
   outcome(r);
+  failures(r.copie_fallite);
 }
 
 function render(view) {

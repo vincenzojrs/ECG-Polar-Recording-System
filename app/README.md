@@ -55,7 +55,7 @@ Lo scarto è quanto l'orologio del PAP è avanti (+) o indietro (-) rispetto al 
 6. Con uno scarto diverso da zero lascia la fascia staccata fino allo stop automatico: la copia nasce comunque.
 7. Dalla cartella principale: `python3 Tests/validate_session.py <cartella della copia>` non deve dare errori.
 
-La copia sposta tutti gli orari e non filtra gli R-R. Se la copia fallisce (per esempio disco pieno) l'originale resta intatto e compare "Sessione salvata, copia con scarto non riuscita".
+La copia sposta tutti gli orari e non filtra gli R-R. Se la copia fallisce (per esempio disco pieno) l'originale resta intatto e compare "Sessione salvata, copia con scarto non riuscita" con il nome della sessione; l'avviso resta fino alla chiusura dell'app. Se succede dopo "Ferma e chiudi", l'app resta aperta: la chiusura successiva esce.
 
 ## Limiti
 
@@ -68,6 +68,6 @@ Uguali a PolarPAP:
 
 Solo di questa app:
 
-- Se la copia è in corso, l'uscita aspetta che finisca: la finestra può non rispondere per qualche secondo. Un'uscita forzata può lasciare una cartella nascosta `.PolarPAP-shift-*` incompleta; l'originale resta intatto.
+- Se la copia è in corso, l'uscita aspetta che finisca: senza conferma (nessuna registrazione, o "Esci" dal Dock) la finestra può non rispondere per qualche secondo e un fallimento non viene mostrato. Un'uscita forzata può lasciare una cartella nascosta `.PolarPAP-shift-*` incompleta; l'originale resta intatto.
 - Una copia non riuscita non si può ripetere da questa app: si crea con l'area Shift di PolarPAP.
 - Se dei battiti si perdono con il collegamento attivo, quelli successivi hanno un orario stimato in anticipo di quanto è lungo il vuoto. Se il ritardo supera 1,5 secondi per almeno 5 secondi, l'orario viene riancorato all'arrivo; uno scarto più piccolo (per esempio un solo battito perso) può restare fino alla riconnessione. Una differenza tra battiti successivi può scavalcare il vuoto ed entrare nell'HRV.

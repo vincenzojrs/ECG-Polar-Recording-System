@@ -13,6 +13,7 @@ select { min-width: 260px; }
 input { width: 6em; }
 fieldset { border: 0; margin: 0; padding: 0; }
 .path { overflow-wrap: anywhere; }
+#copia-errore { white-space: pre-line; }
 button { cursor: pointer; }
 button.main { background: #222; color: #fff; border-color: #222; }
 button:disabled, select:disabled, input:disabled, fieldset:disabled select, fieldset:disabled input { cursor: default; background: #ddd; color: var(--soft); border-style: dashed; }
