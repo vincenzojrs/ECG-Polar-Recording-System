@@ -88,3 +88,21 @@ fn memoria_limitata_a_una_finestra_in_24_ore() {
     assert_eq!(windows, 288);
     assert!(peak <= 300);
 }
+
+#[test]
+fn soglie_della_finestra_utilizzabile() {
+    let window = |beats: usize, accepted: usize| HrvWindow {
+        start_ns: 0,
+        end_ns: 300_000_000_000,
+        beats: (0..beats)
+            .map(|i| beat(i as i64, 1024, i < accepted, 1))
+            .collect(),
+        complete: true,
+    };
+    // Copertura: 270 battiti da un secondo sono il 90% di cinque minuti.
+    assert!(window(270, 270).usable());
+    assert!(!window(269, 269).usable());
+    // Quota accettata: 285 su 300 è il 95%.
+    assert!(window(300, 285).usable());
+    assert!(!window(300, 284).usable());
+}

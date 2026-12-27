@@ -45,6 +45,7 @@ fn dati_del_computer_per_la_sessione() {
     let info = polarpap::session::SessionInfo::current("synthetic".into(), &clock);
     assert_eq!(info.app_version, "2.0.0");
     assert!(info.time_zone == "UTC" || info.time_zone.contains('/'));
+    assert_ne!(info.time_zone, "Etc/Unknown");
     assert!(info.utc_offset_s.abs() <= 14 * 3600);
     assert_eq!(info.clock_anchor_unix_ns, clock.anchor_unix_ns());
     assert_eq!(info.clock_anchor_uptime_ns, clock.anchor_uptime_ns());

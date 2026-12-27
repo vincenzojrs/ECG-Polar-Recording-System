@@ -86,3 +86,35 @@ fn filtro_rr() {
         (false, "over_20pct_recent_median")
     );
 }
+
+#[test]
+fn filtro_rr_al_limite_del_venti_per_cento() {
+    // Mediana di 1250 ms (1280/1024 s): il limite è 1500 ms, cioè 1536.
+    let check = |raw| {
+        let mut screen = RrScreen::default();
+        for _ in 0..5 {
+            screen.classify(1280, None);
+        }
+        screen.classify(raw, None).0
+    };
+    assert!(check(1536));
+    assert!(!check(1537));
+    assert!(check(1024));
+    assert!(!check(1023));
+}
+
+#[test]
+fn buco_ecg_al_limite_del_venti_per_cento() {
+    // 13 campioni a 130 Hz durano 100 ms.
+    let issue = |span: i64| {
+        let mut timeline = EcgTimeline::default();
+        timeline.map(&frame(SENSOR, 13), RECEIPT, false);
+        timeline
+            .map(&frame(SENSOR + span, 13), RECEIPT + span, false)
+            .issue
+    };
+    assert_eq!(issue(119_999_000), None);
+    assert_eq!(issue(80_001_000), None);
+    assert_eq!(issue(120_001_000), Some("ecg_gap_or_clock_discontinuity"));
+    assert_eq!(issue(79_999_000), Some("ecg_gap_or_clock_discontinuity"));
+}
