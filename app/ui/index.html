@@ -6,79 +6,129 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <aside>
+    <p class="marchio">PolarPAP 2.0</p>
+    <nav aria-label="Aree">
+      <span aria-current="page">Registrazione<span id="in-corso" hidden>&nbsp;(in corso)</span></span>
+      <button type="button" disabled>Consultazione</button>
+      <button type="button" disabled>Postprocessing</button>
+      <button type="button" disabled>Shift</button>
+    </nav>
+    <section class="card">
+      <h2>Sessione aperta</h2>
+      <p class="soft">Nessuna sessione aperta</p>
+    </section>
+  </aside>
+
   <main>
-    <header>
-      <h1>Registrazione</h1>
-      <p>ECG, battito e R-R dal Polar H10.</p>
-    </header>
+    <h1>Registrazione</h1>
 
-    <section id="stato" class="msg" role="status">
-      <strong id="titolo"></strong>
-      <p id="testo"></p>
-      <p id="errore" hidden></p>
-    </section>
+    <div class="testa">
+      <section id="stato" class="msg">
+        <div class="dice" role="status">
+          <p id="livello" class="soft"></p>
+          <h2 id="titolo"></h2>
+          <p id="testo"></p>
+          <p id="errore" hidden></p>
+        </div>
+        <div class="comando">
+          <dl>
+            <dt>Durata</dt>
+            <dd id="durata"></dd>
+          </dl>
+          <p class="soft">Ora di inizio: <span id="inizio"></span></p>
+          <button id="registra" type="button" class="main">Avvia registrazione</button>
+          <button id="stop" type="button" class="main" hidden>Ferma registrazione</button>
+          <p id="attesa" class="soft" hidden>Avvia si attiva quando la fascia è pronta.</p>
+          <p id="conteggi" class="soft"></p>
+        </div>
+        <div class="esiti">
+          <p id="segnale" class="msg warn" role="status" hidden></p>
+          <p id="avviso" class="msg warn" role="status" hidden></p>
+          <p id="errore-file" class="msg alert" role="alert" hidden></p>
+          <div id="esito" class="msg path" role="status" hidden>
+            <strong>Registrazione terminata</strong>
+            <p>La sessione è completata e salvata.</p>
+            <p id="originale"></p>
+            <p id="copia" hidden></p>
+          </div>
+          <div id="copia-fallita" class="msg alert path" role="alert" hidden>
+            <strong>Sessione salvata, copia con scarto non riuscita</strong>
+            <p id="copia-errore"></p>
+          </div>
+        </div>
+      </section>
 
-    <section class="card">
-      <h2>Fascia</h2>
-      <div class="row">
-        <label>Polar H10 <select id="fasce"></select></label>
-        <button id="cerca" type="button">Cerca</button>
-        <button id="ferma" type="button" hidden>Ferma ricerca</button>
-        <button id="collega" type="button" class="main" hidden>Collega</button>
-        <button id="scollega" type="button" hidden>Scollega</button>
+      <section id="riquadro-scarto" class="card">
+        <h2 id="titolo-scarto">Scarto dell'orologio PAP</h2>
+        <fieldset id="scarto" aria-labelledby="titolo-scarto">
+          <label>Verso <select id="verso"><option>+</option><option>-</option></select></label>
+          <label>Ore <input id="ore" type="number" min="0" step="1" value="0" autocomplete="off"></label>
+          <label>Minuti <input id="minuti" type="number" min="0" max="59" step="1" value="0" autocomplete="off"></label>
+          <label>Secondi <input id="secondi" type="number" min="0" max="59" step="1" value="0" autocomplete="off"></label>
+        </fieldset>
+        <p id="verso-spiegato" class="soft">+ : l'orologio del PAP è avanti rispetto al computer, la copia si sposta in avanti</p>
+        <p id="scarto-impostato" class="forte"></p>
+        <p id="errore-scarto" class="msg alert" role="alert" hidden></p>
+      </section>
+    </div>
+
+    <div class="due">
+      <section id="fascia" class="card">
+        <h2>Fascia</h2>
+        <dl class="dati">
+          <div id="dato-nome" hidden><dt>Fascia collegata</dt><dd id="fascia-nome"></dd></div>
+          <div id="dato-dbm" hidden><dt>Segnale radio</dt><dd id="fascia-dbm"></dd></div>
+          <div><dt>Batteria</dt><dd id="batteria"></dd></div>
+        </dl>
+        <div id="comandi-fascia" class="row">
+          <label id="scelta-fascia">Polar H10 <select id="fasce"></select></label>
+          <button id="cerca" type="button">Cerca</button>
+          <button id="ferma" type="button" hidden>Ferma ricerca</button>
+          <button id="collega" type="button" class="main" hidden>Collega</button>
+          <button id="scollega" type="button" hidden>Scollega</button>
+        </div>
+      </section>
+
+      <section id="riquadro-cartella" class="card">
+        <h2>Cartella</h2>
+        <p id="cartella" class="forte path"></p>
+        <p id="cartella-nota" class="soft">Qui viene salvata la sessione.</p>
+        <div id="comandi-cartella" class="row">
+          <button id="scegli" type="button">Scegli cartella</button>
+        </div>
+      </section>
+    </div>
+
+    <div class="due" role="group" aria-label="Valori dal vivo">
+      <div class="card valori">
+        <dl><dt>Battito</dt><dd id="battito"></dd></dl>
+        <dl id="riquadro-contatto" hidden><dt>Contatto</dt><dd id="contatto"></dd></dl>
       </div>
-    </section>
-
-    <section class="card">
-      <h2 id="titolo-scarto">Scarto dell'orologio PAP</h2>
-      <fieldset id="scarto" class="row" aria-labelledby="titolo-scarto">
-        <label>Verso <select id="verso"><option>+</option><option>-</option></select></label>
-        <label>Ore <input id="ore" type="number" min="0" step="1" value="0" autocomplete="off"></label>
-        <label>Minuti <input id="minuti" type="number" min="0" max="59" step="1" value="0" autocomplete="off"></label>
-        <label>Secondi <input id="secondi" type="number" min="0" max="59" step="1" value="0" autocomplete="off"></label>
-      </fieldset>
-      <p class="soft">+ : l'orologio del PAP è avanti rispetto al computer, la copia si sposta in avanti</p>
-      <p id="errore-scarto" class="msg alert" role="alert" hidden></p>
-    </section>
-
-    <section class="card">
-      <h2>Registrazione</h2>
-      <p id="cartella" class="soft"></p>
-      <div class="row">
-        <button id="scegli" type="button">Scegli cartella</button>
-        <button id="registra" type="button" class="main">Registra</button>
-        <button id="stop" type="button" hidden>Ferma</button>
+      <div class="card valori">
+        <dl><dt>Ultimo R-R</dt><dd id="rr"></dd></dl>
+        <dl id="riquadro-segnale" hidden><dt>Segnale</dt><dd id="segnale-stato"></dd><dd id="segnale-motivo" class="soft"></dd></dl>
       </div>
-      <p id="conteggi" class="soft"></p>
-      <p id="segnale" class="msg warn" role="status" hidden></p>
-      <p id="avviso" class="msg warn" role="status" hidden></p>
-      <p id="errore-file" class="msg alert" role="alert" hidden></p>
-      <div id="esito" class="msg path" role="status" hidden>
-        <strong>Registrazione terminata</strong>
-        <p>La sessione è completata e salvata.</p>
-        <p id="originale"></p>
-        <p id="copia" hidden></p>
-      </div>
-      <div id="copia-fallita" class="msg alert path" role="alert" hidden>
-        <strong>Sessione salvata, copia con scarto non riuscita</strong>
-        <p id="copia-errore"></p>
-      </div>
-    </section>
-
-    <div class="cols">
-      <section class="card"><h2>Battito</h2><p id="battito"></p></section>
-      <section class="card"><h2>Contatto</h2><p id="contatto"></p></section>
-      <section class="card"><h2>Batteria</h2><p id="batteria"></p></section>
     </div>
 
     <section class="card">
-      <h2>ECG dal vivo</h2>
-      <p class="soft">Ultimi 10 secondi, 130 Hz, mV</p>
+      <div class="titolo-grafico">
+        <h2>ECG dal vivo (mV)</h2>
+        <p class="soft">Ultimi 10 secondi</p>
+      </div>
       <div class="chart">
         <canvas id="ecg" role="img"></canvas>
         <p id="senza-ecg">ECG non disponibile</p>
       </div>
-      <div class="axis soft"><span>-10 s</span><span>-5 s</span><span>ora</span></div>
+      <div class="axis soft"><span>-10 s</span><span>-8 s</span><span>-6 s</span><span>-4 s</span><span>-2 s</span><span>ora</span></div>
+    </section>
+
+    <section id="riquadro-eventi" class="card" hidden>
+      <h2 id="titolo-eventi">Eventi recenti</h2>
+      <table aria-labelledby="titolo-eventi">
+        <thead><tr><th scope="col">Ora</th><th scope="col">Evento</th><th scope="col">Dettaglio</th></tr></thead>
+        <tbody id="eventi"></tbody>
+      </table>
     </section>
 
     <p class="soft">Registrazione personale esplorativa: battiti NN non verificati, non per diagnosi.</p>
