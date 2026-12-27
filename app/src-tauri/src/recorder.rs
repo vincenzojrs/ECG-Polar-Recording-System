@@ -300,7 +300,8 @@ impl Recorder {
         if self.recording() {
             let change = self.quality.step(now);
             self.quality_event(now, change);
-            if self.quality.expired(now) {
+            // Un errore di disco appena avvenuto ha già chiuso la sessione.
+            if self.recording() && self.quality.expired(now) {
                 action = Some(Action::AutoStop);
             }
         }

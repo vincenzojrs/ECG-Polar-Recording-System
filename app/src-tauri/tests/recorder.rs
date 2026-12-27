@@ -303,3 +303,47 @@ fn nuova_registrazione_riparte_da_zero() {
     ));
     assert_eq!(recorder.signal_problem(), None);
 }
+
+#[test]
+fn contatto_assente_apre_un_tratto_e_il_ricollegamento_lo_dimentica() {
+    let temp = TempDir::new();
+    let mut recorder = ready();
+    let folder = start(&mut recorder, &temp);
+    // Contatto previsto dalla fascia ma non rilevato.
+    let loose = HrPacket::decode(&[0x14, 60, 0, 4]).unwrap();
+    for i in 11..40 {
+        recorder.ecg(at(i * 277), &signal(i, false));
+        recorder.hr(at(i * 277), &loose);
+        recorder.tick(at(i * 277), at(i * 277), 0);
+    }
+    assert_eq!(recorder.signal_problem(), Some(Reason::NoContact));
+
+    // Dopo il ricollegamento, prima del nuovo battito, il contatto di prima non vale più.
+    recorder.disconnected(at(40 * 277), "Disconnected");
+    recorder.connected(at(41 * 277), "SYNTHETIC H10");
+    for i in 41..80 {
+        recorder.ecg(at(i * 277), &signal(i, false));
+        recorder.tick(at(i * 277), at(i * 277), 0);
+    }
+    assert_eq!(recorder.signal_problem(), None);
+    recorder.stop(at(80 * 277)).unwrap();
+    let events = read(&folder, "000_events.csv");
+    let row = "\"invalid_data_start\",\"reason=no_contact; since_unix_ns=";
+    assert_eq!(events.matches(row).count(), 1, "{events}");
+}
+
+#[test]
+fn errore_di_disco_non_diventa_stop_automatico() {
+    let temp = TempDir::new();
+    let mut recorder = ready();
+    let folder = start(&mut recorder, &temp);
+    std::fs::write(folder.join("001_events.csv"), "intatto").unwrap();
+    // Un'ora dopo senza ECG: lo stop sarebbe dovuto, ma la scrittura fallisce prima.
+    let late = at(2800) + HOUR;
+    assert!(!matches!(
+        recorder.tick(late, late, 0),
+        Some(Action::AutoStop)
+    ));
+    assert!(!recorder.recording());
+    assert!(recorder.failure().is_some());
+}

@@ -43,12 +43,12 @@ pub enum Change {
 #[derive(Default)]
 pub struct Quality {
     buffer: Vec<i32>,
-    /// Ultimo blocco giudicato; `None` finché non ce n'è uno dopo un'interruzione.
-    block: Option<Option<Reason>>,
     contact: Option<bool>,
     last_ecg: Option<i64>,
     bad_since: Option<i64>,
     good_since: Option<i64>,
+    /// Durata già provata del giudizio in corso, buono o no.
+    held: i64,
     open: Option<Reason>,
     ended: Option<i64>,
     counting: Option<i64>,
@@ -69,17 +69,15 @@ impl Quality {
         if self.missing(now) {
             change = self.step(now);
             self.buffer.clear();
-            self.block = None;
         }
         self.last_ecg = Some(now);
         self.buffer.extend_from_slice(uv);
         while self.buffer.len() >= BLOCK {
             let verdict = judge_block(&self.buffer[..BLOCK]);
             self.buffer.drain(..BLOCK);
-            self.block = Some(verdict);
             let next = match self.contact {
-                Some(false) => self.judge(now, Some(Reason::NoContact), now),
-                _ => self.judge(now, verdict, now - SECOND),
+                Some(false) => self.step(now),
+                _ => self.judge(now, verdict, now - SECOND, Some(SECOND)),
             };
             change = change.or(next);
         }
@@ -93,17 +91,17 @@ impl Quality {
     /// Collegamento rifatto: il blocco a metà non vale più, il conteggio sì.
     pub fn link_reset(&mut self) {
         self.buffer.clear();
-        self.block = None;
         self.contact = None;
     }
 
+    /// Solo contatto e dati mancanti vanno con l'orologio; il resto lo dicono i blocchi.
     pub fn step(&mut self, now: i64) -> Option<Change> {
         if self.contact == Some(false) {
-            self.judge(now, Some(Reason::NoContact), now)
+            self.judge(now, Some(Reason::NoContact), now, None)
         } else if self.missing(now) {
-            self.judge(now, Some(Reason::MissingData), self.last_ecg?)
+            self.judge(now, Some(Reason::MissingData), self.last_ecg?, None)
         } else {
-            self.judge(now, self.block?, now)
+            None
         }
     }
 
@@ -124,8 +122,27 @@ impl Quality {
         self.last_ecg.is_some_and(|t| now - t > MISSING_AFTER)
     }
 
-    /// `onset` è da quando vale il giudizio, se è appena cambiato.
-    fn judge(&mut self, now: i64, verdict: Option<Reason>, onset: i64) -> Option<Change> {
+    /// `onset` è da quando vale il giudizio, se è appena cambiato. `covered` è il tempo
+    /// di un blocco giudicato; senza, conta l'orologio.
+    fn judge(
+        &mut self,
+        now: i64,
+        verdict: Option<Reason>,
+        onset: i64,
+        covered: Option<i64>,
+    ) -> Option<Change> {
+        let run = if verdict.is_some() {
+            self.bad_since
+        } else {
+            self.good_since
+        };
+        if run.is_none() {
+            self.held = 0;
+        }
+        self.held = match covered {
+            Some(time) => self.held + time,
+            None => self.held.max(now - run.unwrap_or(onset)),
+        };
         if verdict.is_some() {
             self.good_since = None;
             self.bad_since.get_or_insert(onset);
@@ -145,13 +162,13 @@ impl Quality {
         }
         match (self.open, verdict) {
             (None, Some(reason)) => {
-                let since = self.bad_since.filter(|&t| now - t >= HOLD)?;
+                let since = self.bad_since.filter(|_| self.held >= HOLD)?;
                 self.open = Some(reason);
                 self.counting.get_or_insert(since);
                 Some(Change::Started { reason, since })
             }
             (Some(_), None) => {
-                let since = self.good_since.filter(|&t| now - t >= HOLD)?;
+                let since = self.good_since.filter(|_| self.held >= HOLD)?;
                 self.open = None;
                 self.ended = Some(since);
                 Some(Change::Ended { since })
