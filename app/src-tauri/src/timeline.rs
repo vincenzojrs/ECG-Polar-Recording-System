@@ -1,4 +1,5 @@
-//! Orari di campioni e battiti e filtro R-R, come in Sources/SignalCore.swift.
+//! Orari dei campioni ECG e filtro R-R come in Sources/SignalCore.swift. Gli orari dei
+//! battiti seguono invece una regola propria: non tornano indietro.
 
 use crate::signal::EcgFrame;
 
@@ -101,10 +102,16 @@ impl RrScreen {
 #[derive(Default)]
 pub struct RrTimeline {
     last_beat_ns: Option<i64>,
-    last_receipt_ns: Option<i64>,
+    after_reset: bool,
+    late_since_ns: Option<i64>,
 }
 
 impl RrTimeline {
+    /// Riparte dopo un'interruzione, senza dimenticare l'ultimo battito.
+    pub fn reset(&mut self) {
+        self.after_reset = true;
+    }
+
     /// Orari stimati dei battiti e se è stato necessario riancorarli all'arrivo.
     pub fn map(&mut self, raw: &[u16], received_ns: i64) -> (Vec<i64>, bool) {
         if raw.is_empty() {
@@ -115,27 +122,42 @@ impl RrTimeline {
             .map(|&v| (f64::from(v) * 1e9 / 1024.0).round() as i64)
             .collect();
         let total: i64 = durations.iter().sum();
-        let (mut newest, mut reanchored) = (received_ns, false);
-        if let (Some(previous), Some(receipt)) = (self.last_beat_ns, self.last_receipt_ns) {
+        let (mut newest, mut reanchored, mut recovery) = (received_ns, false, 0);
+        let mut late_since = None;
+        if let Some(previous) = self.last_beat_ns {
             let candidate = previous + total;
-            if received_ns > receipt
-                && received_ns - receipt < 3_000_000_000
-                && (candidate - received_ns).abs() <= 1_500_000_000
-            {
-                newest = candidate;
+            if self.after_reset {
+                newest = received_ns.max(candidate);
+            } else if received_ns - candidate > 1_500_000_000 {
+                // Una raffica in ritardo non riaggancia: solo un ritardo che dura 5 s.
+                let since = self.late_since_ns.unwrap_or(received_ns);
+                if received_ns - since >= 5_000_000_000 {
+                    reanchored = true;
+                } else {
+                    newest = candidate;
+                    late_since = Some(since);
+                }
             } else {
-                reanchored = true;
+                // In anticipo si recupera al massimo il 2%, così gli orari restano crescenti.
+                if candidate - received_ns > 1_500_000_000 {
+                    recovery = (candidate - received_ns).min(total / 50);
+                }
+                newest = candidate - recovery;
             }
         }
-        let mut t = newest - total;
+        let mut sum = 0;
         let times = durations
             .iter()
             .map(|d| {
-                t += d;
-                t
+                sum += d;
+                // i128: il prodotto di due durate in ns non sta in i64.
+                let left =
+                    i128::from(total - sum) * i128::from(recovery) / i128::from(total.max(1));
+                newest - (total - sum) + left as i64
             })
             .collect();
-        (self.last_beat_ns, self.last_receipt_ns) = (Some(newest), Some(received_ns));
+        (self.last_beat_ns, self.after_reset) = (Some(newest), false);
+        self.late_since_ns = late_since;
         (times, reanchored)
     }
 }

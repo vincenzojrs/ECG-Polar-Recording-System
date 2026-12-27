@@ -118,7 +118,6 @@ impl Recorder {
         if let Some(issue) = mapped.issue {
             self.event(now, issue, &format!("sensor_ns={}", frame.last_sensor_ns));
             self.segment += 1;
-            self.rr_timeline = RrTimeline::default();
             self.screen = RrScreen::default();
         }
         self.last_ecg = Some(now);
@@ -435,7 +434,7 @@ impl Recorder {
     fn reset_transport(&mut self) {
         self.connected_at = None;
         self.timeline = EcgTimeline::default();
-        self.rr_timeline = RrTimeline::default();
+        self.rr_timeline.reset();
         self.screen = RrScreen::default();
         self.quality.link_reset();
         (self.last_ecg, self.last_hr) = (None, None);

@@ -5,6 +5,7 @@ mod common;
 
 use common::{info, json, read, TempDir};
 use polarpap::recorder::Recorder;
+use polarpap::session::utc;
 use polarpap::signal::{EcgFrame, HrPacket};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -77,8 +78,88 @@ fn validate(folder: &Path, live: bool) {
     assert!(output.status.success());
 }
 
+/// Differenze volute dai file Swift (PP-19, piano del ticket). Righe contate da 1,
+/// con l'intestazione: (file, prima, ultima, scostamento dell'orario in ns, del segmento).
+const SHIFTED: &[(&str, usize, usize, i64, i64)] = &[
+    // Buchi ECG: Swift riparte dall'arrivo, qui la somma delle durate continua.
+    ("000_rr.csv", 4, 4, -1_144_882_812, 0),
+    ("000_rr.csv", 5, 101, -1_099_765_624, 0),
+    // Primo riaggancio rinviato di 5 s.
+    ("000_rr.csv", 102, 106, -6_099_664_045, -1),
+    ("000_rr.csv", 107, 295, 29_835_937, 0),
+    // Il secondo riaggancio di Swift non serve più.
+    ("000_rr.csv", 296, 317, 475_789_098, -1),
+    ("000_rr.csv", 318, 356, 0, -1),
+    // Con un riaggancio in meno la numerazione dei segmenti scala di uno.
+    ("000_clock.csv", 34, 362, 0, -1),
+    ("000_ecg.csv", 396, 863, 0, -1),
+    ("000_hr.csv", 103, 107, 0, -1),
+    ("000_hr.csv", 297, 353, 0, -1),
+    ("001_clock.csv", 2, 7, 0, -1),
+    ("001_ecg.csv", 2, 37, 0, -1),
+    ("001_hr.csv", 2, 62, 0, -1),
+    // Stesso motivo dei buchi ECG, sul buco dopo la riconnessione.
+    ("001_rr.csv", 2, 62, -44_664_055, -1),
+];
+
+/// Righe di eventi e HRV diverse, per intero; `None` se la riga Swift sparisce.
+const REPLACED: &[(&str, usize, Option<&str>)] = &[
+    (
+        "000_events.csv",
+        8,
+        Some(
+            r#"1790000119465456789,2026-09-21T14:15:19.465Z,"rr_time_reanchor","BLE timing gap; new beat-time estimate""#,
+        ),
+    ),
+    ("000_events.csv", 9, None),
+    (
+        "000_events.csv",
+        22,
+        Some(
+            r#"1790003568123456789,2026-09-21T15:12:48.123Z,"connected","SYNTHETIC H10; segment=5""#,
+        ),
+    ),
+    (
+        "000_hrv.csv",
+        2,
+        Some("1790000008123456789,2026-09-21T14:13:28.123Z,1790000308123456789,300.000000,true,294,288,0.978154,0.979592,true,998.116629,60.113215,108.246162,162.520303,2.068966,290,16.782317,28.524193,0.000000,282,false"),
+    ),
+];
+
+/// Il file Swift con le sole differenze dichiarate sopra.
+fn declared(name: &str, swift: &str) -> String {
+    let header: Vec<&str> = swift.lines().next().unwrap().split(',').collect();
+    let mut text = String::new();
+    for (i, line) in swift.lines().enumerate() {
+        let number = i + 1;
+        let replaced = REPLACED.iter().find(|r| r.0 == name && r.1 == number);
+        let shifted = SHIFTED
+            .iter()
+            .find(|s| s.0 == name && (s.1..=s.2).contains(&number));
+        let line = match (replaced, shifted) {
+            (Some(&(_, _, None)), _) => continue,
+            (Some(&(_, _, Some(new))), _) => new.to_string(),
+            (None, Some(&(_, _, _, offset, segment))) => {
+                let mut fields: Vec<String> = line.split(',').map(String::from).collect();
+                let column = header.iter().position(|&h| h == "connection_segment");
+                let column = column.unwrap();
+                fields[column] = (fields[column].parse::<i64>().unwrap() + segment).to_string();
+                if offset != 0 {
+                    let time = fields[0].parse::<i64>().unwrap() + offset;
+                    (fields[0], fields[1]) = (time.to_string(), utc(time));
+                }
+                fields.join(",")
+            }
+            (None, None) => line.to_string(),
+        };
+        text.push_str(&line);
+        text.push('\n');
+    }
+    text
+}
+
 #[test]
-fn file_identici_a_quelli_dell_app_swift() {
+fn file_come_quelli_dell_app_swift_salvo_le_differenze_dichiarate() {
     let temp = TempDir::new();
     let folder = replay(&mut Recorder::default(), &temp.0);
     let expected = repo("Tests/golden/expected");
@@ -95,7 +176,8 @@ fn file_identici_a_quelli_dell_app_swift() {
     got.sort();
     assert_eq!(got, names);
     for name in names.iter().filter(|n| n.ends_with(".csv")) {
-        let (want, mut have) = (read(&expected, name), read(&folder, name));
+        let want = declared(name, &read(&expected, name));
+        let mut have = read(&folder, name);
         // L'app Swift non scrive questi eventi: si tolgono solo queste righe.
         if name.ends_with("_events.csv") {
             let new = ["invalid_data_start", "invalid_data_end", "auto_stop"];
