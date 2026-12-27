@@ -49,14 +49,14 @@ fn choose_folder(handle: AppHandle, app: State<Arc<App>>) {
 
 /// Senza cartella la chiede, poi avvia.
 #[tauri::command(async)]
-fn start_recording(handle: AppHandle, app: State<Arc<App>>) -> Result<(), String> {
+fn start_recording(handle: AppHandle, app: State<Arc<App>>, scarto_s: i64) -> Result<(), String> {
     if !app.has_folder() {
         choose_folder(handle, app.clone());
         if !app.has_folder() {
             return Ok(());
         }
     }
-    app.start_recording()
+    app.start_recording(scarto_s)
 }
 
 #[tauri::command(async)]
@@ -71,9 +71,14 @@ fn confirm_quit(handle: &AppHandle) {
         return;
     }
     let on_answer = handle.clone();
+    let message = if handle.state::<Arc<App>>().will_copy() {
+        "I file della registrazione vengono chiusi prima di uscire. Poi viene creata la copia con lo scarto."
+    } else {
+        "I file della registrazione vengono chiusi prima di uscire."
+    };
     handle
         .dialog()
-        .message("I file della registrazione vengono chiusi prima di uscire.")
+        .message(message)
         .title("Fermare la registrazione e chiudere?")
         .buttons(MessageDialogButtons::OkCancelCustom(
             "Ferma e chiudi".into(),
@@ -166,8 +171,9 @@ fn main() {
                 api.prevent_exit();
                 confirm_quit(handle);
             }
-            // Spegnimento o uscita dal sistema: la sessione si chiude comunque.
-            RunEvent::Exit => handle.state::<Arc<App>>().stop_recording(),
+            // Spegnimento o uscita dal sistema: la sessione si chiude comunque,
+            // e le copie in corso finiscono prima di uscire.
+            RunEvent::Exit => handle.state::<Arc<App>>().quit(),
             _ => {}
         });
 }

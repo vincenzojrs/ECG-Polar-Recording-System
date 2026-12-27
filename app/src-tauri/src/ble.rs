@@ -13,6 +13,7 @@ use polarpap::pmd::{Pmd, STOP_ECG};
 use polarpap::quality::Reason;
 use polarpap::recorder::{Action, Recorder};
 use polarpap::session::SessionInfo;
+use polarpap::shift::{Copies, CopyState};
 use polarpap::signal::{EcgFrame, HrPacket};
 use polarpap::system::{wall_ns, Clock};
 use serde::Serialize;
@@ -113,6 +114,10 @@ struct Inner {
     folder: Option<PathBuf>,
     /// Perché l'ultima registrazione si è chiusa da sola; fino alla successiva.
     notice: Option<String>,
+    /// Scarto dell'orologio PAP dell'ultima registrazione avviata.
+    offset_ns: i64,
+    /// Ultima sessione completata e se ne nasce la copia; fino alla registrazione successiva.
+    closed: Option<(PathBuf, bool)>,
 }
 
 impl Inner {
@@ -127,6 +132,7 @@ impl Inner {
 pub struct App {
     inner: Mutex<Inner>,
     clock: Clock,
+    copies: Copies,
 }
 
 impl Default for App {
@@ -143,8 +149,11 @@ impl Default for App {
                 device_id: String::new(),
                 folder: None,
                 notice: None,
+                offset_ns: 0,
+                closed: None,
             }),
             clock: Clock::new(),
+            copies: Copies::default(),
         }
     }
 }
@@ -160,6 +169,17 @@ pub struct Registration {
     errore: Option<String>,
     segnale: Option<&'static str>,
     avviso: Option<String>,
+    /// Secondi di scarto della registrazione in corso.
+    scarto: Option<i64>,
+    originale: Option<String>,
+    copia: Option<Copy>,
+}
+
+#[derive(Serialize)]
+pub struct Copy {
+    esito: &'static str,
+    /// Cartella creata, oppure il motivo del fallimento.
+    dettaglio: String,
 }
 
 #[derive(Serialize)]
@@ -201,6 +221,24 @@ impl App {
     pub fn snapshot(&self) -> Snapshot {
         let inner = self.lock();
         let recorder = &inner.recorder;
+        let copy = |esito, dettaglio| Some(Copy { esito, dettaglio });
+        let copia = match &inner.closed {
+            Some((_, true)) => match self.copies.state() {
+                CopyState::None => None,
+                CopyState::Running => copy("in_corso", String::new()),
+                CopyState::Done(folder) => copy("creata", folder.display().to_string()),
+                CopyState::Failed(reason) => copy("fallita", reason),
+            },
+            _ => None,
+        };
+        let errore = recorder.failure().map(|error| {
+            // Una sessione non completata non si copia: va detto.
+            if inner.offset_ns != 0 && !recorder.recording() {
+                format!("{error} Copia con scarto non creata: la sessione non è completata.")
+            } else {
+                error.to_string()
+            }
+        });
         Snapshot {
             view: inner.view.clone(),
             registrazione: Registration {
@@ -210,7 +248,7 @@ impl App {
                 durata: recorder.elapsed_s(self.clock.now()),
                 campioni: recorder.samples(),
                 battiti: recorder.beats(),
-                errore: recorder.failure().map(str::to_string),
+                errore,
                 segnale: recorder.signal_problem().map(|reason| match reason {
                     Reason::NoContact => "contatto assente",
                     Reason::MissingData => "nessun ECG",
@@ -218,6 +256,11 @@ impl App {
                     Reason::Noise => "rumore",
                 }),
                 avviso: inner.notice.clone(),
+                scarto: recorder
+                    .recording()
+                    .then_some(inner.offset_ns / 1_000_000_000),
+                originale: inner.closed.as_ref().map(|c| c.0.display().to_string()),
+                copia,
             },
         }
     }
@@ -237,13 +280,21 @@ impl App {
         self.lock().recorder.recording()
     }
 
-    pub fn start_recording(&self) -> Result<(), String> {
+    /// `offset_s`: quanto l'orologio del PAP è avanti rispetto al computer.
+    pub fn start_recording(&self, offset_s: i64) -> Result<(), String> {
+        let Some(offset_ns) = offset_s.checked_mul(1_000_000_000) else {
+            return Err("Scarto fuori dai limiti.".into());
+        };
         let mut inner = self.lock();
         let Some(parent) = inner.folder.clone() else {
             return Err("Scegli prima la cartella.".into());
         };
         let info = SessionInfo::current(inner.device_id.clone(), &self.clock);
         let (now, uptime) = (self.clock.now(), self.clock.uptime());
+        if inner.recorder.can_start() {
+            inner.offset_ns = offset_ns;
+            inner.closed = None;
+        }
         inner
             .recorder
             .start(now, wall_ns(), uptime, &parent, &info)?;
@@ -259,9 +310,29 @@ impl App {
             return;
         }
         let _ = inner.recorder.stop(self.clock.now());
+        self.copy_completed(&mut inner);
         if inner.recorder.ecg_ready() {
             inner.view.stato = ready();
         }
+    }
+
+    /// Dopo una chiusura: se la sessione è completata, avvia la copia con il suo scarto.
+    fn copy_completed(&self, inner: &mut Inner) {
+        if let Some(folder) = inner.recorder.take_completed() {
+            self.copies.start(folder.clone(), inner.offset_ns);
+            inner.closed = Some((folder, inner.offset_ns != 0));
+        }
+    }
+
+    /// La registrazione in corso, chiudendosi, creerà una copia.
+    pub fn will_copy(&self) -> bool {
+        self.lock().offset_ns != 0
+    }
+
+    /// Prima di uscire: chiude la sessione e aspetta le copie.
+    pub fn quit(&self) {
+        self.stop_recording();
+        self.copies.wait();
     }
 
     fn tick(&self) {
@@ -274,6 +345,7 @@ impl App {
                 if inner.recorder.auto_stop(now).is_ok() {
                     inner.notice = Some(auto_stop_notice(now));
                 }
+                self.copy_completed(&mut inner);
                 // Scollegare ferma i tentativi: la sessione è finita.
                 self.drop_link(&mut inner);
             }

@@ -3,7 +3,7 @@
 mod common;
 
 use common::{json, read, TempDir};
-use polarpap::shift::create_shifted_copy;
+use polarpap::shift::{create_shifted_copy, Copies, CopyState};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -128,4 +128,31 @@ fn nomi_gia_presenti() {
     let second = create_shifted_copy(&source, 1_000_000_000).unwrap();
     let name = |p: &Path| p.file_name().unwrap().to_str().unwrap().to_string();
     assert_eq!(name(&second), format!("{}-2", name(&first)));
+}
+
+#[test]
+fn copie_con_scarto_zero_non_fa_nulla() {
+    let temp = TempDir::new();
+    let copies = Copies::default();
+    copies.start(source(&temp), 0);
+    copies.wait();
+    assert_eq!(copies.state(), CopyState::None);
+    assert_eq!(names(&temp.0), ["originale"]);
+}
+
+#[test]
+fn copie_attendono_e_riportano_l_esito() {
+    let temp = TempDir::new();
+    let copies = Copies::default();
+    copies.start(source(&temp), 1_000_000_000);
+    copies.wait();
+    let CopyState::Done(copy) = copies.state() else {
+        panic!("{:?}", copies.state());
+    };
+    assert_eq!(json(&copy)["time_shift_offset_ns"], "1000000000");
+
+    copies.start(temp.0.join("manca"), 1_000_000_000);
+    copies.wait();
+    let state = copies.state();
+    assert!(matches!(state, CopyState::Failed(_)), "{state:?}");
 }

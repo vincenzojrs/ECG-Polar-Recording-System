@@ -9,6 +9,8 @@ use serde_json::Value;
 use std::fs::{self, File};
 use std::io::{self, BufRead as _, BufReader, BufWriter, Write as _};
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+use std::thread::JoinHandle;
 
 const BLOCK: usize = 65_536;
 const CSV_KINDS: [&str; 6] = ["ecg", "rr", "hr", "hrv", "events", "clock"];
@@ -300,4 +302,61 @@ fn shift_times(value: &Value, offset_ns: i64) -> io::Result<Value> {
             .into(),
         other => other.clone(),
     })
+}
+
+/// Esito dell'ultima copia avviata.
+#[derive(Debug, PartialEq)]
+pub enum CopyState {
+    None,
+    Running,
+    Done(PathBuf),
+    Failed(String),
+}
+
+/// Le copie in corso, ognuna in un thread con la sessione e lo scarto ricevuti all'avvio.
+#[derive(Default)]
+pub struct Copies(Mutex<Running>);
+
+#[derive(Default)]
+struct Running {
+    threads: Vec<JoinHandle<()>>,
+    last: Option<Arc<OnceLock<io::Result<PathBuf>>>>,
+}
+
+impl Copies {
+    fn lock(&self) -> MutexGuard<'_, Running> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Con scarto zero non nasce nessuna copia.
+    pub fn start(&self, source: PathBuf, offset_ns: i64) {
+        if offset_ns == 0 {
+            return;
+        }
+        let result = Arc::new(OnceLock::new());
+        let slot = result.clone();
+        let thread = std::thread::spawn(move || {
+            let _ = slot.set(create_shifted_copy(&source, offset_ns));
+        });
+        let mut running = self.lock();
+        running.threads.push(thread);
+        running.last = Some(result);
+    }
+
+    pub fn state(&self) -> CopyState {
+        match self.lock().last.as_ref().map(|result| result.get()) {
+            None => CopyState::None,
+            Some(None) => CopyState::Running,
+            Some(Some(Ok(folder))) => CopyState::Done(folder.clone()),
+            Some(Some(Err(error))) => CopyState::Failed(error.to_string()),
+        }
+    }
+
+    /// Torna quando tutte le copie avviate sono finite.
+    pub fn wait(&self) {
+        let threads = std::mem::take(&mut self.lock().threads);
+        for thread in threads {
+            let _ = thread.join();
+        }
+    }
 }
