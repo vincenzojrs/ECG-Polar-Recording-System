@@ -46,14 +46,7 @@ Apri `index.html` in un browser. Non serve la rete. I collegamenti tra le scherm
 - "Segna adesso" è solo disegnato. Comportamento previsto: fissa subito l'ora, poi si scrive il nome; ogni annotazione si può rinominare o eliminare.
 - Nei grafici, sopra un'annotazione, compare la nota; se manca, il tipo.
 
-## Differenze dal brief
-
-Il brief è quello di #23, tolto da `main` con #25 e non ancora aggiornato.
-
-- Consultazione: tolta la vista "File"; nella scheda "Cartella" c'è "Mostra nella cartella".
-- Registrazione: non c'è la nota fissa (coperchio aperto, battiti NN non verificati, non per diagnosi).
-- Shift: non è scritto che nella copia l'HRV resta calcolata sull'originale; di inizio e fine si vede solo l'ora, il giorno sta in testa alla schermata.
-- Registrazione: aggiunte annotazione dal vivo, scelta della cartella al primo avvio e cartella predefinita.
+Descrizione completa di aree, stati e regole: [brief di design](../brief.md).
 
 ## Ancora da decidere
 
@@ -65,6 +58,8 @@ Il brief è quello di #23, tolto da `main` con #25 e non ancora aggiornato.
 - Conteggio verso lo stop durante disconnessione ed ECG interrotto
 - Se un tratto buono sotto 1 minuto conta nei 15 minuti
 - Tema scuro e distanza
+- Dove si salvano le annotazioni di "Segna adesso"
+- Se rimettere la nota fissa (coperchio aperto, battiti NN non verificati, non per diagnosi)
 - Copia dopo un errore di scrittura (qui: no)
 
 **Consultazione**
@@ -84,6 +79,7 @@ Il brief è quello di #23, tolto da `main` con #25 e non ancora aggiornato.
 **Shift**
 
 - Segno dello scarto
+- Se rimettere l'avviso che nella copia l'HRV resta calcolata sull'originale
 - Come trattare una sessione chiusa per errore di scrittura
 
 ## Schermate
