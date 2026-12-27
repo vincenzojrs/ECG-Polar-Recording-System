@@ -193,6 +193,15 @@ pub struct Registration {
     inizio_ms: Option<i64>,
     /// Eventi recenti, dal più recente.
     eventi: Vec<Event>,
+    /// Annotazioni della registrazione in corso, dalla più vecchia.
+    annotazioni: Vec<Note>,
+}
+
+#[derive(Serialize)]
+pub struct Note {
+    id: u32,
+    ora_ms: i64,
+    nome: String,
 }
 
 #[derive(Serialize)]
@@ -318,6 +327,15 @@ impl App {
                         dettaglio: event_text(name, detail).into(),
                     })
                     .collect(),
+                annotazioni: recorder
+                    .annotations()
+                    .iter()
+                    .map(|a| Note {
+                        id: a.id,
+                        ora_ms: a.start_ns / 1_000_000,
+                        nome: a.name.clone(),
+                    })
+                    .collect(),
                 campioni: recorder.samples(),
                 battiti: recorder.beats(),
                 errore,
@@ -377,6 +395,20 @@ impl App {
         inner.notice = None;
         inner.view.stato = recording_status();
         Ok(())
+    }
+
+    /// L'ora è quella del comando, non quella in cui il motore si libera.
+    pub fn annotate(&self) -> Result<u32, String> {
+        let now = self.clock.now();
+        self.lock().recorder.annotate(now)
+    }
+
+    pub fn rename_annotation(&self, id: u32, name: &str) -> Result<(), String> {
+        self.lock().recorder.rename_annotation(id, name)
+    }
+
+    pub fn remove_annotation(&self, id: u32) -> Result<(), String> {
+        self.lock().recorder.remove_annotation(id)
     }
 
     /// Un errore di chiusura resta nel motore e viene mostrato a schermo.
@@ -1181,6 +1213,24 @@ mod tests {
         assert_eq!(seen[1], ("auto_stop", "15 minuti senza dati validi"));
         assert_eq!(seen[2], ("invalid_data_start", "nessun ECG"));
         assert_eq!(seen.last(), Some(&("recording_started", "")));
+    }
+
+    #[test]
+    fn annotazioni_nell_istantanea_solo_in_registrazione() {
+        let temp = TempDir::new();
+        let app = ready_app(&temp);
+        assert!(app.annotate().is_err());
+        app.start_recording(0).unwrap();
+        let first = app.annotate().unwrap();
+        let second = app.annotate().unwrap();
+        app.rename_annotation(first, "Maschera").unwrap();
+        app.remove_annotation(second).unwrap();
+        let shown = app.snapshot().registrazione.annotazioni;
+        let seen: Vec<(u32, &str)> = shown.iter().map(|a| (a.id, a.nome.as_str())).collect();
+        assert_eq!(seen, [(first, "Maschera")]);
+        assert!(shown[0].ora_ms > 0);
+        app.stop_recording();
+        assert!(app.snapshot().registrazione.annotazioni.is_empty());
     }
 
     #[test]

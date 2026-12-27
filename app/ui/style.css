@@ -52,6 +52,17 @@ button:disabled, select:disabled, input:disabled, fieldset:disabled select, fiel
 #scarto { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--spazio-2); }
 #scarto label { display: flex; flex-direction: column; gap: var(--spazio-1); }
 #scarto select, #scarto input { width: 100%; margin: 0; }
+/* Pannello principale e annotazione: affiancati se c'è spazio, come nel wireframe. */
+.testa { display: flex; flex-wrap: wrap; gap: var(--spazio-4); margin-bottom: var(--spazio-4); }
+.testa > * { margin: 0; min-width: 0; }
+#stato { flex: 2 1 560px; }
+#annotazione { flex: 1 1 320px; }
+#annotazione.spento { border-style: dashed; background: var(--superficie-quieta); color: var(--testo-secondario); box-shadow: none; }
+#segna { width: 100%; margin-top: var(--spazio-2); }
+/* L'elenco scorre nel riquadro: una notte di note non allunga il pannello accanto. */
+#elenco-annotazioni { list-style: none; margin: var(--spazio-3) 0 0; padding: var(--spazio-1); max-height: 280px; overflow-y: auto; }
+#elenco-annotazioni li { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--spazio-2); padding: var(--spazio-2) 0; border-top: 1px solid var(--filetto); font-variant-numeric: tabular-nums; }
+#elenco-annotazioni input { flex: 1 1 120px; min-width: 0; margin: 0; }
 .due { display: grid; gap: var(--spazio-4); grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr)); margin-bottom: var(--spazio-4); }
 .due > .card { margin: 0; min-width: 0; }
 .dati { display: flex; flex-wrap: wrap; gap: var(--spazio-3) var(--spazio-5); margin-bottom: var(--spazio-3); }
