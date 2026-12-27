@@ -344,6 +344,11 @@ impl Recorder {
         self.recording.is_none() && self.connected && self.ecg_ready && self.hr_seen
     }
 
+    /// Fascia collegata, anche se l'ECG non è ancora pronto.
+    pub fn is_connected(&self) -> bool {
+        self.connected
+    }
+
     pub fn ecg_ready(&self) -> bool {
         self.ecg_ready
     }

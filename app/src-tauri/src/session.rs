@@ -2,6 +2,8 @@
 //! Intestazioni, nomi, tipi JSON e testi fissi restano identici a quelli dell'app attuale.
 
 use crate::hrv::HrvWindow;
+use crate::system::{os_version, Clock, CLOCK_SOURCE};
+use jiff::tz::TimeZone;
 use serde_json::{json, Value};
 use std::fs::{self, File};
 use std::io::{self, Write as _};
@@ -42,6 +44,25 @@ pub struct SessionInfo {
     pub clock_anchor_uptime_ns: u64,
     pub monotonic_clock_source: &'static str,
     pub synthetic: bool,
+}
+
+impl SessionInfo {
+    /// Dati veri di questo computer, letti all'avvio di una registrazione.
+    pub fn current(device_id: String, clock: &Clock) -> Self {
+        let zone = TimeZone::system();
+        Self {
+            device_id,
+            app_version: env!("CARGO_PKG_VERSION").into(),
+            operating_system: os_version(),
+            // Sleep Guardian richiede il nome IANA del fuso; senza, rifiuta la sessione.
+            time_zone: zone.iana_name().unwrap_or("Etc/Unknown").into(),
+            utc_offset_s: zone.to_offset(jiff::Timestamp::now()).seconds(),
+            clock_anchor_unix_ns: clock.anchor_unix_ns(),
+            clock_anchor_uptime_ns: clock.anchor_uptime_ns(),
+            monotonic_clock_source: CLOCK_SOURCE,
+            synthetic: false,
+        }
+    }
 }
 
 pub fn number(value: Option<f64>) -> String {

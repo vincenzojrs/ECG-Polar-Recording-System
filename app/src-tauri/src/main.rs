@@ -3,13 +3,14 @@
 
 mod ble;
 
-use ble::{App, View};
+use ble::{App, Snapshot};
 use std::sync::Arc;
-use tauri::State;
+use tauri::{Manager, State};
 
-#[tauri::command]
-fn snapshot(app: State<Arc<App>>) -> View {
-    app.view()
+// Fuori dal thread della finestra: una sincronizzazione su disco non la blocca.
+#[tauri::command(async)]
+fn snapshot(app: State<Arc<App>>) -> Snapshot {
+    app.snapshot()
 }
 
 #[tauri::command]
@@ -35,6 +36,10 @@ fn disconnect(app: State<Arc<App>>) {
 fn main() {
     let builder = tauri::Builder::default()
         .manage(Arc::new(App::default()))
+        .setup(|app| {
+            ble::run_clock(app.state::<Arc<App>>().inner().clone());
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             snapshot, scan, stop_scan, connect, disconnect
         ]);
