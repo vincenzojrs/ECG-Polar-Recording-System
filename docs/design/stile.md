@@ -1,0 +1,18 @@
+# Stile di PolarPAP 2.0
+
+"Grigi e azzurro", comune a SleepGuardian e scelto dal proprietario il 27 dicembre 2026. Regole, componenti e catalogo stanno in [SleepGuardian, docs/design](https://github.com/vincenzojrs/SleepGuardian/tree/main/docs/design). Qui ci sono solo le scelte di PolarPAP.
+
+- **Valori:** `app/ui/tokens.css` e `app/ui/fonts/` sono copie identiche di quelli di SleepGuardian (`app/tokens.css`, `app/fonts/`). Si cambiano lì e poi si ricopiano. Nel resto dell'app nessun colore scritto a mano, nemmeno nel canvas.
+- **Azione principale:** "Registra". "Collega" è l'azione di contesto della scheda Fascia.
+- **Viste:** Registrazione, Consultazione, Postprocessing, Shift, in un menu a sinistra. Oggi esiste solo Registrazione, senza menu.
+- **Dati:** ECG, battito, R-R e HRV in `dato-rosa`, che è un grigio. L'azzurro va su annotazioni e istante scelto.
+- **Carattere:** Plus Jakarta Sans, licenza SIL OFL 1.1 (`app/ui/fonts/OFL.txt`).
+
+| Livello | Aspetto |
+|---|---|
+| Informazione | Scheda normale |
+| Attenzione (`warn`) | Fondo `avviso-fondo`, bordo tratteggiato |
+| Allarme (`alert`), per esempio ECG interrotto | Fondo `avviso-fondo`, bordo continuo |
+| Errore sui file | Fondo `errore-fondo`, bordo continuo |
+
+Il testo dice sempre che cosa è successo: il colore non basta.

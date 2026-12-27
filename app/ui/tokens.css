@@ -1,0 +1,122 @@
+/* Grigi e azzurro: colori, spazi, raggi e ombre, comuni a SleepGuardian e PolarPAP. L'originale è app/tokens.css di SleepGuardian; PolarPAP ne ha una copia uguale. I valori scuri compaiono due volte (tema del dispositivo e data-theme): vanno cambiati insieme. */
+@font-face { font-family: 'Plus Jakarta Sans'; font-weight: 200 800; font-display: swap; src: url(fonts/PlusJakartaSans.woff2) format('woff2'); }
+@font-face { font-family: 'Plus Jakarta Sans'; font-weight: 200 800; font-display: swap; src: url(fonts/PlusJakartaSans-extra.woff2) format('woff2'); unicode-range: U+2082, U+2190-2193, U+2264-2265; }
+:root {
+  --fondo: #F7F7F7; /* Sfondo di ogni pagina e della testata. Mai bianco puro come fondo. */
+  --superficie: #FFFFFF; /* Schede, finestre, campi, pulsanti neutri. */
+  --superficie-quieta: #F2F2F2; /* Fascia dei selettori, titoli dei gruppi dentro una scheda, allegati. */
+  --testo: #222222; /* Testo principale, titoli, valori. */
+  --testo-secondario: #595959; /* Etichette, unità, spiegazioni, assi dei grafici. Leggibile su fondo, superficie e superficie-quieta. */
+  --filetto: #E6E6E6; /* Righe di tabelle ed elenchi, griglie dei grafici, bordo dei menu. */
+  --bordo-scheda: #ECECEC; /* Bordo delle schede, sempre insieme a ombra-scheda. */
+  --bordo-comando: #C8C8C8; /* Contorno di pulsanti e intestazioni di tabella. Decorativo: il pulsante si riconosce dal testo. */
+  --bordo-campo: #8A8A8A; /* Contorno dei campi da compilare: 3:1 sul bianco. */
+  --accento: #47698A; /* Caselle spuntate, cursori, voce attiva del menu, annotazioni, ultime 14 notti. */
+  --accento-forte: #34506A; /* Testo su accento-tenue, contorno del focus. */
+  --accento-medio: #8A8A8A; /* Grigio medio per dati secondari. Non per il testo. */
+  --accento-tenue: #E1E7ED; /* Voce scelta, azione di contesto. Testo accento-forte oppure testo. */
+  --accento-contorno: #BCCDDD; /* Filo interno della voce scelta. */
+  --dato-azzurro: #6E6E6E; /* Serie principale di un grafico. Grigio: il nome resta quello storico. */
+  --dato-passato: #D4D4D4; /* Periodo precedente o confronto, dietro alla serie principale. */
+  --dato-ambra: #595959; /* Seconda famiglia di dati. Grigio: la distinguono nome e grafico, non il colore. */
+  --dato-rosa: #595959; /* Terza famiglia di dati, come sopra. */
+  --dato-verde: #595959; /* Quarta famiglia di dati, come sopra. */
+  --dato-ardesia: #8A8A8A; /* Quinta famiglia, o serie di riferimento. */
+  --avviso-fondo: #FAF6EA; /* Fondo degli avvisi su dati mancanti o illeggibili. Testo sempre testo. */
+  --avviso-bordo: #CDB68B; /* Bordo degli avvisi. Mai per il testo. */
+  --accento-pieno: #47698A; /* Fondo dell'azione principale, sempre con testo su-pieno. */
+  --su-pieno: #FFFFFF; /* Testo sopra accento-pieno ed errore-pieno, in entrambi i temi. */
+  --errore: #98514C; /* Icona di un errore e comando "Rimuovi". Mai per un dato o un giudizio. */
+  --errore-pieno: #98514C; /* Fondo del pulsante che cancella per sempre, solo dentro la Conferma. */
+  --errore-fondo: #F8F0EE; /* Fondo di un errore dentro un modulo. Testo sempre testo. */
+  --errore-bordo: #DAB8B5; /* Bordo di un errore dentro un modulo. */
+  --scheletro: #ECECEC; /* Sagome durante il caricamento. */
+  --velo: rgba(34,34,34,0.38); /* Copre la pagina dietro una Conferma. */
+  --spazio-1: 4px; /* Tra icona e testo stretti, tra righe di una stessa voce. */
+  --spazio-2: 8px; /* Tra comandi vicini. */
+  --spazio-3: 12px; /* Tra etichetta e contenuto di una sezione, tra schede di un elenco. */
+  --spazio-4: 16px; /* Rientro orizzontale dei pulsanti, tra campi. */
+  --spazio-5: 24px; /* Margine laterale della pagina, tra le colonne, rientro delle schede piccole. */
+  --spazio-6: 28px; /* Rientro delle schede grandi. */
+  --spazio-7: 32px; /* Tra le sezioni di una pagina. */
+  --spazio-8: 44px; /* Sopra il titolo della pagina. È anche l'altezza minima di ogni comando. */
+  --spazio-9: 72px; /* In fondo alla pagina. */
+  --larghezza-pagina: 1296px; /* Larghezza massima del contenuto, centrato. */
+  --raggio-pillola: 9999px; /* Pulsanti, selettori, etichette, badge. */
+  --raggio-scheda: 12px; /* Schede, finestre, menu, campi, avvisi. */
+  --ombra-scheda: 0 1px 2px rgba(34,34,34,0.03), 0 10px 30px rgba(34,34,34,0.04); /* Schede ferme sulla pagina. */
+  --ombra-finestra: 0 14px 40px rgba(34,34,34,0.12); /* Menu e finestre che coprono altro. */
+  --ombra-azione: none; /* Nessuna: l'azione principale si riconosce dal colore pieno. */
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="chiaro"]) {
+  color-scheme: dark;
+  --fondo: #161616;
+  --superficie: #1F1F1F;
+  --superficie-quieta: #282828;
+  --testo: #E8E8E8;
+  --testo-secondario: #ABABAB;
+  --filetto: #333333;
+  --bordo-scheda: #2B2B2B;
+  --bordo-comando: #4A4A4A;
+  --bordo-campo: #858585;
+  --accento: #93AEC8;
+  --accento-forte: #BFD0E1;
+  --accento-medio: #8F8F8F;
+  --accento-tenue: #2D3B48;
+  --accento-contorno: #4E6173;
+  --dato-azzurro: #A6A6A6;
+  --dato-passato: #454545;
+  --dato-ambra: #BDBDBD;
+  --dato-rosa: #BDBDBD;
+  --dato-verde: #BDBDBD;
+  --dato-ardesia: #8F8F8F;
+  --avviso-fondo: #2C271D;
+  --avviso-bordo: #88724D;
+  --accento-pieno: #4C6F91;
+  --su-pieno: #FFFFFF;
+  --errore: #E1A29D;
+  --errore-pieno: #A15953;
+  --errore-fondo: #302221;
+  --errore-bordo: #744B48;
+  --scheletro: #2F2F2F;
+  --velo: rgba(0,0,0,0.49);
+  --ombra-scheda: 0 1px 2px rgba(0,0,0,0.12), 0 10px 30px rgba(0,0,0,0.16);
+  --ombra-finestra: 0 14px 40px rgba(0,0,0,0.48);
+  --ombra-azione: none;
+} }
+:root[data-theme="scuro"] {
+  color-scheme: dark;
+  --fondo: #161616;
+  --superficie: #1F1F1F;
+  --superficie-quieta: #282828;
+  --testo: #E8E8E8;
+  --testo-secondario: #ABABAB;
+  --filetto: #333333;
+  --bordo-scheda: #2B2B2B;
+  --bordo-comando: #4A4A4A;
+  --bordo-campo: #858585;
+  --accento: #93AEC8;
+  --accento-forte: #BFD0E1;
+  --accento-medio: #8F8F8F;
+  --accento-tenue: #2D3B48;
+  --accento-contorno: #4E6173;
+  --dato-azzurro: #A6A6A6;
+  --dato-passato: #454545;
+  --dato-ambra: #BDBDBD;
+  --dato-rosa: #BDBDBD;
+  --dato-verde: #BDBDBD;
+  --dato-ardesia: #8F8F8F;
+  --avviso-fondo: #2C271D;
+  --avviso-bordo: #88724D;
+  --accento-pieno: #4C6F91;
+  --su-pieno: #FFFFFF;
+  --errore: #E1A29D;
+  --errore-pieno: #A15953;
+  --errore-fondo: #302221;
+  --errore-bordo: #744B48;
+  --scheletro: #2F2F2F;
+  --velo: rgba(0,0,0,0.49);
+  --ombra-scheda: 0 1px 2px rgba(0,0,0,0.12), 0 10px 30px rgba(0,0,0,0.16);
+  --ombra-finestra: 0 14px 40px rgba(0,0,0,0.48);
+  --ombra-azione: none;
+}
