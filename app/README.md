@@ -1,12 +1,12 @@
 # PolarPAP 2.0 (in sviluppo)
 
-App Tauri che collega un Polar H10 e mostra ECG, battito, contatto e batteria. Non registra ancora: per registrare si usa PolarPAP (cartella principale della repository). Non è per diagnosi.
+App Tauri che collega un Polar H10, mostra ECG, battito, contatto e batteria e registra negli stessi file di PolarPAP (`schema_version` 1). PolarPAP (cartella principale della repository) resta in uso finché questa app non raggiunge la parità. Non è per diagnosi.
 
 La versione Windows si compila nei controlli automatici ma **non è provata**.
 
 ## Compilare e avviare (Mac)
 
-Servono Rust (1.88 o successivo), gli strumenti a riga di comando di Xcode e la CLI di Tauri (`cargo install tauri-cli --version "^2" --locked`). Dalla cartella `app/`:
+Servono Rust (1.97 o successivo), gli strumenti a riga di comando di Xcode e la CLI di Tauri (`cargo install tauri-cli --version "^2" --locked`). Dalla cartella `app/`:
 
 ```sh
 cargo tauri build --bundles app
@@ -15,7 +15,7 @@ open "src-tauri/target/release/bundle/macos/PolarPAP 2.0.app"
 
 L'app va avviata dal pacchetto `.app`: contiene la descrizione dell'uso del Bluetooth che macOS richiede. La firma è locale ("ad hoc"), quindi dopo una nuova compilazione macOS può chiedere di nuovo il permesso.
 
-Test, da `app/src-tauri/`: `cargo test --locked`.
+Test, da `app/src-tauri/`: `cargo test --locked`. Il confronto usa i file di `Tests/golden/expected/`, prodotti dal codice dell'app Swift: si verificano con `./Tests/golden.command` (dalla cartella principale) e si aggiornano con `--write`.
 
 ## Prova con la fascia
 
@@ -26,6 +26,25 @@ Prima di iniziare chiudi PolarPAP e le altre app che usano la fascia. Indossa la
 3. "Collega": lo stato passa da "Preparazione ECG" a "Pronta"; compaiono ECG, battito, contatto e batteria.
 4. Solleva la fascia dalla pelle: il contatto diventa "Controlla la fascia" o non disponibile.
 5. "Scollega": stato "Disconnessa", valori "non disponibile".
-6. Ricollega, poi togli la fascia o allontanati: dopo la perdita del collegamento lo stato è "Disconnessa" e si può cercare di nuovo. Non c'è riconnessione automatica.
+6. Ricollega, poi togli la fascia o allontanati: lo stato diventa "Riconnessione" e l'app ritenta finché non premi "Scollega". Riavvicinati: torna "Pronta" da sola.
 7. Spegni il Bluetooth e premi "Cerca": "Bluetooth spento".
 8. Riaccendi il Bluetooth, collega la fascia e chiudi l'app a fascia collegata. Riaprila: "Cerca" deve ritrovare la fascia e "Collega" deve riportare a "Pronta".
+
+## Prova della registrazione
+
+1. Con la fascia "Pronta" premi "Registra": la prima volta chiede la cartella. "Scollega" si disattiva.
+2. Registra almeno 10 minuti e premi "Ferma". Dalla cartella principale: `python3 Tests/validate_session.py <cartella della sessione>` non deve dare errori.
+3. Durante una registrazione allontanati per poco e torna: si ricollega e la sessione resta una sola. Poi allontanati per almeno 5 minuti e torna: stesso risultato.
+4. Durante una registrazione spegni e riaccendi il Bluetooth: stesso risultato.
+5. Lascia il Mac fermo oltre il tempo di stop: resta sveglio. Dopo "Ferma" può andare in stop.
+6. Durante una registrazione chiudi la finestra, o premi Cmd+Q: chiede conferma. Poi forza l'uscita: le righe già scritte restano.
+
+## Limiti
+
+Uguali a PolarPAP:
+
+- Una sessione interrotta (uscita forzata, mancanza di corrente) lascia CSV leggibili ma senza `end_unix_ns`, e Sleep Guardian la rifiuta.
+- Quando l'orario degli R-R viene riancorato, qualche R-R può risultare precedente al precedente: Sleep Guardian rifiuta quei file. La copia con orario spostato di PolarPAP ha un filtro per toglierli.
+- Le ultime righe non ancora passate al sistema (fino a circa un secondo) si perdono con un'uscita forzata.
+- Le voci "Esci" del Dock e l'uscita dall'account chiudono la sessione senza chiedere conferma.
+- Non ci sono ancora l'elenco degli eventi dal vivo e l'RMSSD a schermo.

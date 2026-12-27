@@ -1,26 +1,33 @@
 //! Collegamento con la fascia e stato mostrato a schermo.
 //! La sequenza e le protezioni seguono Sources/PolarPAP.swift.
+//! I pacchetti passano al motore di registrazione (`polarpap::recorder`).
 
 use btleplug::api::{
     bleuuid::uuid_from_u16, Central, CentralEvent, CentralState, Characteristic, Manager as _,
-    Peripheral as _, ScanFilter, WriteType,
+    Peripheral as _, RetrievePeripheralsOptions, ScanFilter, WriteType,
 };
-use btleplug::platform::{Adapter, Manager, Peripheral};
+use btleplug::platform::{Adapter, Manager, Peripheral, PeripheralId};
 use futures::StreamExt;
+use polarpap::arrivals::Arrivals;
 use polarpap::pmd::{Pmd, STOP_ECG};
+use polarpap::recorder::{Action, Recorder};
+use polarpap::session::SessionInfo;
 use polarpap::signal::{EcgFrame, HrPacket};
+use polarpap::system::{wall_ns, Clock};
 use serde::Serialize;
 use std::collections::VecDeque;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 use tauri::async_runtime::{channel, spawn, Receiver, Sender};
-use tokio::time::{interval, sleep, timeout, Instant};
+use tokio::time::{interval, sleep, timeout, Instant, MissedTickBehavior};
 
 const PMD_SERVICE: u128 = 0xFB005C80_02E7_F387_1CAD_8ACD2D8DF0C8;
 const PMD_CONTROL: u128 = 0xFB005C81_02E7_F387_1CAD_8ACD2D8DF0C8;
 const PMD_DATA: u128 = 0xFB005C82_02E7_F387_1CAD_8ACD2D8DF0C8;
 const HR_MEASUREMENT: u16 = 0x2A37;
 const BATTERY_LEVEL: u16 = 0x2A19;
+const FIRMWARE: u16 = 0x2A26;
 /// 10 secondi a 130 Hz.
 const ECG_WINDOW: usize = 1300;
 
@@ -29,6 +36,11 @@ const SETUP_TIME: Duration = Duration::from_secs(35);
 const COMMAND_TIME: Duration = Duration::from_secs(12);
 const ECG_GAP: Duration = Duration::from_secs(3);
 const HR_GAP: Duration = Duration::from_secs(4);
+const RETRY_WAIT: Duration = Duration::from_secs(3);
+/// Ricerca della fascia nota, se il sistema non la restituisce da solo.
+const FIND_TIME: Duration = Duration::from_secs(10);
+/// Motore di registrazione: un passo ogni 200 ms, anche a fascia scollegata.
+const STEP: Duration = Duration::from_millis(200);
 
 #[derive(Clone, Serialize)]
 pub struct Status {
@@ -93,6 +105,11 @@ struct Inner {
     stop: Option<Sender<()>>,
     adapter: Option<Adapter>,
     found: Vec<Peripheral>,
+    recorder: Recorder,
+    /// Il motore chiede di rifare il collegamento (ECG o battito fermi).
+    reconnect: bool,
+    device_id: String,
+    folder: Option<PathBuf>,
 }
 
 impl Inner {
@@ -104,18 +121,46 @@ impl Inner {
     }
 }
 
-pub struct App(Mutex<Inner>);
+pub struct App {
+    inner: Mutex<Inner>,
+    clock: Clock,
+}
 
 impl Default for App {
     fn default() -> Self {
-        Self(Mutex::new(Inner {
-            view: View::new(ready_to_search()),
-            generation: 0,
-            stop: None,
-            adapter: None,
-            found: Vec::new(),
-        }))
+        Self {
+            inner: Mutex::new(Inner {
+                view: View::new(ready_to_search()),
+                generation: 0,
+                stop: None,
+                adapter: None,
+                found: Vec::new(),
+                recorder: Recorder::default(),
+                reconnect: false,
+                device_id: String::new(),
+                folder: None,
+            }),
+            clock: Clock::new(),
+        }
     }
+}
+
+#[derive(Serialize)]
+pub struct Registration {
+    attiva: bool,
+    pronta: bool,
+    cartella: Option<String>,
+    durata: Option<i64>,
+    campioni: u64,
+    battiti: u64,
+    errore: Option<String>,
+}
+
+#[derive(Serialize)]
+pub struct Snapshot {
+    #[serde(flatten)]
+    view: View,
+    registrazione: Registration,
 }
 
 fn ready_to_search() -> Status {
@@ -144,11 +189,73 @@ fn disconnected(reason: impl std::fmt::Display) -> Status {
 
 impl App {
     fn lock(&self) -> MutexGuard<'_, Inner> {
-        self.0.lock().unwrap_or_else(|e| e.into_inner())
+        self.inner.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    pub fn view(&self) -> View {
-        self.lock().view.clone()
+    pub fn snapshot(&self) -> Snapshot {
+        let inner = self.lock();
+        let recorder = &inner.recorder;
+        Snapshot {
+            view: inner.view.clone(),
+            registrazione: Registration {
+                attiva: recorder.recording(),
+                pronta: recorder.can_start(),
+                cartella: inner.folder.as_ref().map(|f| f.display().to_string()),
+                durata: recorder.elapsed_s(self.clock.now()),
+                campioni: recorder.samples(),
+                battiti: recorder.beats(),
+                errore: recorder.failure().map(str::to_string),
+            },
+        }
+    }
+
+    pub fn has_folder(&self) -> bool {
+        self.lock().folder.is_some()
+    }
+
+    pub fn set_folder(&self, folder: PathBuf) {
+        let mut inner = self.lock();
+        if !inner.recorder.recording() {
+            inner.folder = Some(folder);
+        }
+    }
+
+    pub fn recording(&self) -> bool {
+        self.lock().recorder.recording()
+    }
+
+    pub fn start_recording(&self) -> Result<(), String> {
+        let mut inner = self.lock();
+        let Some(parent) = inner.folder.clone() else {
+            return Err("Scegli prima la cartella.".into());
+        };
+        let info = SessionInfo::current(inner.device_id.clone(), &self.clock);
+        let (now, uptime) = (self.clock.now(), self.clock.uptime());
+        inner
+            .recorder
+            .start(now, wall_ns(), uptime, &parent, &info)?;
+        inner.view.stato = recording_status();
+        Ok(())
+    }
+
+    /// Un errore di chiusura resta nel motore e viene mostrato a schermo.
+    pub fn stop_recording(&self) {
+        let mut inner = self.lock();
+        if !inner.recorder.recording() {
+            return;
+        }
+        let _ = inner.recorder.stop(self.clock.now());
+        if inner.recorder.ecg_ready() {
+            inner.view.stato = ready();
+        }
+    }
+
+    fn tick(&self) {
+        let mut inner = self.lock();
+        let (now, uptime) = (self.clock.now(), self.clock.uptime());
+        if let Some(Action::Reconnect) = inner.recorder.tick(now, wall_ns(), uptime) {
+            inner.reconnect = true;
+        }
     }
 
     fn update(&self, generation: u64, change: impl FnOnce(&mut Inner)) {
@@ -175,13 +282,42 @@ impl App {
 
     pub fn disconnect(&self) {
         let mut inner = self.lock();
-        if !inner.view.collegata {
+        if !inner.view.collegata || inner.recorder.recording() {
             return;
         }
         inner.begin();
         inner.stop = None;
+        if inner.recorder.is_connected() {
+            inner
+                .recorder
+                .disconnected(self.clock.now(), "Disconnected");
+        }
         inner.view = View::new(disconnected("Fascia scollegata."));
     }
+}
+
+pub fn run_clock(app: Arc<App>) {
+    spawn(async move {
+        let mut step = interval(STEP);
+        // Dopo uno stop del computer basta un passo, non tutti quelli persi.
+        step.set_missed_tick_behavior(MissedTickBehavior::Delay);
+        loop {
+            step.tick().await;
+            app.tick();
+        }
+    });
+}
+
+fn ready() -> Status {
+    status("info", "Pronta", "ECG a 130 Hz in arrivo dalla fascia.")
+}
+
+fn recording_status() -> Status {
+    status(
+        "info",
+        "Registrazione",
+        "ECG, battito e R-R salvati su questo computer.",
+    )
 }
 
 pub fn scan(app: &Arc<App>) {
@@ -349,51 +485,214 @@ pub fn connect(app: &Arc<App>, id: &str) {
     let (Some(peripheral), Some(adapter)) = (peripheral.cloned(), inner.adapter.clone()) else {
         return;
     };
+    let name = inner.view.fasce.iter().find(|d| d.id == id);
+    let name = name.map_or_else(|| "Polar H10".to_string(), |d| d.nome.clone());
     let (generation, mut stop) = inner.begin();
+    inner.device_id = id.to_uppercase();
     inner.view.ricerca = false;
     inner.view.collegata = true;
-    inner.view.stato = status(
-        "info",
-        "Preparazione ECG",
-        "Lettura dei servizi di battito e misura della fascia.",
-    );
+    inner.view.stato = preparing();
 
     let app = app.clone();
     spawn(async move {
         let _ = adapter.stop_scan().await;
-        let mut link = Link::default();
-        let end = tokio::select! {
-            _ = stop.recv() => None,
-            reason = stream(&app, generation, &adapter, &peripheral, &mut link) => Some(reason),
+        let id = peripheral.id();
+        // Si riprova finché non si preme "Scollega" (che lascia cadere `stop`).
+        let mut radio = Radio {
+            adapter: Some(adapter),
+            peripheral: Some(peripheral),
+            off_logged: false,
         };
-        if let (true, Some(control)) = (link.pmd.started(), &link.control) {
-            let stop_ecg = peripheral.write(control, &STOP_ECG, WriteType::WithResponse);
-            let _ = timeout(Duration::from_secs(2), stop_ecg).await;
-        }
-        let _ = timeout(Duration::from_secs(5), peripheral.disconnect()).await;
-        if let Some(Err(reason)) = end {
-            app.update(generation, |inner| {
-                inner.found.clear();
-                inner.view = View::new(disconnected(reason));
-            });
+        loop {
+            let mut link = Link::default();
+            let end = tokio::select! {
+                _ = stop.recv() => None,
+                end = attempt(&app, generation, &id, &name, &mut radio, &mut link) => Some(end),
+            };
+            if let Some(peripheral) = &radio.peripheral {
+                close(peripheral, &link).await;
+            }
+            // btleplug dimentica la fascia a ogni disconnessione: non si riusa.
+            radio.peripheral = None;
+            let Some(Err(end)) = end else {
+                break;
+            };
+            app.lost(generation, end);
+            tokio::select! {
+                _ = stop.recv() => break,
+                _ = sleep(RETRY_WAIT) => {}
+            }
         }
     });
 }
 
+fn preparing() -> Status {
+    status(
+        "info",
+        "Preparazione ECG",
+        "Lettura dei servizi di battito e misura della fascia.",
+    )
+}
+
+/// Perché il collegamento è finito: frase per lo schermo ed eventuale riga
+/// `bluetooth_or_parse_error` del file, in inglese come nell'app attuale.
+struct End {
+    screen: String,
+    log: Option<&'static str>,
+}
+
+impl End {
+    fn new(screen: impl Into<String>, log: Option<&'static str>) -> Self {
+        Self {
+            screen: screen.into(),
+            log,
+        }
+    }
+}
+
+fn lost_link(screen: &str) -> End {
+    End::new(screen, None)
+}
+
+impl App {
+    fn lost(&self, generation: u64, end: End) {
+        let now = self.clock.now();
+        self.update(generation, |inner| {
+            if let Some(detail) = end.log {
+                inner.recorder.error(now, detail);
+            }
+            if inner.recorder.is_connected() {
+                inner.recorder.disconnected(now, "Disconnected");
+            }
+            inner.view = View::new(status(
+                "warn",
+                "Riconnessione",
+                format!(
+                    "{} Ritento tra pochi secondi; i dati mancanti restano vuoti.",
+                    end.screen
+                ),
+            ));
+            inner.view.collegata = true;
+        });
+    }
+}
+
+/// Adattatore e fascia in uso fra un tentativo e l'altro.
+struct Radio {
+    adapter: Option<Adapter>,
+    peripheral: Option<Peripheral>,
+    off_logged: bool,
+}
+
+/// Ritrova la fascia dall'identificativo: prima chiedendola al sistema, poi
+/// con un adattatore nuovo e una ricerca.
+async fn locate(id: &PeripheralId, radio: &mut Radio) -> Result<Peripheral, Status> {
+    if let Some(peripheral) = &radio.peripheral {
+        return Ok(peripheral.clone());
+    }
+    if let Some(adapter) = &radio.adapter {
+        if adapter.adapter_state().await.map_err(explain)? == CentralState::PoweredOff {
+            return Err(bluetooth_off());
+        }
+        let options = RetrievePeripheralsOptions {
+            identifiers: Some(vec![id.clone()]),
+            services: None,
+        };
+        // Non disponibile su tutti i sistemi: in quel caso si cerca.
+        if let Ok(known) = adapter.retrieve_peripherals(options).await {
+            if let Some(peripheral) = known.into_iter().find(|p| p.id() == *id) {
+                return Ok(peripheral);
+            }
+        }
+    }
+    radio.adapter = None;
+    let adapter = radio.adapter.insert(open_adapter().await?);
+    let mut events = adapter.events().await.map_err(explain)?;
+    adapter
+        .start_scan(ScanFilter::default())
+        .await
+        .map_err(explain)?;
+    let found = timeout(FIND_TIME, async {
+        while let Some(event) = events.next().await {
+            if let CentralEvent::DeviceDiscovered(seen) | CentralEvent::DeviceUpdated(seen) = event
+            {
+                if seen == *id {
+                    return adapter.peripheral(id).await.ok();
+                }
+            }
+        }
+        None
+    })
+    .await;
+    let _ = adapter.stop_scan().await;
+    found
+        .ok()
+        .flatten()
+        .ok_or_else(|| status("warn", "Riconnessione", "Fascia non trovata."))
+}
+
+async fn attempt(
+    app: &App,
+    generation: u64,
+    id: &PeripheralId,
+    name: &str,
+    radio: &mut Radio,
+    link: &mut Link,
+) -> Result<(), End> {
+    let peripheral = match locate(id, radio).await {
+        Ok(peripheral) => peripheral,
+        Err(problem) => {
+            // Stato 4 di CoreBluetooth: spento. Una riga sola finché resta spento.
+            if problem.titolo != bluetooth_off().titolo {
+                return Err(lost_link(&problem.testo));
+            }
+            if !radio.off_logged {
+                radio.off_logged = true;
+                let now = app.clock.now();
+                app.update(generation, |inner| inner.recorder.bluetooth_state(now, 4));
+            }
+            return Err(lost_link("Bluetooth spento: accendilo."));
+        }
+    };
+    radio.off_logged = false;
+    radio.peripheral = Some(peripheral.clone());
+    let adapter = radio.adapter.as_ref().expect("aperto da locate");
+    stream(app, generation, adapter, &peripheral, name, link).await
+}
+
+/// Ferma l'ECG e scollega, anche se il collegamento era a metà.
+async fn close(peripheral: &Peripheral, link: &Link) {
+    if let (true, Some(control)) = (link.pmd.started(), &link.control) {
+        let stop_ecg = peripheral.write(control, &STOP_ECG, WriteType::WithResponse);
+        let _ = timeout(Duration::from_secs(2), stop_ecg).await;
+    }
+    let _ = timeout(Duration::from_secs(5), peripheral.disconnect()).await;
+}
+
 /// Il testo della libreria è in inglese: a schermo va una frase fissa.
-fn ble_error(_: btleplug::Error) -> String {
-    "Errore di comunicazione con la fascia.".into()
+fn ble_error(_: btleplug::Error) -> End {
+    End::new(
+        "Errore di comunicazione con la fascia.",
+        Some("Bluetooth communication error"),
+    )
+}
+
+fn command_timeout() -> End {
+    End::new(
+        "Il comando ECG non ha avuto risposta.",
+        Some("Polar measurement command timed out. Disconnect and retry."),
+    )
 }
 
 async fn command(
     peripheral: &Peripheral,
     control: &Characteristic,
     bytes: &[u8],
-) -> Result<(), String> {
+) -> Result<(), End> {
     let write = peripheral.write(control, bytes, WriteType::WithResponse);
     match timeout(COMMAND_TIME, write).await {
         Ok(result) => result.map_err(ble_error),
-        Err(_) => Err("Il comando ECG non ha avuto risposta.".into()),
+        Err(_) => Err(command_timeout()),
     }
 }
 
@@ -403,56 +702,80 @@ async fn stream(
     generation: u64,
     adapter: &Adapter,
     peripheral: &Peripheral,
+    name: &str,
     link: &mut Link,
-) -> Result<(), String> {
+) -> Result<(), End> {
+    app.update(generation, |inner| inner.reconnect = false);
     let mut events = adapter.events().await.map_err(ble_error)?;
-    let started = Instant::now();
     let setup = async {
         peripheral.connect().await.map_err(ble_error)?;
+        let now = app.clock.now();
+        app.update(generation, |inner| {
+            inner.recorder.connected(now, name);
+            inner.view.stato = preparing();
+        });
         peripheral.discover_services().await.map_err(ble_error)?;
         let all = peripheral.characteristics();
         let find = |uuid: u128| all.iter().find(|c| c.uuid.as_u128() == uuid);
         let in_pmd = |uuid| find(uuid).filter(|c| c.service_uuid.as_u128() == PMD_SERVICE);
         let (Some(control), Some(data)) = (in_pmd(PMD_CONTROL), in_pmd(PMD_DATA)) else {
-            return Err(
-                "Servizio ECG Polar assente. Controlla che sia un H10 con firmware aggiornato."
-                    .to_string(),
-            );
+            return Err(End::new(
+                "Servizio ECG Polar assente. Controlla che sia un H10 con firmware aggiornato.",
+                Some("Polar ECG service missing. Check that this is an H10 with current firmware."),
+            ));
         };
-        let notifications = peripheral.notifications().await.map_err(ble_error)?;
-        // Le notifiche di controllo e dati devono essere attive prima del primo comando.
-        peripheral.subscribe(control).await.map_err(ble_error)?;
-        peripheral.subscribe(data).await.map_err(ble_error)?;
-        if let Some(hr) = find(uuid_from_u16(HR_MEASUREMENT).as_u128()) {
-            peripheral.subscribe(hr).await.map_err(ble_error)?;
-        }
+        // Le letture vengono prima delle notifiche, che così non aspettano in coda.
         if let Some(battery) = find(uuid_from_u16(BATTERY_LEVEL).as_u128()) {
             if let Ok(value) = peripheral.read(battery).await {
                 let level = value.first().copied().filter(|&v| v <= 100);
                 app.update(generation, |inner| inner.view.batteria = level);
             }
         }
+        if let Some(firmware) = find(uuid_from_u16(FIRMWARE).as_u128()) {
+            if let Ok(value) = peripheral.read(firmware).await {
+                let text = std::str::from_utf8(&value).unwrap_or("unknown");
+                let now = app.clock.now();
+                app.update(generation, |inner| inner.recorder.firmware(now, text));
+            }
+        }
+        let stream = peripheral.notifications().await.map_err(ble_error)?;
+        let clock = app.clock;
+        let notifications = Arrivals::new(stream, move || clock.now());
+        // Le notifiche di controllo e dati devono essere attive prima del primo comando.
+        peripheral.subscribe(control).await.map_err(ble_error)?;
+        peripheral.subscribe(data).await.map_err(ble_error)?;
         link.control = Some(control.clone());
         let first = link.pmd.begin();
         command(peripheral, control, first).await?;
+        // Il battito per ultimo: i suoi primi orari ancorano tutti gli R-R del tratto.
+        if let Some(hr) = find(uuid_from_u16(HR_MEASUREMENT).as_u128()) {
+            peripheral.subscribe(hr).await.map_err(ble_error)?;
+        }
         Ok((control.clone(), notifications))
     };
-    let (control, mut notifications) = timeout(SETUP_TIME, setup)
-        .await
-        .map_err(|_| "Preparazione della fascia non completata in tempo.".to_string())??;
+    let (control, mut notifications) = timeout(SETUP_TIME, setup).await.map_err(|_| {
+        End::new(
+            "Preparazione della fascia non completata in tempo.",
+            Some("Connection setup timed out; retrying."),
+        )
+    })??;
 
     let mut command_sent = Instant::now();
     let (mut last_ecg, mut last_hr) = (None::<Instant>, None::<Instant>);
-    let mut tick = interval(Duration::from_millis(200));
+    let mut tick = interval(STEP);
     loop {
         tokio::select! {
             notification = notifications.next() => {
-                let Some(n) = notification else {
-                    return Err("La fascia ha smesso di inviare dati.".into());
+                // L'ora è quella di arrivo, segnata da `Arrivals`.
+                let Some((now, n)) = notification else {
+                    return Err(lost_link("La fascia ha smesso di inviare dati."));
                 };
                 let uuid = n.uuid.as_u128();
                 if uuid == PMD_CONTROL {
-                    if let Some(next) = link.pmd.response(&n.value)? {
+                    let response = link.pmd.response(&n.value).map_err(|reason| {
+                        End::new(reason, Some("Polar ECG command rejected. Close other sensor apps and reconnect."))
+                    })?;
+                    if let Some(next) = response {
                         command(peripheral, &control, next).await?;
                         command_sent = Instant::now();
                     }
@@ -460,52 +783,70 @@ async fn stream(
                     match EcgFrame::decode(&n.value) {
                         Ok(frame) => {
                             last_ecg = Some(Instant::now());
-                            let ready = link.pmd.started();
+                            let started = link.pmd.started();
                             app.update(generation, |inner| {
+                                inner.recorder.ecg(now, &frame);
+                                let ready_now = started && inner.recorder.ecg_ready();
+                                let recording = inner.recorder.recording();
                                 let view = &mut inner.view;
                                 view.errore_ecg = None;
                                 view.ecg.extend(frame.microvolts.iter().map(|&v| f64::from(v) / 1000.0));
                                 let excess = view.ecg.len().saturating_sub(ECG_WINDOW);
                                 view.ecg.drain(..excess);
-                                if ready {
-                                    view.stato = status("info", "Pronta", "ECG a 130 Hz in arrivo dalla fascia.");
-                                }
+                                view.stato = match (ready_now, recording) {
+                                    (true, true) => recording_status(),
+                                    (true, false) => ready(),
+                                    (false, _) => status(
+                                        "info",
+                                        "Calibrazione del tempo",
+                                        "Raccolta dei primi pacchetti ECG.",
+                                    ),
+                                };
                             });
                         }
-                        Err(error) => app.update(generation, |inner| inner.view.errore_ecg = Some(error)),
+                        Err(error) => app.update(generation, |inner| {
+                            inner.recorder.error(now, "Unsupported/truncated ECG frame (expected Polar raw type 0)");
+                            inner.view.errore_ecg = Some(error);
+                        }),
                     }
                 } else if uuid == uuid_from_u16(HR_MEASUREMENT).as_u128() {
                     match HrPacket::decode(&n.value) {
                         Ok(hr) => {
                             last_hr = Some(Instant::now());
                             app.update(generation, |inner| {
+                                inner.recorder.hr(now, &hr);
                                 inner.view.errore_battito = None;
                                 inner.view.battito = Some(hr.bpm).filter(|&bpm| bpm > 0);
                                 inner.view.contatto = hr.contact;
                             });
                         }
-                        Err(error) => app.update(generation, |inner| inner.view.errore_battito = Some(error)),
+                        Err(error) => app.update(generation, |inner| {
+                            inner.recorder.error(now, "Truncated HR packet");
+                            inner.view.errore_battito = Some(error);
+                        }),
                     }
                 }
             }
             event = events.next() => match event {
                 Some(CentralEvent::DeviceDisconnected(id)) if id == peripheral.id() => {
-                    return Err("La fascia si è disconnessa.".into());
+                    return Err(lost_link("La fascia si è disconnessa."));
                 }
                 // Su macOS btleplug segnala la disconnessione prima dello spegnimento.
                 #[cfg(target_os = "windows")]
                 Some(CentralEvent::StateUpdate(CentralState::PoweredOff)) => {
-                    return Err("Il Bluetooth è stato spento.".into());
+                    let now = app.clock.now();
+                    app.update(generation, |inner| inner.recorder.bluetooth_state(now, 4));
+                    return Err(lost_link("Il Bluetooth è stato spento."));
                 }
                 Some(_) => {}
-                None => return Err("Il Bluetooth non è più disponibile.".into()),
+                None => return Err(lost_link("Il Bluetooth non è più disponibile.")),
             },
             _ = tick.tick() => {
                 if link.pmd.pending().is_some() && command_sent.elapsed() > COMMAND_TIME {
-                    return Err("Il comando ECG non ha avuto risposta.".into());
+                    return Err(command_timeout());
                 }
-                if last_ecg.is_none() && started.elapsed() > SETUP_TIME {
-                    return Err("Nessun ECG dalla fascia.".into());
+                if app.lock().reconnect {
+                    return Err(lost_link("La fascia ha smesso di inviare dati utili."));
                 }
                 if last_ecg.is_some_and(|t| t.elapsed() > ECG_GAP) {
                     app.update(generation, |inner| {

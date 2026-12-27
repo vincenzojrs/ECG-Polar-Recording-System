@@ -3,13 +3,16 @@
 
 mod ble;
 
-use ble::{App, View};
+use ble::{App, Snapshot};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use tauri::State;
+use tauri::{AppHandle, Manager, RunEvent, State, WindowEvent};
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
 
-#[tauri::command]
-fn snapshot(app: State<Arc<App>>) -> View {
-    app.view()
+// Fuori dal thread della finestra: una sincronizzazione su disco non la blocca.
+#[tauri::command(async)]
+fn snapshot(app: State<Arc<App>>) -> Snapshot {
+    app.snapshot()
 }
 
 #[tauri::command]
@@ -32,38 +35,139 @@ fn disconnect(app: State<Arc<App>>) {
     app.disconnect();
 }
 
+#[tauri::command(async)]
+fn choose_folder(handle: AppHandle, app: State<Arc<App>>) {
+    let folder = handle
+        .dialog()
+        .file()
+        .set_title("Scegli dove salvare le registrazioni")
+        .blocking_pick_folder();
+    if let Some(folder) = folder.and_then(|f| f.into_path().ok()) {
+        app.set_folder(folder);
+    }
+}
+
+/// Senza cartella la chiede, poi avvia.
+#[tauri::command(async)]
+fn start_recording(handle: AppHandle, app: State<Arc<App>>) -> Result<(), String> {
+    if !app.has_folder() {
+        choose_folder(handle, app.clone());
+        if !app.has_folder() {
+            return Ok(());
+        }
+    }
+    app.start_recording()
+}
+
+#[tauri::command(async)]
+fn stop_recording(app: State<Arc<App>>) {
+    app.stop_recording();
+}
+
+/// Chiede conferma prima di uscire a registrazione in corso, una domanda per volta.
+fn confirm_quit(handle: &AppHandle) {
+    static ASKING: AtomicBool = AtomicBool::new(false);
+    if ASKING.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let on_answer = handle.clone();
+    handle
+        .dialog()
+        .message("I file della registrazione vengono chiusi prima di uscire.")
+        .title("Fermare la registrazione e chiudere?")
+        .buttons(MessageDialogButtons::OkCancelCustom(
+            "Ferma e chiudi".into(),
+            "Continua a registrare".into(),
+        ))
+        .show(move |stop| {
+            ASKING.store(false, Ordering::SeqCst);
+            if stop {
+                on_answer.state::<Arc<App>>().stop_recording();
+                on_answer.exit(0);
+            }
+        });
+}
+
 fn main() {
     let builder = tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .manage(Arc::new(App::default()))
+        .setup(|app| {
+            ble::run_clock(app.state::<Arc<App>>().inner().clone());
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                if window.state::<Arc<App>>().recording() {
+                    api.prevent_close();
+                    confirm_quit(window.app_handle());
+                }
+            }
+        })
         .invoke_handler(tauri::generate_handler![
-            snapshot, scan, stop_scan, connect, disconnect
+            snapshot,
+            scan,
+            stop_scan,
+            connect,
+            disconnect,
+            choose_folder,
+            start_recording,
+            stop_recording
         ]);
     // Il menu predefinito di macOS ha voci (Modifica, Aiuto) che qui non farebbero nulla.
+    // "Esci" è una voce propria: quella predefinita chiude senza chiedere.
     #[cfg(target_os = "macos")]
-    let builder = builder.menu(|handle| {
-        use tauri::menu::{Menu, PredefinedMenuItem as Item, Submenu};
-        let app = Submenu::with_items(
-            handle,
-            "PolarPAP 2.0",
-            true,
-            &[
-                &Item::hide(handle, Some("Nascondi PolarPAP 2.0"))?,
-                &Item::separator(handle)?,
-                &Item::quit(handle, Some("Esci da PolarPAP 2.0"))?,
-            ],
-        )?;
-        let window = Submenu::with_items(
-            handle,
-            "Finestra",
-            true,
-            &[
-                &Item::minimize(handle, Some("Riduci a icona"))?,
-                &Item::close_window(handle, Some("Chiudi finestra"))?,
-            ],
-        )?;
-        Menu::with_items(handle, &[&app, &window])
-    });
+    let builder = builder
+        .menu(|handle| {
+            use tauri::menu::{Menu, MenuItem, PredefinedMenuItem as Item, Submenu};
+            let app = Submenu::with_items(
+                handle,
+                "PolarPAP 2.0",
+                true,
+                &[
+                    &Item::hide(handle, Some("Nascondi PolarPAP 2.0"))?,
+                    &Item::separator(handle)?,
+                    &MenuItem::with_id(
+                        handle,
+                        "quit",
+                        "Esci da PolarPAP 2.0",
+                        true,
+                        Some("CmdOrCtrl+Q"),
+                    )?,
+                ],
+            )?;
+            let window = Submenu::with_items(
+                handle,
+                "Finestra",
+                true,
+                &[
+                    &Item::minimize(handle, Some("Riduci a icona"))?,
+                    &Item::close_window(handle, Some("Chiudi finestra"))?,
+                ],
+            )?;
+            Menu::with_items(handle, &[&app, &window])
+        })
+        .on_menu_event(|handle, event| {
+            if event.id() == "quit" {
+                if handle.state::<Arc<App>>().recording() {
+                    confirm_quit(handle);
+                } else {
+                    handle.exit(0);
+                }
+            }
+        });
     builder
-        .run(tauri::generate_context!())
-        .expect("avvio dell'app non riuscito");
+        .build(tauri::generate_context!())
+        .expect("avvio dell'app non riuscito")
+        .run(|handle, event| match event {
+            RunEvent::ExitRequested {
+                code: None, api, ..
+            } if handle.state::<Arc<App>>().recording() => {
+                api.prevent_exit();
+                confirm_quit(handle);
+            }
+            // Spegnimento o uscita dal sistema: la sessione si chiude comunque.
+            RunEvent::Exit => handle.state::<Arc<App>>().stop_recording(),
+            _ => {}
+        });
 }
