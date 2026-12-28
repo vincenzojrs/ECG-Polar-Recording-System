@@ -40,6 +40,12 @@ impl Library {
         self.lock().path = Some(path.into());
     }
 
+    fn next_listing(&self) -> u64 {
+        let mut inner = self.lock();
+        inner.listing += 1;
+        inner.listing
+    }
+
     /// Come `list`, chiedendo di nuovo dopo la lettura quale sessione si sta registrando:
     /// se è cambiata, per esempio per un avvio nel frattempo, rifà l'elenco una volta.
     pub fn list_live(
@@ -47,21 +53,29 @@ impl Library {
         path: &Path,
         mut recording: impl FnMut() -> Option<PathBuf>,
     ) -> Result<Listing, String> {
+        let order = self.next_listing();
         let before = recording();
-        let listing = self.list(path, before.as_deref())?;
+        let listing = self.list_at(order, path, before.as_deref())?;
         let after = recording();
         if after == before {
             return Ok(listing);
         }
-        self.list(path, after.as_deref())
+        self.list_at(order, path, after.as_deref())
     }
 
     pub fn list(&self, path: &Path, recording: Option<&Path>) -> Result<Listing, String> {
-        let order = {
-            let mut inner = self.lock();
-            inner.listing += 1;
-            inner.listing
-        };
+        self.list_at(self.next_listing(), path, recording)
+    }
+
+    fn list_at(
+        &self,
+        order: u64,
+        path: &Path,
+        recording: Option<&Path>,
+    ) -> Result<Listing, String> {
+        if self.lock().listing != order {
+            return Err(SUPERSEDED.into());
+        }
         let found = sessions(path, recording);
         // Gli identificativi si riservano col blocco; le righe si preparano senza.
         let first = {

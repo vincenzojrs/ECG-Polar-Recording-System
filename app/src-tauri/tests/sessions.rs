@@ -230,3 +230,35 @@ fn riga_troncata_tra_virgolette_con_a_capo_scartata() {
     assert!(summary.unreadable.is_empty());
     assert_eq!(summary.interruptions.total_ns, Some(0));
 }
+
+#[test]
+fn intestazione_senza_a_capo_segnalata() {
+    let temp = TempDir::new();
+    let folder = session(&temp.0, START, &[], Some((60, "completed")));
+    let hr = folder.join("000_hr.csv");
+    let header = fs::read_to_string(&hr).unwrap();
+    let header = header.lines().next().unwrap();
+    fs::write(&hr, header).unwrap();
+    let summary = one(&folder);
+    assert_eq!(summary.unreadable, ["000_hr.csv"]);
+}
+
+#[test]
+fn eventi_fuori_ordine_ordinati_prima_del_conteggio() {
+    let temp = TempDir::new();
+    let events = [(40, "connected"), (10, "disconnected")];
+    let summary = one(&session(&temp.0, START, &events, Some((60, "completed"))));
+    assert_eq!(summary.interruptions.count, 1);
+    assert_eq!(summary.interruptions.total_ns, Some(30 * SECOND));
+}
+
+#[test]
+fn rotazione_durante_registrazione_non_segna_eventi_mancanti() {
+    let temp = TempDir::new();
+    let folder = session(&temp.0, START, &[], None);
+    let hr = fs::read_to_string(folder.join("000_hr.csv")).unwrap();
+    fs::write(folder.join("001_hr.csv"), hr).unwrap();
+    let summary = scan(&folder, Some(&folder)).unwrap().remove(0);
+    assert_eq!(summary.state, State::Recording);
+    assert!(summary.unreadable.is_empty());
+}

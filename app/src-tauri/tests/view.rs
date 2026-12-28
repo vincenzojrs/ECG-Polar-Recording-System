@@ -154,6 +154,20 @@ fn ora_ripetuta_al_cambio_dell_ora() {
 }
 
 #[test]
+fn ora_inesistente_al_cambio_dell_ora_rifiutata() {
+    // Il 29 marzo 2026 a Roma si salta da 01:59:59 a 03:00:00.
+    let night = night(at("2026-03-28T23:00:00"), at("2026-03-29T06:00:00"));
+    let outside = Err("L'intervallo è fuori dalla notte registrata.".to_string());
+    assert_eq!(range(&night, "02:30:00", "03:30:00"), outside);
+    assert_eq!(range(&night, "01:30:00", "02:30:00"), outside);
+    // Un intervallo a cavallo del salto usa il tempo reale trascorso (20 minuti).
+    assert_eq!(
+        range(&night, "01:50:00", "03:10:00"),
+        Ok((at("2026-03-29T01:50:00"), at("2026-03-29T03:10:00")))
+    );
+}
+
+#[test]
 fn intervallo_troppo_corto_rifiutato() {
     let night = evening();
     let short = Err("L'intervallo minimo è 5 minuti.".to_string());

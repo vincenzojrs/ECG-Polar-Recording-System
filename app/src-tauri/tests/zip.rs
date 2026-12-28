@@ -218,3 +218,97 @@ fn session_json_oltre_un_mb_rifiutato() {
     assert_eq!(list[0].state, State::Unreadable);
     assert!(Night::load(list.into_iter().next().unwrap()).is_err());
 }
+
+#[test]
+fn zip_con_prefisso_punto_barra() {
+    let temp = TempDir::new();
+    let folder = session(&temp.0, START);
+    let mut all = entries(&folder, "./");
+    all.push(("./.DS_Store".into(), b"spazzatura".to_vec()));
+    let zip = archive(&temp.0.join("punto.zip"), &all);
+
+    let mut list = scan(&zip, None).unwrap();
+    assert_eq!(list.len(), 1);
+    let summary = list.remove(0);
+    assert_eq!(summary.name, "punto.zip");
+    assert_eq!(summary.state, State::Completed);
+    assert!(summary.unreadable.is_empty());
+    let night = Night::load(summary).unwrap();
+    assert!(night.unreadable.is_empty());
+    assert_eq!(night.hr.len(), 600);
+
+    let sub = archive(&temp.0.join("sub.zip"), &entries(&folder, "./notte/"));
+    let sub_list = scan(&sub, None).unwrap();
+    assert_eq!(sub_list.len(), 1);
+    assert_eq!(sub_list[0].name, "notte");
+    assert_eq!(sub_list[0].state, State::Completed);
+
+    let mut raw = fs::read(&zip).unwrap();
+    mark_encrypted(&mut raw);
+    fs::write(&zip, raw).unwrap();
+    let err = scan(&zip, None).unwrap_err().to_string();
+    assert!(err.contains("password"), "{err}");
+}
+
+#[test]
+fn session_json_di_un_mb_esatto_accettato() {
+    let temp = TempDir::new();
+    let folder = session(&temp.0, START);
+    let mut all = entries(&folder, "notte/");
+    let prefix = format!(
+        "{{\"schema_version\":1,\"status\":\"completed\",\"start_unix_ns\":\"{START}\",\"device_name\":\""
+    );
+    let suffix = "\"}";
+    let padding = "x".repeat(1_048_576 - prefix.len() - suffix.len());
+    let exact_json = format!("{prefix}{padding}{suffix}");
+    assert_eq!(exact_json.len(), 1_048_576);
+    for (name, data) in &mut all {
+        if name == "notte/session.json" {
+            *data = exact_json.as_bytes().to_vec();
+        }
+    }
+    let zip = archive(&temp.0.join("esatto.zip"), &all);
+
+    let mut list = scan(&zip, None).unwrap();
+    assert_eq!(list.len(), 1);
+    let summary = list.remove(0);
+    assert_eq!(summary.state, State::Completed);
+    assert_eq!(summary.device.len(), padding.len());
+    assert!(Night::load(summary).is_ok());
+}
+
+/// Corrompe l'ultimo byte dei dati compressi di `target` lasciando intatta la directory centrale.
+fn corrupt_entry_payload(bytes: &mut [u8], target: &str) {
+    for i in 0..bytes.len().saturating_sub(30) {
+        if &bytes[i..i + 4] == b"PK\x03\x04" {
+            let compressed = u32::from_le_bytes(bytes[i + 18..i + 22].try_into().unwrap()) as usize;
+            let name_len = u16::from_le_bytes(bytes[i + 26..i + 28].try_into().unwrap()) as usize;
+            let extra_len = u16::from_le_bytes(bytes[i + 28..i + 30].try_into().unwrap()) as usize;
+            let name_start = i + 30;
+            if &bytes[name_start..name_start + name_len] == target.as_bytes() {
+                assert!(compressed > 10);
+                let data_start = name_start + name_len + extra_len;
+                bytes[data_start + compressed - 1] ^= 0xff;
+                return;
+            }
+        }
+    }
+    panic!("voce {target} non trovata nello ZIP");
+}
+
+#[test]
+fn csv_corrotto_nello_zip_lascia_gli_altri() {
+    let temp = TempDir::new();
+    let folder = session(&temp.0, START);
+    let zip = archive(&temp.0.join("corrotto.zip"), &entries(&folder, "notte/"));
+    let mut raw = fs::read(&zip).unwrap();
+    corrupt_entry_payload(&mut raw, "notte/000_hr.csv");
+    fs::write(&zip, raw).unwrap();
+
+    let summary = scan(&zip, None).unwrap().remove(0);
+    assert_eq!(summary.state, State::Completed);
+    let night = Night::load(summary).unwrap();
+    assert_eq!(night.unreadable, ["000_hr.csv"]);
+    assert!(night.hr.is_empty());
+    assert_eq!(night.ecg.len(), 600);
+}

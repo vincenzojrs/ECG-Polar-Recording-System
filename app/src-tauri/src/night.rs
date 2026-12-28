@@ -5,7 +5,7 @@ use crate::session::{Stream, STREAMS};
 use crate::sessions::{read_events, stream, State, Summary};
 use crate::source::Source;
 use std::collections::BTreeSet;
-use std::io::{self, BufRead};
+use std::io::{self, BufRead, Read as _};
 use std::str::FromStr;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -14,6 +14,7 @@ const BUCKET_NS: i64 = 100_000_000;
 /// Pochi, per non togliere tutto il processore a una registrazione in corso.
 const THREADS: usize = 4;
 const ANNOTATIONS: &str = "annotations.csv";
+const MAX_ECG_LINE: u64 = 4096;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Point {
@@ -468,9 +469,14 @@ fn read_ecg(input: &mut dyn BufRead, part: &mut Part) -> io::Result<()> {
     let mut columns = None;
     loop {
         line.clear();
-        input.read_until(b'\n', &mut line)?;
-        // Una riga finale senza a capo è troncata.
+        (&mut *input)
+            .take(MAX_ECG_LINE)
+            .read_until(b'\n', &mut line)?;
+        // Una riga finale senza a capo è troncata; oltre il limite il file è rovinato.
         let Some(text) = line.strip_suffix(b"\n") else {
+            if line.len() as u64 == MAX_ECG_LINE {
+                return Err(invalid());
+            }
             return columns.map(drop).ok_or_else(invalid);
         };
         let text = std::str::from_utf8(text).map_err(|_| invalid())?;

@@ -180,6 +180,20 @@ fn riga_finale_troncata_scartata() {
 }
 
 #[test]
+fn riga_ecg_oltre_il_limite_rende_il_file_illeggibile() {
+    let temp = TempDir::new();
+    let mut w = writer(&temp.0);
+    ecg(&mut w, START, START, "0.000000");
+    let folder = finish(w, START + SECOND);
+    // Una riga oltre 4096 byte senza a capo non è un troncamento normale.
+    append(&folder, "000_ecg.csv", &"x".repeat(8192));
+    let night = load(&folder);
+
+    assert_eq!(night.unreadable, ["000_ecg.csv"]);
+    assert!(night.ecg.is_empty());
+}
+
+#[test]
 fn riga_finale_troncata_tra_virgolette_con_a_capo() {
     let temp = TempDir::new();
     let mut w = writer(&temp.0);

@@ -149,6 +149,31 @@ fn registrazione_avviata_durante_l_elenco_non_risulta_interrotta() {
     assert_eq!(list.sessioni[0].stato, "In registrazione");
 }
 
+#[test]
+fn list_live_superato_non_sovrascrive_il_nuovo_elenco() {
+    let temp = TempDir::new();
+    let mut writer = SessionWriter::new(&temp.0, START, "Polar H10 finta", &info()).unwrap();
+    writer.flush(true).unwrap();
+    let other = TempDir::new();
+    session(&other.0, START);
+    let library = Library::default();
+    let mut newer = None;
+    let mut asked = 0;
+    let recording = || {
+        asked += 1;
+        if asked == 1 {
+            return None;
+        }
+        newer = Some(library.list(&other.0, None).unwrap().sessioni[0].id);
+        Some(writer.directory().to_path_buf())
+    };
+
+    let result = library.list_live(&temp.0, recording);
+
+    assert_eq!(result.map(|l| l.cartella), Err(SUPERSEDED.into()));
+    assert!(library.open(newer.unwrap()).is_ok());
+}
+
 /// Il caricamento fallisce dopo "Chiudi sessione": l'errore non riguarda più nessuno.
 #[cfg(unix)]
 #[test]

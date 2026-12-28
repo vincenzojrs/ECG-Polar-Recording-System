@@ -117,7 +117,7 @@ fn first_at(zone: &TimeZone, from: i64, time: Time) -> Option<i64> {
         let found = [instants.earlier(), instants.later()]
             .into_iter()
             .filter_map(|t| i64::try_from(t.ok()?.as_nanosecond()).ok())
-            .find(|&ns| ns >= from);
+            .find(|&ns| ns >= from && zoned(zone, ns).time() == time);
         if found.is_some() {
             return found;
         }
@@ -190,10 +190,7 @@ pub fn row(id: u64, summary: &Summary) -> Riga {
             note.push("Stop automatico".into());
         }
         // Con eventi illeggibili il conteggio è parziale.
-        let events_lost = summary
-            .unreadable
-            .iter()
-            .any(|f| f.ends_with("_events.csv"));
+        let events_lost = has_events_file(&summary.unreadable);
         let count = summary.interruptions.count;
         if count > 0 && !events_lost {
             note.push(interruptions_text(count));
@@ -370,9 +367,12 @@ pub struct Avviso {
     pub testo: String,
 }
 
+fn has_events_file(files: &[String]) -> bool {
+    files.iter().any(|f| f.ends_with("_events.csv"))
+}
+
 fn events_lost(night: &Night) -> bool {
-    let mut files = night.unreadable.iter().chain(&night.summary.unreadable);
-    files.any(|f| f.ends_with("_events.csv"))
+    has_events_file(&night.unreadable) || has_events_file(&night.summary.unreadable)
 }
 
 /// Gli stati che valgono, nell'ordine dei titoli.
@@ -479,9 +479,10 @@ pub fn detail(night: &Night) -> Detail {
             )
         }),
         durata: summary
-            .end_ns
+            .start_ns
+            .zip(summary.end_ns)
             .filter(|_| !interrupted)
-            .map(|_| duration(end.saturating_sub(start))),
+            .map(|(start, end)| duration(end.saturating_sub(start).max(0))),
         battito_medio: (!night.hr.is_empty()).then(|| beats.round() as u32),
         // Con eventi illeggibili anche il conteggio è parziale.
         interruzioni: (!events_lost).then_some(count),

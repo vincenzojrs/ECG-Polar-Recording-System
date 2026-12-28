@@ -3,7 +3,7 @@
 
 use crate::csv;
 use crate::session::{Stream, ANNOTATIONS_HEADER, STREAMS};
-use crate::source::{open_zip, zip_error, Source};
+use crate::source::{open_zip, zip_error, zip_names, zip_read, Source, Zip, PASSWORD_ERROR};
 use jiff::tz::{Offset, TimeZone};
 use serde_json::Value;
 use std::collections::BTreeSet;
@@ -79,7 +79,9 @@ pub fn scan(path: &Path, recording: Option<&Path>) -> io::Result<Vec<Summary>> {
             let name = folder.file_name().unwrap_or_default().to_string_lossy();
             let name = name.into_owned();
             let source = Source::Folder(folder);
-            summary(source.clone(), name.clone(), live).unwrap_or_else(|_| unreadable(source, name))
+            let mut reader = source.clone();
+            summary(source.clone(), &mut reader, name.clone(), live)
+                .unwrap_or_else(|_| unreadable(source, name))
         })
         .collect();
     sort_summaries(&mut list);
@@ -95,15 +97,12 @@ fn scan_zip(archive: &Path) -> io::Result<Vec<Summary>> {
         let entry = file.name().map_err(zip_error)?;
         if entry
             .split('/')
-            .any(|part| part == "__MACOSX" || part.starts_with('.'))
+            .any(|part| part == "__MACOSX" || (part != "." && part.starts_with('.')))
         {
             continue;
         }
         if encrypted {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidData,
-                "L'archivio ZIP è protetto da password.",
-            ));
+            return Err(io::Error::new(io::ErrorKind::InvalidData, PASSWORD_ERROR));
         }
         if entry == "session.json" {
             prefixes.insert(String::new());
@@ -111,7 +110,6 @@ fn scan_zip(archive: &Path) -> io::Result<Vec<Summary>> {
             prefixes.insert(format!("{dir}/"));
         }
     }
-    drop(zip);
     let archive_buf = archive.to_path_buf();
     let archive_name = archive
         .file_name()
@@ -125,14 +123,18 @@ fn scan_zip(archive: &Path) -> io::Result<Vec<Summary>> {
                 .trim_end_matches('/')
                 .rsplit('/')
                 .next()
-                .filter(|s| !s.is_empty())
+                .filter(|s| !s.is_empty() && *s != ".")
                 .map(str::to_string)
                 .unwrap_or_else(|| archive_name.clone());
             let source = Source::Zip {
                 archive: archive_buf.clone(),
-                prefix,
+                prefix: prefix.clone(),
             };
-            summary(source.clone(), name.clone(), false)
+            let mut reader = ZipEntry {
+                zip: &mut zip,
+                prefix: &prefix,
+            };
+            summary(source.clone(), &mut reader, name.clone(), false)
                 .unwrap_or_else(|_| unreadable(source, name))
         })
         .collect();
@@ -170,11 +172,58 @@ fn invalid() -> io::Error {
     io::Error::from(io::ErrorKind::InvalidData)
 }
 
+trait Reader {
+    fn names(&mut self) -> io::Result<Vec<String>>;
+    fn read(
+        &mut self,
+        name: &str,
+        f: &mut dyn FnMut(&mut dyn BufRead) -> io::Result<()>,
+    ) -> io::Result<()>;
+}
+
+impl Reader for Source {
+    fn names(&mut self) -> io::Result<Vec<String>> {
+        Source::names(self)
+    }
+
+    fn read(
+        &mut self,
+        name: &str,
+        f: &mut dyn FnMut(&mut dyn BufRead) -> io::Result<()>,
+    ) -> io::Result<()> {
+        Source::read(self, name, f)
+    }
+}
+
+struct ZipEntry<'a> {
+    zip: &'a mut Zip,
+    prefix: &'a str,
+}
+
+impl Reader for ZipEntry<'_> {
+    fn names(&mut self) -> io::Result<Vec<String>> {
+        zip_names(self.zip, self.prefix)
+    }
+
+    fn read(
+        &mut self,
+        name: &str,
+        f: &mut dyn FnMut(&mut dyn BufRead) -> io::Result<()>,
+    ) -> io::Result<()> {
+        zip_read(self.zip, self.prefix, name, f)
+    }
+}
+
 /// Errore se la sessione non si può aprire.
-fn summary(source: Source, name: String, live: bool) -> io::Result<Summary> {
+fn summary(
+    source: Source,
+    input: &mut dyn Reader,
+    name: String,
+    live: bool,
+) -> io::Result<Summary> {
     let mut json = Vec::new();
-    source.read("session.json", &mut |input| {
-        input
+    input.read("session.json", &mut |stream| {
+        stream
             .take((MAX_SESSION_JSON + 1) as u64)
             .read_to_end(&mut json)
             .map(drop)
@@ -204,47 +253,59 @@ fn summary(source: Source, name: String, live: bool) -> io::Result<Summary> {
         ..unreadable(source, name)
     };
 
-    let mut open = None;
-    let mut total = 0_i64;
     let mut events_lost = false;
-    let names = summary.source.names()?;
+    let names = input.names()?;
     // Il registratore crea gli eventi di ogni ora: senza, le interruzioni non si conoscono.
-    // Fa eccezione l'ultima ora di una sessione interrotta, dopo la prima.
+    // Fa eccezione l'ultima ora di una sessione interrotta o in rotazione, dopo la prima.
     let found: BTreeSet<_> = names.iter().filter_map(|n| stream(n)).collect();
     let last = found.iter().map(|&(hour, _)| hour).max().unwrap_or(0);
     let hours: BTreeSet<_> = found.iter().map(|&(hour, _)| hour).chain([0]).collect();
     for hour in hours {
-        let excused = state == State::Interrupted && hour == last && hour != 0;
+        let excused =
+            matches!(state, State::Interrupted | State::Recording) && hour == last && hour != 0;
         if !excused && !found.contains(&(hour, Stream::Events as usize)) {
             events_lost = true;
             summary.unreadable.push(format!("{hour:03}_events.csv"));
         }
     }
+    let mut events = Vec::new();
     for file in names {
         let Some(header) = header(&file) else {
             continue;
         };
-        let events = header == STREAMS[Stream::Events as usize].1;
-        let read = if events {
-            read_events(&summary.source, &file, &mut |ns, event, _| match event {
-                "disconnected" if open.is_none() => {
-                    open = Some(ns);
-                    summary.interruptions.count += 1;
-                }
-                "connected" => {
-                    if let Some(from) = open.take() {
-                        total = total.saturating_add(ns.saturating_sub(from));
+        let is_events = header == STREAMS[Stream::Events as usize].1;
+        let read = if is_events {
+            input.read(&file, &mut |stream| {
+                read_events_from(stream, &file, &mut |ns, event, _| {
+                    if matches!(event, "disconnected" | "connected" | "auto_stop") {
+                        events.push((ns, event.to_string()));
                     }
-                }
-                "auto_stop" => summary.auto_stop_ns = Some(ns),
-                _ => {}
+                })
             })
         } else {
-            check_header(&summary.source, &file, header)
+            check_header(input, &file, header)
         };
         if read.is_err() {
-            events_lost |= events;
+            events_lost |= is_events;
             summary.unreadable.push(file);
+        }
+    }
+    events.sort_by_key(|(ns, _)| *ns);
+    let mut open = None;
+    let mut total = 0_i64;
+    for (ns, event) in events {
+        match event.as_str() {
+            "disconnected" if open.is_none() => {
+                open = Some(ns);
+                summary.interruptions.count += 1;
+            }
+            "connected" => {
+                if let Some(from) = open.take() {
+                    total = total.saturating_add(ns.saturating_sub(from));
+                }
+            }
+            "auto_stop" => summary.auto_stop_ns = Some(ns),
+            _ => {}
         }
     }
     let total = match (open, summary.end_ns) {
@@ -289,17 +350,34 @@ pub(crate) fn stream(file: &str) -> Option<(u64, usize)> {
     Some((hour.parse().ok()?, kind))
 }
 
-fn check_header(source: &Source, file: &str, header: &str) -> io::Result<()> {
-    source.read(file, &mut |input| {
+fn check_header(input: &mut dyn Reader, file: &str, header: &str) -> io::Result<()> {
+    input.read(file, &mut |stream| {
         let mut line = Vec::new();
         // Un file rovinato senza a capo non va letto per intero.
         let limit = header.len() as u64 + 2;
-        input.take(limit).read_until(b'\n', &mut line)?;
-        if line.trim_ascii_end() != header.as_bytes() {
+        stream.take(limit).read_until(b'\n', &mut line)?;
+        if !line.ends_with(b"\n") || line.trim_ascii_end() != header.as_bytes() {
             return Err(invalid());
         }
         Ok(())
     })
+}
+
+fn read_events_from(
+    input: &mut dyn BufRead,
+    file: &str,
+    row: &mut dyn FnMut(i64, &str, &str),
+) -> io::Result<()> {
+    let columns = ["timestamp_unix_ns", "event", "detail"];
+    csv::table(input, file, &columns, &mut |fields| {
+        row(
+            fields[0].parse().map_err(|_| invalid())?,
+            fields[1],
+            fields[2],
+        );
+        Ok(())
+    })
+    .map(drop)
 }
 
 /// Passa a `row` ora, nome e dettaglio di ogni evento.
@@ -308,16 +386,5 @@ pub(crate) fn read_events(
     file: &str,
     row: &mut dyn FnMut(i64, &str, &str),
 ) -> io::Result<()> {
-    let columns = ["timestamp_unix_ns", "event", "detail"];
-    source.read(file, &mut |input| {
-        csv::table(input, file, &columns, &mut |fields| {
-            row(
-                fields[0].parse().map_err(|_| invalid())?,
-                fields[1],
-                fields[2],
-            );
-            Ok(())
-        })
-        .map(drop)
-    })
+    source.read(file, &mut |input| read_events_from(input, file, row))
 }
