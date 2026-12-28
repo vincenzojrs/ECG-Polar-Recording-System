@@ -226,6 +226,7 @@ fn file_rovinato_lascia_gli_altri() {
     assert_eq!(night.hrv.len(), 1);
     assert_eq!(night.hrv[0].window_start_ns, START);
     assert_eq!(night.hr.len(), 2);
+    assert!(night.rr_lost);
 }
 
 #[test]
@@ -260,6 +261,7 @@ fn interrotta_tiene_le_righe_dell_ultima_ora() {
     assert_eq!(night.hr, [point(START + HOUR + SECOND, 60.0)]);
     assert_eq!(night.rr.len(), 2);
     assert_eq!(night.hrv.len(), 2);
+    assert!(!night.rr_lost);
     assert_eq!(night.unreadable, ["000_hr.csv", "001_hr.csv", "001_rr.csv"]);
 }
 
@@ -277,6 +279,7 @@ fn interrotta_intestazione_rr_rovinata_senza_hrv_dell_ora() {
     assert_eq!(night.unreadable, ["001_rr.csv"]);
     assert_eq!(night.hr.len(), 2);
     assert_eq!(night.hrv.len(), 1);
+    assert!(night.rr_lost);
     assert_eq!(night.hrv[0].window_start_ns, START);
 }
 

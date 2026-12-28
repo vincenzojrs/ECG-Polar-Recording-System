@@ -8,6 +8,7 @@ use polarpap::hrv::{Beat, HrvWindow};
 use polarpap::night::Night;
 use polarpap::session::{number, utc, SessionWriter, Stream};
 use polarpap::sessions::scan;
+use polarpap::view::{bounds, chart, detail, Metric};
 use std::fs;
 use std::time::{Duration, Instant};
 
@@ -95,8 +96,17 @@ fn notte_di_nove_ore_entro_due_secondi() {
         let clock = Instant::now();
         let summary = scan(&parent, None).unwrap().remove(0);
         let night = Night::load(summary).unwrap();
+        let loaded = clock.elapsed();
+        // La vista completa: dettaglio e grafici di tutta la notte.
+        let (from, to) = bounds(&night);
+        let page = detail(&night);
+        let full = chart(&night, from, to, 4000, Metric::Rmssd, true);
         let elapsed = clock.elapsed();
-        println!("elenco e caricamento, {attempt} volta: {elapsed:?}");
+        println!(
+            "elenco e caricamento, {attempt} volta: {loaded:?}; con la vista completa: {elapsed:?}"
+        );
+        assert_eq!(page.battito_medio, Some(60));
+        assert_eq!(full.ecg.tratti.iter().map(Vec::len).sum::<usize>(), 4000);
         assert!(night.unreadable.is_empty());
         assert_eq!(night.hr.len(), SECONDS as usize);
         assert_eq!(night.ecg.len(), SECONDS as usize * 10);

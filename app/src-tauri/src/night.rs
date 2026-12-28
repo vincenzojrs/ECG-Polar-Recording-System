@@ -84,6 +84,8 @@ pub struct Night {
     pub unreadable: Vec<String>,
     /// L'ora più recente scritta in un file qualsiasi.
     pub last_ns: Option<i64>,
+    /// Gli R-R di almeno un'ora sono persi per intero, e con loro l'HRV.
+    pub rr_lost: bool,
 }
 
 /// Il contenuto di un file.
@@ -235,6 +237,7 @@ impl Night {
             annotations: all.annotations,
             unreadable,
             last_ns: all.last_ns,
+            rr_lost: !lost_rr.is_empty(),
         })
     }
 }

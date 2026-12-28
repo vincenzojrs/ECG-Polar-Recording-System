@@ -13,3 +13,4 @@ pub mod signal;
 pub mod source;
 pub mod system;
 pub mod timeline;
+pub mod view;
