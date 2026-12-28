@@ -5,6 +5,7 @@
   const $ = (id) => document.getElementById(id);
 
   const SUPERSEDED = "Richiesta superata da un comando successivo.";
+  const COPY_FAILED = "Sessione salvata, copia con scarto non riuscita";
   const METRIC_LABELS = {
     rmssd: "HRV - RMSSD (ms)",
     sdrr: "HRV - SDRR (ms)",
@@ -39,6 +40,8 @@
   let openSeq = 0;
   let chartSeq = 0;
   let choosing = false;
+  // Un elenco chiesto durante la scelta si rilegge alla fine.
+  let refreshLater = false;
   // Dall'ultimo aggiornamento della registrazione.
   let registration = null;
   let recordingKey;
@@ -284,7 +287,11 @@
   const loaded = () => (sessionState && !sessionState.loading ? sessionState : null);
   const chartCanvas = (name) => $(`cons-grafico-${name}`);
   // Larghezza in pixel della parte disegnata: Rust riduce le curve a queste colonne.
-  const columns = () => Math.round(chartCanvas("battito").clientWidth - LEFT - RIGHT) || 800;
+  // Con i grafici nascosti la larghezza è 0: si chiedono 800 colonne.
+  function columns() {
+    const width = Math.round(chartCanvas("battito").clientWidth - LEFT - RIGHT);
+    return width > 0 ? width : 800;
+  }
 
   function placeholder(name, message) {
     const status = $(`cons-stato-${name}`);
@@ -518,6 +525,14 @@
     }
   }
 
+  // L'intervallo serve la notte intera: si attiva quando è arrivata.
+  function renderIntervalCard() {
+    const ready = Boolean(loaded()?.fullRange);
+    $("cons-intervallo").classList.toggle("spento", !ready);
+    $("cons-intervallo-spento").hidden = ready;
+    $("cons-intervallo-attivo").hidden = !ready;
+  }
+
   function renderDetail() {
     updateVisibility();
     if (!sessionState) return;
@@ -540,9 +555,7 @@
       $("cons-dettaglio-extra").hidden = true;
       $("cons-dettaglio-extra").replaceChildren();
 
-      $("cons-intervallo").classList.add("spento");
-      $("cons-intervallo-spento").hidden = false;
-      $("cons-intervallo-attivo").hidden = true;
+      renderIntervalCard();
       $("cons-errore-intervallo").hidden = true;
 
       text($("cons-info-data"), h?.data ?? "In caricamento");
@@ -600,9 +613,7 @@
     extra.replaceChildren(...items);
     extra.hidden = items.length === 0;
 
-    $("cons-intervallo").classList.remove("spento");
-    $("cons-intervallo-spento").hidden = true;
-    $("cons-intervallo-attivo").hidden = false;
+    renderIntervalCard();
 
     text($("cons-info-data"), d.data);
     $("cons-info-fascia-box").hidden = false;
@@ -686,6 +697,7 @@
       state.range = { da, a };
       state.failed = false;
       if (da === null && a === null) state.fullRange = { da_ms: chart.da_ms, a_ms: chart.a_ms };
+      renderIntervalCard();
       updateIntervalControls();
       renderCharts();
     } catch (err) {
@@ -789,6 +801,11 @@
   }
 
   async function refreshListing() {
+    // Con la scelta in corso il motore la scarterebbe per l'elenco della cartella di prima.
+    if (choosing) {
+      refreshLater = true;
+      return;
+    }
     const seq = ++listSeq;
     try {
       const res = await invoke("list_sessions");
@@ -821,6 +838,10 @@
       showError(err);
     } finally {
       choosing = false;
+      if (refreshLater) {
+        refreshLater = false;
+        refreshListing();
+      }
     }
   }
 
@@ -932,15 +953,18 @@
       // L'errore resta fino al prossimo avvio, il titolo dello stato no.
       title = r.scritta ? "Registrazione fermata: errore di scrittura" : "Errore di scrittura";
     } else if (!r.attiva) {
-      title = "Sessione salvata, copia con scarto non riuscita";
+      title = COPY_FAILED;
     } else if (problem && view.stato.titolo !== title) {
       title = `${title} - ${view.stato.titolo}`;
     }
     text($("avviso-reg-titolo"), title);
+    // A registrazione finita: l'errore e, se il titolo dice altro, la copia non riuscita.
+    const alsoCopy = copyFailed && (autoStop || r.errore !== null);
+    const ended = [r.errore, alsoCopy ? `${COPY_FAILED}.` : ""].filter(Boolean).join(" ");
     const lines = [
       ["avviso-reg-durata", r.attiva && r.durata !== null ? `Durata ${duration(r.durata)}` : ""],
       ["avviso-reg-scarto", r.attiva && r.scarto !== null ? `Scarto ${signed(r.scarto)}` : ""],
-      ["avviso-reg-dettaglio", r.attiva ? (problem ? countdown(r) : "") : (r.errore ?? "")],
+      ["avviso-reg-dettaglio", r.attiva ? (problem ? countdown(r) : "") : ended],
     ];
     for (const [id, value] of lines) {
       hide($(id), !value);

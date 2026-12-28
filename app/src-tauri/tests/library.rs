@@ -72,6 +72,22 @@ fn l_ultima_apertura_vince() {
 
 #[cfg(unix)]
 #[test]
+fn un_apertura_rifiutata_supera_quella_in_corso() {
+    let temp = TempDir::new();
+    let folder = session(&temp.0, START);
+    let library = Library::default();
+    let list = library.list(&temp.0, None).unwrap().sessioni;
+
+    let opened = while_opening(&library, &folder, list[0].id, || {
+        assert!(library.open(list[0].id + 100).is_err());
+    });
+
+    assert_eq!(opened, Err(SUPERSEDED.into()));
+    assert_eq!(library.reveal_path(), None);
+}
+
+#[cfg(unix)]
+#[test]
 fn chiusa_durante_il_caricamento_resta_chiusa() {
     let temp = TempDir::new();
     let folder = session(&temp.0, START);

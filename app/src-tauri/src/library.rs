@@ -104,11 +104,12 @@ impl Library {
     pub fn open(&self, id: u64) -> Result<Detail, String> {
         let (order, summary) = {
             let mut inner = self.lock();
+            // Anche un'apertura rifiutata supera quelle in corso.
+            inner.opening += 1;
             let entry = inner.list.iter().find(|entry| entry.0 == id);
             let Some(summary) = entry.map(|entry| entry.1.clone()) else {
                 return Err("L'elenco è cambiato: scegli di nuovo la sessione.".into());
             };
-            inner.opening += 1;
             (inner.opening, summary)
         };
         self.load(order, Ok(summary))
