@@ -143,7 +143,7 @@ fn summary(source: Source, name: String, live: bool) -> io::Result<Summary> {
         };
         let events = header == STREAMS[Stream::Events as usize].1;
         let read = if events {
-            read_events(&summary.source, &file, &mut |ns, event| match event {
+            read_events(&summary.source, &file, &mut |ns, event, _| match event {
                 "disconnected" if open.is_none() => {
                     open = Some(ns);
                     summary.interruptions.count += 1;
@@ -212,27 +212,22 @@ fn check_header(source: &Source, file: &str, header: &str) -> io::Result<()> {
     })
 }
 
-/// Passa a `row` ora e nome di ogni evento.
-fn read_events(source: &Source, file: &str, row: &mut dyn FnMut(i64, &str)) -> io::Result<()> {
-    let header = STREAMS[Stream::Events as usize].1;
+/// Passa a `row` ora, nome e dettaglio di ogni evento.
+pub(crate) fn read_events(
+    source: &Source,
+    file: &str,
+    row: &mut dyn FnMut(i64, &str, &str),
+) -> io::Result<()> {
+    let columns = ["timestamp_unix_ns", "event", "detail"];
     source.read(file, &mut |input| {
-        let mut text = Vec::new();
-        input.read_to_end(&mut text)?;
-        // Una riga finale senza a capo è troncata, anche se sembra valida.
-        let complete = text.iter().rposition(|&b| matches!(b, b'\n' | b'\r'));
-        text.truncate(complete.map_or(0, |i| i + 1));
-        let mut first = true;
-        csv::read(&mut &text[..], file, &mut |fields| {
-            if std::mem::take(&mut first) {
-                return (fields.join(",") == header)
-                    .then_some(())
-                    .ok_or_else(invalid);
-            }
-            let [ns, _, event, _] = &fields[..] else {
-                return Err(invalid());
-            };
-            row(ns.parse().map_err(|_| invalid())?, event);
+        csv::table(input, file, &columns, &mut |fields| {
+            row(
+                fields[0].parse().map_err(|_| invalid())?,
+                fields[1],
+                fields[2],
+            );
             Ok(())
         })
+        .map(drop)
     })
 }

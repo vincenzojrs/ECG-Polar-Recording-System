@@ -217,3 +217,16 @@ fn intestazione_delle_annotazioni_controllata() {
     assert_eq!(summary.unreadable, ["annotations.csv"]);
     assert_eq!(summary.interruptions.total_ns, Some(0));
 }
+
+#[test]
+fn riga_troncata_tra_virgolette_con_a_capo_scartata() {
+    let temp = TempDir::new();
+    let folder = session(&temp.0, START, &[], Some((60, "completed")));
+    let path = folder.join("000_events.csv");
+    let mut file = fs::File::options().append(true).open(path).unwrap();
+    file.write_all(b"1790000030000000000,x,\"disconnected\",\"riga uno\nriga due")
+        .unwrap();
+    let summary = one(&folder);
+    assert!(summary.unreadable.is_empty());
+    assert_eq!(summary.interruptions.total_ns, Some(0));
+}

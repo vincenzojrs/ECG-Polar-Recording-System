@@ -10,6 +10,55 @@ pub fn read(
     name: &str,
     row: &mut dyn FnMut(Vec<String>) -> io::Result<()>,
 ) -> io::Result<()> {
+    parse(input, name, row, false).map(drop)
+}
+
+/// Cerca `columns` per nome nell'intestazione e passa a `row` quei campi, nello stesso
+/// ordine. Una riga finale senza a capo è troncata, anche se sembra valida: si scarta.
+/// `true` se in coda restano virgolette aperte: in un file senza testi tra virgolette
+/// non è un troncamento, il file è rovinato.
+pub fn table(
+    input: &mut dyn BufRead,
+    name: &str,
+    columns: &[&str],
+    row: &mut dyn FnMut(&[&str]) -> io::Result<()>,
+) -> io::Result<bool> {
+    let invalid = || {
+        io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("Riga non valida in {name}."),
+        )
+    };
+    let mut header: Option<(usize, Vec<usize>)> = None;
+    let mut add = |fields: Vec<String>| match &header {
+        None => {
+            let found = columns
+                .iter()
+                .map(|column| fields.iter().position(|f| f == column))
+                .collect::<Option<Vec<_>>>()
+                .ok_or_else(invalid)?;
+            header = Some((fields.len(), found));
+            Ok(())
+        }
+        Some((length, found)) => {
+            if fields.len() != *length {
+                return Err(invalid());
+            }
+            row(&found.iter().map(|&i| &*fields[i]).collect::<Vec<_>>())
+        }
+    };
+    let open = parse(input, name, &mut add, true)?;
+    header.map(|_| open).ok_or_else(invalid)
+}
+
+/// Con `complete_only` arrivano solo le righe chiuse da un a capo, e le virgolette
+/// aperte in coda non sono un errore ma il valore restituito.
+fn parse(
+    input: &mut dyn BufRead,
+    name: &str,
+    row: &mut dyn FnMut(Vec<String>) -> io::Result<()>,
+    complete_only: bool,
+) -> io::Result<bool> {
     let invalid =
         |what: &str| io::Error::new(io::ErrorKind::InvalidData, format!("{what} in {name}."));
     let mut emit = |fields: &mut Vec<Vec<u8>>| {
@@ -72,7 +121,11 @@ pub fn read(
         let length = chunk.len();
         input.consume(length);
     }
-    if quoted && !quote_seen {
+    let open = quoted && !quote_seen;
+    if complete_only {
+        return Ok(open);
+    }
+    if open {
         return Err(invalid("Virgolette non chiuse"));
     }
     // Ultima riga senza a capo, oppure file vuoto.
@@ -80,5 +133,5 @@ pub fn read(
         fields.push(field);
         emit(&mut fields)?;
     }
-    Ok(())
+    Ok(false)
 }
