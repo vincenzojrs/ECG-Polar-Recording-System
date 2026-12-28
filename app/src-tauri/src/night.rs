@@ -2,7 +2,7 @@
 
 use crate::csv;
 use crate::session::{Stream, STREAMS};
-use crate::sessions::{read_events, State, Summary};
+use crate::sessions::{read_events, stream, State, Summary};
 use crate::source::Source;
 use std::collections::BTreeSet;
 use std::io::{self, BufRead};
@@ -177,20 +177,20 @@ impl Night {
                 // e un file può non esserci.
                 let kept = interrupted && stream.is_some_and(|(hour, _)| hour == last_hour);
                 let missing = error.kind() == io::ErrorKind::NotFound;
-                let header = !missing && !has_header(source, name, *stream);
-                // Come nell'elenco: eventi rovinati, o il primo file mancante, si segnalano.
-                let events = stream.is_some_and(|(hour, kind)| {
-                    kind == Stream::Events as usize && (!missing || hour == 0)
-                });
-                if !kept || header || events {
+                // Il primo file degli eventi non manca mai: come nell'elenco.
+                let first_events = *stream == Some((0, Stream::Events as usize));
+                if !kept || !missing || first_events {
                     unreadable.push(name.clone());
                 }
-                if !kept || header {
+                // Senza R-R dell'ora, nemmeno l'HRV.
+                if !kept || (!missing && part.rr.is_empty()) {
                     if let Some((hour, kind)) = *stream {
                         if kind == Stream::Rr as usize {
                             lost_rr.insert(hour);
                         }
                     }
+                }
+                if !kept {
                     continue;
                 }
             }
@@ -239,13 +239,6 @@ impl Night {
     }
 }
 
-/// `NNN_tipo.csv`.
-fn stream(name: &str) -> Option<(u64, usize)> {
-    let (hour, kind) = name.strip_suffix(".csv")?.split_once('_')?;
-    let kind = STREAMS.iter().position(|(suffix, _)| *suffix == kind)?;
-    Some((hour.parse().ok()?, kind))
-}
-
 fn invalid() -> io::Error {
     io::Error::from(io::ErrorKind::InvalidData)
 }
@@ -254,25 +247,14 @@ fn parse<T: FromStr>(field: &str) -> io::Result<T> {
     field.parse().map_err(|_| invalid())
 }
 
-fn optional<T: FromStr>(field: &str) -> io::Result<Option<T>> {
-    (!field.is_empty()).then(|| parse(field)).transpose()
+/// NaN e infinito non sono valori: la riga non è valida.
+fn finite(field: &str) -> io::Result<f64> {
+    let value: f64 = parse(field)?;
+    value.is_finite().then_some(value).ok_or_else(invalid)
 }
 
-/// Se la prima riga è l'intestazione attesa, intera o no.
-fn has_header(source: &Source, name: &str, stream: Option<(u64, usize)>) -> bool {
-    let Some((_, kind)) = stream else {
-        return true;
-    };
-    let header = STREAMS[kind].1.as_bytes();
-    source
-        .read(name, &mut |input| {
-            let mut line = Vec::new();
-            io::Read::take(input, header.len() as u64 + 2).read_until(b'\n', &mut line)?;
-            (line.trim_ascii_end() == header)
-                .then_some(())
-                .ok_or_else(invalid)
-        })
-        .is_ok()
+fn optional<T: FromStr>(field: &str) -> io::Result<Option<T>> {
+    (!field.is_empty()).then(|| parse(field)).transpose()
 }
 
 fn read_file(source: &Source, job: &Job, part: &mut Part) -> io::Result<()> {
@@ -299,7 +281,10 @@ fn read_file(source: &Source, job: &Job, part: &mut Part) -> io::Result<()> {
             |f, part| {
                 let point = point(f)?;
                 part.seen(point.ns);
-                part.hr.push(point);
+                // Zero vuol dire che la fascia non ha un battito.
+                if point.value > 0.0 {
+                    part.hr.push(point);
+                }
                 Ok(())
             },
         ),
@@ -336,7 +321,7 @@ fn read_file(source: &Source, job: &Job, part: &mut Part) -> io::Result<()> {
 fn point(fields: &[&str]) -> io::Result<Point> {
     Ok(Point {
         ns: parse(fields[0])?,
-        value: parse(fields[1])?,
+        value: finite(fields[1])?,
         segment: parse(fields[2])?,
     })
 }
@@ -364,27 +349,32 @@ const HRV_COLUMNS: [&str; 20] = [
     "nn_verified",
 ];
 
+/// Vuoto se il valore non c'è.
+fn measure(field: &str) -> io::Result<Option<f64>> {
+    (!field.is_empty()).then(|| finite(field)).transpose()
+}
+
 /// I campi nell'ordine di `HRV_COLUMNS`.
 fn hrv_row(f: &[&str]) -> io::Result<HrvRow> {
     Ok(HrvRow {
         window_start_ns: parse(f[0])?,
         window_end_ns: parse(f[1])?,
-        window_duration_s: optional(f[2])?,
+        window_duration_s: measure(f[2])?,
         complete_window: parse(f[3])?,
         rr_count: parse(f[4])?,
         accepted_count: parse(f[5])?,
-        coverage_fraction: optional(f[6])?,
-        accepted_fraction: optional(f[7])?,
+        coverage_fraction: measure(f[6])?,
+        accepted_fraction: measure(f[7])?,
         usable_heuristic: parse(f[8])?,
-        mean_rr_ms: optional(f[9])?,
-        hr_from_mean_rr_bpm: optional(f[10])?,
-        sdrr_ms: optional(f[11])?,
-        rmssd_rr_ms: optional(f[12])?,
-        pnn50_rr_pct: optional(f[13])?,
+        mean_rr_ms: measure(f[9])?,
+        hr_from_mean_rr_bpm: measure(f[10])?,
+        sdrr_ms: measure(f[11])?,
+        rmssd_rr_ms: measure(f[12])?,
+        pnn50_rr_pct: measure(f[13])?,
         successive_pairs: parse(f[14])?,
-        sdnn_candidate_ms: optional(f[15])?,
-        rmssd_candidate_ms: optional(f[16])?,
-        pnn50_candidate_pct: optional(f[17])?,
+        sdnn_candidate_ms: measure(f[15])?,
+        rmssd_candidate_ms: measure(f[16])?,
+        pnn50_candidate_pct: measure(f[17])?,
         candidate_pairs: parse(f[18])?,
         nn_verified: parse(f[19])?,
     })

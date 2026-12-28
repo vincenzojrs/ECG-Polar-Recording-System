@@ -168,7 +168,7 @@ fn intestazione_rovinata_segnalata() {
     fs::write(folder.join("001_rr.csv"), "a,b\n").unwrap();
     let summary = one(&folder);
     assert_eq!(summary.state, State::Completed);
-    assert_eq!(summary.unreadable, ["001_rr.csv"]);
+    assert_eq!(summary.unreadable, ["001_events.csv", "001_rr.csv"]);
 }
 
 #[test]

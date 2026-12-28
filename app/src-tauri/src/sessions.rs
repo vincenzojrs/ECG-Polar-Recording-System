@@ -6,6 +6,7 @@ use crate::session::{Stream, ANNOTATIONS_HEADER, STREAMS};
 use crate::source::Source;
 use jiff::tz::{Offset, TimeZone};
 use serde_json::Value;
+use std::collections::BTreeSet;
 use std::fs;
 use std::io::{self, BufRead, Read as _};
 use std::path::Path;
@@ -131,11 +132,17 @@ fn summary(source: Source, name: String, live: bool) -> io::Result<Summary> {
     let mut total = 0_i64;
     let mut events_lost = false;
     let names = summary.source.names()?;
-    // Il registratore lo crea sempre: senza, le interruzioni non si conoscono.
-    let first_events = "000_events.csv";
-    if !names.iter().any(|n| n == first_events) {
-        events_lost = true;
-        summary.unreadable.push(first_events.into());
+    // Il registratore crea gli eventi di ogni ora: senza, le interruzioni non si conoscono.
+    // Fa eccezione l'ultima ora di una sessione interrotta, dopo la prima.
+    let found: BTreeSet<_> = names.iter().filter_map(|n| stream(n)).collect();
+    let last = found.iter().map(|&(hour, _)| hour).max().unwrap_or(0);
+    let hours: BTreeSet<_> = found.iter().map(|&(hour, _)| hour).chain([0]).collect();
+    for hour in hours {
+        let excused = state == State::Interrupted && hour == last && hour != 0;
+        if !excused && !found.contains(&(hour, Stream::Events as usize)) {
+            events_lost = true;
+            summary.unreadable.push(format!("{hour:03}_events.csv"));
+        }
     }
     for file in names {
         let Some(header) = header(&file) else {
@@ -197,6 +204,13 @@ fn header(file: &str) -> Option<&'static str> {
     let hour_ok = !hour.is_empty() && hour.bytes().all(|b| b.is_ascii_digit());
     let stream = STREAMS.iter().find(|(name, _)| *name == kind)?;
     hour_ok.then_some(stream.1)
+}
+
+/// Ora e tipo (posizione in `STREAMS`) di `NNN_tipo.csv`.
+pub(crate) fn stream(file: &str) -> Option<(u64, usize)> {
+    let (hour, kind) = file.strip_suffix(".csv")?.split_once('_')?;
+    let kind = STREAMS.iter().position(|(name, _)| *name == kind)?;
+    Some((hour.parse().ok()?, kind))
 }
 
 fn check_header(source: &Source, file: &str, header: &str) -> io::Result<()> {

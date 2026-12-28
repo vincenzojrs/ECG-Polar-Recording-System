@@ -256,11 +256,28 @@ fn interrotta_tiene_le_righe_dell_ultima_ora() {
     fs::remove_file(folder.join("001_clock.csv")).unwrap();
     let night = load(&folder);
 
-    // Solo l'ora 0 di `hr` è persa.
+    // L'ora 0 di `hr` è persa; nell'ultima restano le righe prima, con la segnalazione.
     assert_eq!(night.hr, [point(START + HOUR + SECOND, 60.0)]);
     assert_eq!(night.rr.len(), 2);
     assert_eq!(night.hrv.len(), 2);
-    assert_eq!(night.unreadable, ["000_hr.csv"]);
+    assert_eq!(night.unreadable, ["000_hr.csv", "001_hr.csv", "001_rr.csv"]);
+}
+
+#[test]
+fn interrotta_intestazione_rr_rovinata_senza_hrv_dell_ora() {
+    let temp = TempDir::new();
+    let mut w = writer(&temp.0);
+    two_hours(&mut w);
+    let folder = interrupt(w);
+    fs::write(folder.join("001_rr.csv"), "a,b\n").unwrap();
+    // La riga finale troncata non è un errore.
+    append(&folder, "001_hr.csv", "17900000");
+    let night = load(&folder);
+
+    assert_eq!(night.unreadable, ["001_rr.csv"]);
+    assert_eq!(night.hr.len(), 2);
+    assert_eq!(night.hrv.len(), 1);
+    assert_eq!(night.hrv[0].window_start_ns, START);
 }
 
 #[test]
@@ -287,6 +304,67 @@ fn primo_file_eventi_mancante_come_nell_elenco() {
 
     assert_eq!(night.summary.unreadable, ["000_events.csv"]);
     assert_eq!(night.unreadable, ["000_events.csv"]);
+}
+
+#[test]
+fn eventi_mancanti_di_un_ora_come_nell_elenco() {
+    let temp = TempDir::new();
+    let mut w = writer(&temp.0);
+    two_hours(&mut w);
+    let folder = finish(w, START + HOUR + 301 * SECOND);
+    fs::remove_file(folder.join("001_events.csv")).unwrap();
+    let night = load(&folder);
+
+    assert_eq!(night.summary.unreadable, ["001_events.csv"]);
+    assert_eq!(night.summary.interruptions.total_ns, None);
+    assert_eq!(night.unreadable, ["001_events.csv"]);
+}
+
+#[test]
+fn eventi_mancanti_nell_ultima_ora_di_un_interrotta() {
+    let temp = TempDir::new();
+    let mut w = writer(&temp.0);
+    two_hours(&mut w);
+    let folder = interrupt(w);
+    fs::remove_file(folder.join("001_events.csv")).unwrap();
+    let night = load(&folder);
+
+    assert!(night.summary.unreadable.is_empty());
+    assert_eq!(night.summary.interruptions.total_ns, Some(0));
+    assert!(night.unreadable.is_empty());
+}
+
+#[test]
+fn valori_non_finiti_rovinano_il_file() {
+    let temp = TempDir::new();
+    let mut w = writer(&temp.0);
+    two_hours(&mut w);
+    hr(&mut w, START + HOUR + 2 * SECOND, "NaN");
+    let folder = finish(w, START + HOUR + 301 * SECOND);
+    let rr = fs::read_to_string(folder.join("000_rr.csv")).unwrap();
+    fs::write(folder.join("000_rr.csv"), rr.replace("1000.000000", "inf")).unwrap();
+    let path = folder.join("000_hrv.csv");
+    let text = fs::read_to_string(&path).unwrap();
+    assert!(text.contains(",1000.000000,"));
+    fs::write(path, text.replacen(",1000.000000,", ",NaN,", 1)).unwrap();
+    let night = load(&folder);
+
+    assert_eq!(
+        night.unreadable,
+        ["000_hrv.csv", "000_rr.csv", "001_hr.csv"]
+    );
+}
+
+#[test]
+fn battito_zero_non_e_un_valore() {
+    let temp = TempDir::new();
+    let mut w = writer(&temp.0);
+    hr(&mut w, START, "0");
+    hr(&mut w, START + SECOND, "60");
+    let night = load(&finish(w, START + 2 * SECOND));
+
+    assert_eq!(night.hr, [point(START + SECOND, 60.0)]);
+    assert!(night.unreadable.is_empty());
 }
 
 #[test]
