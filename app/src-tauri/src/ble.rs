@@ -165,10 +165,19 @@ struct Inner {
 }
 
 impl Inner {
+    /// La scelta per la sola prossima registrazione, finché la cartella esiste.
+    fn next_folder(&self) -> Option<&PathBuf> {
+        self.next_folder.as_ref().filter(|folder| folder.is_dir())
+    }
+
     /// Dove andrà la prossima registrazione; `None` se non scelta o non più raggiungibile.
     fn folder(&self) -> Option<PathBuf> {
-        let chosen = self.next_folder.as_ref().or(self.default_folder.as_ref());
-        chosen.filter(|folder| folder.is_dir()).cloned()
+        let default = || {
+            self.default_folder
+                .as_ref()
+                .filter(|folder| folder.is_dir())
+        };
+        self.next_folder().or_else(default).cloned()
     }
 
     /// Durante la registrazione quella in uso, altrimenti la scelta.
@@ -426,7 +435,7 @@ impl App {
                 solo_prossima: if recorder.recording() {
                     inner.used_folder != inner.default_folder
                 } else {
-                    inner.next_folder.is_some()
+                    inner.next_folder().is_some()
                 },
                 durata: recorder.elapsed_s(now).or(session.map(|s| s.1)),
                 inizio_ms: session.map(|s| s.0 / 1_000_000),
@@ -499,7 +508,7 @@ impl App {
     pub fn set_folder(&self, folder: PathBuf, predefinita: bool) -> Result<(), String> {
         let mut inner = self.lock();
         if inner.recorder.recording() {
-            return Ok(());
+            return Err("Durante la registrazione la cartella non si cambia.".into());
         }
         if !predefinita {
             inner.next_folder = Some(folder);
@@ -1402,7 +1411,9 @@ mod tests {
         connect_synthetic(&app);
         app.start_recording(0).unwrap();
         // Durante la registrazione la cartella è quella in uso e non si cambia.
-        app.set_folder(default.0.clone(), true).unwrap();
+        assert!(app.set_folder(default.0.clone(), true).is_err());
+        app.pick(default.0.clone());
+        assert!(app.use_picked(false).is_err());
         assert_eq!(shown(&app).0, folder_text(&other.0));
         app.stop_recording();
         assert_eq!(shown(&app), (folder_text(&default.0), false));
@@ -1423,6 +1434,20 @@ mod tests {
         assert_eq!(shown(&app).0, None);
         assert!(app.start_recording(0).is_err());
         assert!(!app.recording());
+    }
+
+    #[test]
+    fn se_la_cartella_per_la_prossima_sparisce_vale_la_predefinita() {
+        let (default, other) = (TempDir::new(), TempDir::new());
+        let app = App::default();
+        app.set_folder(default.0.clone(), true).unwrap();
+        app.set_folder(other.0.clone(), false).unwrap();
+        std::fs::remove_dir_all(&other.0).unwrap();
+        assert_eq!(shown(&app), (folder_text(&default.0), false));
+        connect_synthetic(&app);
+        app.start_recording(0).unwrap();
+        assert_eq!(shown(&app), (folder_text(&default.0), false));
+        assert!(open_session(&default.0).exists());
     }
 
     #[test]

@@ -464,6 +464,8 @@ command("scegli", chooseDefault, null, "registra");
 
 // La finestra nativa di <dialog> tiene il focus dentro, chiude con Esc e lo rende a "Cambia cartella".
 $("cambia").addEventListener("click", () => {
+  // Con un comando in corso (per esempio "Avvia") la finestra non si apre.
+  if (busy) return;
   text($("etichetta-attuale"), onlyNext ? "Cartella attuale (solo per la prossima)" : "Cartella attuale (predefinita)");
   text($("cartella-attuale"), $("cartella").textContent);
   text($("cartella-nuova"), "Non ancora scelta");
