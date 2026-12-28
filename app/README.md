@@ -39,7 +39,7 @@ Prima di iniziare chiudi PolarPAP e le altre app che usano la fascia. Indossa la
 5. Lascia il Mac fermo oltre il tempo di stop: resta sveglio. Dopo "Ferma registrazione" può andare in stop.
 6. Durante una registrazione chiudi la finestra, o premi Cmd+Q: chiede conferma. Poi forza l'uscita: le righe già scritte restano.
 7. Durante una registrazione tieni la fascia indossata per 5 minuti: non devono comparire avvisi "Dati non validi".
-8. Stacca la fascia: dopo pochi secondi compare l'avviso; rimettila e l'avviso sparisce.
+8. Stacca la fascia: dopo pochi secondi compare l'avviso; rimettila: l'avviso sparisce dopo un minuto di segnale buono.
 9. Staccala di nuovo e aspetta 16 minuti: la sessione si chiude da sola, compare "Registrazione chiusa automaticamente", l'app non si ricollega e il Mac può andare in stop.
 10. In `000_events.csv` (o nel file dell'ora corrispondente) devono esserci `invalid_data_start`, `invalid_data_end` e `auto_stop`.
 
