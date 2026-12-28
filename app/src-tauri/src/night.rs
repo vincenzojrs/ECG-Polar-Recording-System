@@ -72,6 +72,17 @@ pub struct Note {
     pub quality: String,
 }
 
+/// L'ora di un file illeggibile in cui a un grafico mancano dati.
+#[derive(Debug, PartialEq)]
+pub struct Lost {
+    pub file: String,
+    /// "battito", "rr", "hrv" o "ecg".
+    pub chart: &'static str,
+    pub hour: u64,
+    /// Fino a qui le righe sono tenute; `None` se dell'ora non resta nulla.
+    pub kept_ns: Option<i64>,
+}
+
 #[derive(Debug)]
 pub struct Night {
     pub summary: Summary,
@@ -84,8 +95,7 @@ pub struct Night {
     pub unreadable: Vec<String>,
     /// L'ora più recente scritta in un file qualsiasi.
     pub last_ns: Option<i64>,
-    /// Gli R-R di almeno un'ora sono persi per intero, e con loro l'HRV.
-    pub rr_lost: bool,
+    pub lost: Vec<Lost>,
 }
 
 /// Il contenuto di un file.
@@ -103,6 +113,28 @@ struct Part {
 impl Part {
     fn seen(&mut self, ns: i64) {
         self.last_ns = self.last_ns.max(Some(ns));
+    }
+
+    /// Il grafico dei dati di tipo `kind` e fin dove arrivano le righe lette.
+    fn chart(&self, kind: usize) -> (Option<&'static str>, Option<i64>) {
+        let last = |points: &[Point]| points.iter().map(|p| p.ns).max();
+        match kind {
+            k if k == Stream::Hr as usize => (Some("battito"), last(&self.hr)),
+            k if k == Stream::Rr as usize => (Some("rr"), last(&self.rr)),
+            k if k == Stream::Hrv as usize => {
+                let end = self.hrv.iter().map(|r| r.window_end_ns).max();
+                (Some("hrv"), end)
+            }
+            k if k == Stream::Ecg as usize => {
+                let end = self
+                    .ecg
+                    .iter()
+                    .map(|b| b.ns.saturating_add(BUCKET_NS))
+                    .max();
+                (Some("ecg"), end)
+            }
+            _ => (None, None),
+        }
     }
 }
 
@@ -171,6 +203,7 @@ impl Night {
         let mut all = Part::default();
         let mut unreadable = Vec::new();
         let mut lost_rr = BTreeSet::new();
+        let mut lost = Vec::new();
         let mut hrv = Vec::new();
         for (index, part, read) in results {
             let Job { name, stream } = &jobs[index];
@@ -181,7 +214,8 @@ impl Night {
                 let missing = error.kind() == io::ErrorKind::NotFound;
                 // Il primo file degli eventi non manca mai: come nell'elenco.
                 let first_events = *stream == Some((0, Stream::Events as usize));
-                if !kept || !missing || first_events {
+                let report = !kept || !missing || first_events;
+                if report {
                     unreadable.push(name.clone());
                 }
                 // Senza R-R dell'ora, nemmeno l'HRV.
@@ -190,6 +224,24 @@ impl Night {
                         if kind == Stream::Rr as usize {
                             lost_rr.insert(hour);
                         }
+                    }
+                }
+                if let Some((hour, kind)) = stream.filter(|_| report) {
+                    let (chart, last) = part.chart(kind);
+                    let mut add = |chart, kept_ns| {
+                        let file = name.clone();
+                        lost.push(Lost {
+                            file,
+                            chart,
+                            hour,
+                            kept_ns,
+                        });
+                    };
+                    if let Some(chart) = chart {
+                        add(chart, last.filter(|_| kept));
+                    }
+                    if kind == Stream::Rr as usize && lost_rr.contains(&hour) {
+                        add("hrv", None);
                     }
                 }
                 if !kept {
@@ -204,6 +256,12 @@ impl Night {
             all.last_ns = all.last_ns.max(part.last_ns);
             if let Some((hour, _)) = *stream {
                 hrv.push((hour, part.hrv));
+            }
+        }
+        // Senza R-R l'HRV dell'ora si scarta per intero, anche quella già letta.
+        for gap in &mut lost {
+            if gap.chart == "hrv" && lost_rr.contains(&gap.hour) {
+                gap.kept_ns = None;
             }
         }
         for (hour, rows) in hrv {
@@ -237,7 +295,7 @@ impl Night {
             annotations: all.annotations,
             unreadable,
             last_ns: all.last_ns,
-            rr_lost: !lost_rr.is_empty(),
+            lost,
         })
     }
 }

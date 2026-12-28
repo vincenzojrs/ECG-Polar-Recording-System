@@ -3,7 +3,7 @@
 mod common;
 
 use common::{info, TempDir};
-use polarpap::night::{Bucket, EventRow, HrvRow, Night, Note, Point};
+use polarpap::night::{Bucket, EventRow, HrvRow, Lost, Night, Note, Point};
 use polarpap::session::SessionWriter;
 use polarpap::sessions::scan;
 use polarpap::sessions::{Interruptions, State, Summary};
@@ -45,7 +45,7 @@ fn night(start: i64, end: i64) -> Night {
         annotations: Vec::new(),
         unreadable: Vec::new(),
         last_ns: Some(end),
-        rr_lost: false,
+        lost: Vec::new(),
     }
 }
 
@@ -222,6 +222,15 @@ fn event(ns: i64, name: &str, detail: &str) -> EventRow {
         ns,
         name: name.into(),
         detail: detail.into(),
+    }
+}
+
+fn lost(file: &str, chart: &'static str, hour: u64, kept_ns: Option<i64>) -> Lost {
+    Lost {
+        file: file.into(),
+        chart,
+        hour,
+        kept_ns,
     }
 }
 
@@ -408,7 +417,7 @@ fn piu_stati_insieme() {
 fn file_rr_illeggibile_dice_cosa_manca() {
     let mut night = evening();
     night.unreadable = vec!["001_rr.csv".into()];
-    night.rr_lost = true;
+    night.lost = vec![lost("001_rr.csv", "hrv", 1, None)];
     let detail = detail(&night);
     assert_eq!(
         (&*detail.titolo, detail.livello),
@@ -542,7 +551,7 @@ fn r_r_medio_dichiarato_grezzo() {
     let filtered = view(true);
     assert_eq!(filtered.nota_rr_medio, "da R-R grezzi");
     assert_eq!(filtered.finestre[0].rr_medio, Some(1068.0));
-    assert_eq!(values(&filtered.hrv), [vec![1068.0, 1068.0]]);
+    assert_eq!(values(&filtered.hrv), [vec![1068.4, 1068.4]]);
 
     let raw = view(false);
     let first = &raw.finestre[0];
@@ -609,12 +618,12 @@ fn eventi_con_nomi_e_dettagli_in_italiano() {
             "22:15:00 | Avvio | Registrazione avviata",
             "01:05:30 | Collegamento perso | Riconnessione automatica avviata",
             "01:08:00 | Ricollegata | Interruzione di 2 min 30 s",
-            "02:34:00 | Dati non validi | Rumore",
-            "02:41:00 | Segnale di nuovo valido | Rumore finito dopo 7 min 0 s",
-            "03:00:00 | Dati non validi | Contatto assente",
-            "03:01:00 | Segnale di nuovo valido | Finito dopo 1 min 0 s",
+            "02:34:00 | Segnale non valido | Rumore",
+            "02:41:00 | Segnale valido | Rumore finito dopo 7 min 0 s",
+            "03:00:00 | Segnale non valido | Contatto assente",
+            "03:01:00 | Segnale valido | Finito dopo 1 min 0 s",
             "03:02:00 | Avviso tecnico | ",
-            "05:00:00 | Dati non validi | Segnale piatto",
+            "05:00:00 | Segnale non valido | Segnale piatto",
             "05:56:20 | Tratto non valido fino alla chiusura | ",
             "05:56:20 | Fine | Fermata a mano, sessione completata",
         ]
@@ -723,4 +732,170 @@ fn orario_assurdo_resta_limitato() {
     assert_eq!(chart.battito.tratti.len(), 1);
     // Le ore scritte valgono ancora per i primi giorni.
     assert!(range(&night, "23:00:00", "23:30:00").is_ok());
+}
+
+/// Tipo e fine dei segni di un intervallo ingrandito, in secondi dall'inizio.
+fn zoomed(night: &Night, from: i64, to: i64) -> Vec<(&'static str, Option<i64>)> {
+    let start = night.summary.start_ns.unwrap();
+    let (from, to) = (start + from * SECOND, start + to * SECOND);
+    let segni = chart(night, from, to, 600, Metric::Rmssd, true).segni;
+    let second = |a| (a - ms(start)) / 1000;
+    segni.iter().map(|s| (s.tipo, s.a_ms.map(second))).collect()
+}
+
+#[test]
+fn tratto_mai_chiuso_resta_anche_ingrandendo_dopo_il_suo_inizio() {
+    let mut night = evening();
+    night.summary.state = State::Interrupted;
+    night.summary.end_ns = None;
+    let start = night.summary.start_ns.unwrap();
+    night.last_ns = Some(start + 7200 * SECOND);
+    night.events = vec![
+        event(start + 3000 * SECOND, "invalid_data_start", "reason=noise"),
+        event(start + 3000 * SECOND, "disconnected", "Disconnected"),
+    ];
+    assert_eq!(
+        zoomed(&night, 3600, 3900),
+        [("interruzione", Some(7200)), ("non_valido", Some(7200))]
+    );
+}
+
+#[test]
+fn con_eventi_persi_un_tratto_mai_chiuso_non_si_allunga() {
+    let mut night = evening();
+    let start = night.summary.start_ns.unwrap();
+    night.summary.interruptions = Interruptions {
+        count: 1,
+        total_ns: None,
+    };
+    night.unreadable = vec!["001_events.csv".into()];
+    night.events = vec![
+        event(start + 100 * SECOND, "invalid_data_start", "reason=noise"),
+        event(start + 100 * SECOND, "disconnected", "Disconnected"),
+    ];
+    night.hrv = (0..3).map(|i| window(&night, i, true)).collect();
+
+    // Il tratto è solo l'istante in cui è iniziato.
+    assert_eq!(
+        zoomed(&night, 0, 900),
+        [("interruzione", None), ("non_valido", None)]
+    );
+    assert_eq!(zoomed(&night, 600, 900), []);
+    let chart = chart(
+        &night,
+        start,
+        start + 900 * SECOND,
+        600,
+        Metric::Rmssd,
+        true,
+    );
+    assert_eq!(values(&chart.hrv), [vec![41.0; 3]]);
+}
+
+#[test]
+fn copertura_arrotondata_per_difetto() {
+    let mut night = evening();
+    let start = night.summary.start_ns.unwrap();
+    night.hrv = [0.897, 0.57, 1.0]
+        .into_iter()
+        .zip(0..)
+        .map(|(coverage, i)| HrvRow {
+            coverage_fraction: Some(coverage),
+            ..window(&night, i, false)
+        })
+        .collect();
+    let chart = chart(
+        &night,
+        start,
+        start + 900 * SECOND,
+        600,
+        Metric::Rmssd,
+        true,
+    );
+    let shown: Vec<_> = chart
+        .finestre
+        .iter()
+        .filter_map(|w| w.copertura.as_deref())
+        .collect();
+    assert_eq!(shown, ["89 %", "57 %", "100 %"]);
+}
+
+#[test]
+fn curva_hrv_senza_l_arrotondamento_della_tabella() {
+    let mut night = evening();
+    let start = night.summary.start_ns.unwrap();
+    night.hrv = vec![HrvRow {
+        pnn50_candidate_pct: Some(0.4),
+        ..window(&night, 0, true)
+    }];
+    let chart = chart(
+        &night,
+        start,
+        start + 300 * SECOND,
+        600,
+        Metric::Pnn50,
+        true,
+    );
+    assert_eq!(values(&chart.hrv), [vec![0.4]]);
+    assert_eq!(chart.finestre[0].pnn50, Some(0.0));
+}
+
+#[test]
+fn con_eventi_persi_i_buchi_non_si_contano() {
+    let mut night = evening();
+    night.summary.interruptions = Interruptions {
+        count: 1,
+        total_ns: None,
+    };
+    night.unreadable = vec!["001_events.csv".into()];
+    let detail = detail(&night);
+    let gaps = detail.altri.iter().find(|a| a.titolo == "Buchi nei dati");
+    assert_eq!(
+        gaps.map(|a| &*a.testo),
+        Some("Interruzioni non disponibili: eventi illeggibili. Le curve restano spezzate: i buchi non si colmano.")
+    );
+}
+
+#[test]
+fn ora_di_un_file_illeggibile_segnata_sul_suo_grafico() {
+    let mut night = evening();
+    let start = night.summary.start_ns.unwrap();
+    let hour = 3600 * SECOND;
+    night.lost = vec![
+        lost("001_rr.csv", "rr", 1, None),
+        lost("001_rr.csv", "hrv", 1, None),
+        // Righe tenute fino a metà dell'ora: il segno copre solo il resto.
+        lost(
+            "002_hr.csv",
+            "battito",
+            2,
+            Some(start + 2 * hour + hour / 2),
+        ),
+        // L'ultima ora finisce con la notte.
+        lost("007_ecg.csv", "ecg", 7, None),
+    ];
+    let (from, to) = bounds(&night);
+    let segni: Vec<_> = chart(&night, from, to, 600, Metric::Rmssd, true)
+        .segni
+        .into_iter()
+        .map(|s| (s.tipo, s.grafico, s.da_ms, s.a_ms, s.testo))
+        .collect();
+    let row = |chart, from, to, file: &str| {
+        let text = format!("Non disponibile: {file}");
+        ("non_disponibile", Some(chart), ms(from), Some(ms(to)), text)
+    };
+    assert_eq!(
+        segni,
+        [
+            row("rr", start + hour, start + 2 * hour, "001_rr.csv"),
+            row("hrv", start + hour, start + 2 * hour, "001_rr.csv"),
+            row(
+                "battito",
+                start + 2 * hour + hour / 2,
+                start + 3 * hour,
+                "002_hr.csv"
+            ),
+            row("ecg", start + 7 * hour, to, "007_ecg.csv"),
+        ]
+    );
 }

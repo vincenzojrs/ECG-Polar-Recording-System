@@ -90,8 +90,10 @@ fn ticks(zone: &TimeZone, from: i64, to: i64) -> Vec<Tacca> {
 
 #[derive(Serialize)]
 pub struct Segno {
-    /// "interruzione", "non_valido" o "annotazione".
+    /// "interruzione", "non_valido", "annotazione" o "non_disponibile".
     pub tipo: &'static str,
+    /// Il grafico del segno: "battito", "rr", "hrv" o "ecg"; `None` vale per tutti.
+    pub grafico: Option<&'static str>,
     pub da_ms: i64,
     pub a_ms: Option<i64>,
     pub testo: String,
@@ -251,7 +253,7 @@ fn events(night: &Night) -> Vec<Evento> {
                     }
                     .into();
                     invalid.get_or_insert((e.ns, reason == "noise"));
-                    "Dati non validi"
+                    "Segnale non valido"
                 }
                 "invalid_data_end" if e.detail == "session_closed" => {
                     "Tratto non valido fino alla chiusura"
@@ -261,7 +263,7 @@ fn events(night: &Night) -> Vec<Evento> {
                         let what = if noise { "Rumore finito" } else { "Finito" };
                         detail = format!("{what} dopo {}", duration(e.ns.saturating_sub(from)));
                     }
-                    "Segnale di nuovo valido"
+                    "Segnale valido"
                 }
                 "write_error" => "Errore di scrittura",
                 _ => "Avviso tecnico",
@@ -279,6 +281,11 @@ fn events(night: &Night) -> Vec<Evento> {
 pub struct Avviso {
     pub titolo: String,
     pub testo: String,
+}
+
+fn events_lost(night: &Night) -> bool {
+    let mut files = night.unreadable.iter().chain(&night.summary.unreadable);
+    files.any(|f| f.ends_with("_events.csv"))
 }
 
 /// Gli stati che valgono, nell'ordine dei titoli.
@@ -303,7 +310,9 @@ fn states(night: &Night, unreadable: &BTreeSet<&str>) -> Vec<Avviso> {
         add("Perché è finita", format!("Stop automatico alle {at} dopo 15 minuti continui di dati non validi. Il rumore registrato resta nei file."));
     }
     let count = summary.interruptions.count;
-    if count > 0 {
+    if count > 0 && events_lost(night) {
+        add("Buchi nei dati", "Interruzioni non disponibili: eventi illeggibili. Le curve restano spezzate: i buchi non si colmano.".into());
+    } else if count > 0 {
         let number = if count == 1 {
             "1 interruzione".to_string()
         } else {
@@ -333,7 +342,12 @@ fn unreadable_text(night: &Night, unreadable: &BTreeSet<&str>) -> String {
         }
         _ => format!("Il file {} non si può leggere", names.join("")),
     };
-    let rr = if night.rr_lost {
+    // Gli R-R di un'ora persi per intero portano con sé l'HRV.
+    let rr_lost = night
+        .lost
+        .iter()
+        .any(|l| l.chart == "hrv" && l.file.ends_with("_rr.csv"));
+    let rr = if rr_lost {
         "; R-R e HRV di quell'ora sono non disponibili"
     } else {
         ""
@@ -355,7 +369,7 @@ pub fn detail(night: &Night) -> Detail {
         .chain(&summary.unreadable)
         .map(String::as_str)
         .collect();
-    let events_lost = unreadable.iter().any(|f| f.ends_with("_events.csv"));
+    let events_lost = events_lost(night);
     let mut states = states(night, &unreadable).into_iter();
     let first = states.next().unwrap_or(Avviso {
         titolo: "Completata".into(),
@@ -480,7 +494,7 @@ pub fn chart(
     let ecg = grid.inside(&night.ecg, |b| b.ns).iter().map(bucket);
     let silent = |before, ns| ns - before > 4 * SECOND;
     let gaps = interruptions(night);
-    let finestre = windows(night, &grid, screened, &gaps);
+    let mut finestre = windows(night, &grid, screened, &gaps);
     // Il punto di una finestra sta a metà.
     let middle = |w: &Finestra| (w.da_ms + w.a_ms) / 2 * 1_000_000;
     let points: Vec<(i64, f64, f64, u32)> = finestre
@@ -498,6 +512,12 @@ pub fn chart(
         .collect();
     // Tra due finestre di fila i punti distano 5 minuti, con un secondo di margine.
     let hrv_gap = |before, ns| ns - before > 301 * SECOND || touches(&gaps, before, ns);
+    // La tabella mostra numeri interi; la curva no.
+    for w in &mut finestre {
+        for value in [&mut w.rr_medio, &mut w.sdrr, &mut w.rmssd, &mut w.pnn50] {
+            *value = value.map(f64::round);
+        }
+    }
     Chart {
         da_ms: grid.from / 1_000_000,
         a_ms: grid.to / 1_000_000,
@@ -520,16 +540,17 @@ pub fn chart(
 /// Da un evento che apre al successivo che chiude.
 struct Span<'a> {
     open: &'a EventRow,
-    /// Senza chiusura, la fine della sessione; `None` se è interrotta.
+    /// Senza chiusura, la fine della notte; `None` se con gli eventi persi non si sa.
     end: Option<i64>,
 }
 
 fn spans<'a>(night: &'a Night, open: &str, close: &str) -> Vec<Span<'a>> {
     let mut spans: Vec<Span> = Vec::new();
     let mut current = None;
+    let open_end = (!events_lost(night)).then(|| bounds(night).1);
     let span = |open, close: Option<&'a EventRow>| Span {
         open,
-        end: close.map(|e| e.ns).or(night.summary.end_ns),
+        end: close.map(|e| e.ns).or(open_end),
     };
     for event in &night.events {
         if event.name == open {
@@ -549,7 +570,7 @@ fn interruptions(night: &Night) -> Vec<Span<'_>> {
 fn touches(spans: &[Span], from: i64, to: i64) -> bool {
     spans
         .iter()
-        .any(|s| s.open.ns < to && s.end.is_none_or(|end| end > from))
+        .any(|s| s.open.ns < to && s.end.unwrap_or(s.open.ns) > from)
 }
 
 /// Le finestre che toccano l'intervallo. I valori filtrati valgono solo se usabili.
@@ -595,13 +616,14 @@ fn windows(night: &Night, grid: &Grid, screened: bool, gaps: &[Span]) -> Vec<Fin
                 da_ms: from / 1_000_000,
                 a_ms: to / 1_000_000,
                 ora: format!("{} - {}", hms(zone, from), hms(zone, to)),
-                rr_medio: row.mean_rr_ms.map(f64::round),
-                sdrr: sdrr.map(f64::round),
-                rmssd: rmssd.map(f64::round),
-                pnn50: pnn50.map(f64::round),
+                rr_medio: row.mean_rr_ms,
+                sdrr,
+                rmssd,
+                pnn50,
                 copertura: row
                     .coverage_fraction
-                    .map(|c| format!("{} %", (c * 100.0).round())),
+                    // Per difetto, col margine per 0,57 * 100 = 56,999...
+                    .map(|c| format!("{} %", (c * 100.0 + 1e-6).floor())),
                 segnalati: row.rr_count.saturating_sub(row.accepted_count),
                 valori: if available {
                     "Disponibili".into()
@@ -616,10 +638,11 @@ fn windows(night: &Night, grid: &Grid, screened: bool, gaps: &[Span]) -> Vec<Fin
 /// Ciò che tocca l'intervallo disegnato.
 fn marks(night: &Night, grid: &Grid) -> Vec<Segno> {
     let mut marks = Vec::new();
-    let mut add = |tipo, from: i64, to: Option<i64>, testo: String| {
+    let mut add = |tipo, grafico, from: i64, to: Option<i64>, testo: String| {
         if from <= grid.to && to.unwrap_or(from) >= grid.from {
             marks.push(Segno {
                 tipo,
+                grafico,
                 da_ms: from / 1_000_000,
                 a_ms: to.map(|ns| ns / 1_000_000),
                 testo,
@@ -627,10 +650,22 @@ fn marks(night: &Night, grid: &Grid) -> Vec<Segno> {
         }
     };
     for s in interruptions(night) {
-        add("interruzione", s.open.ns, s.end, "Interruzione".into());
+        add(
+            "interruzione",
+            None,
+            s.open.ns,
+            s.end,
+            "Interruzione".into(),
+        );
     }
     for s in spans(night, "invalid_data_start", "invalid_data_end") {
-        add("non_valido", s.open.ns, s.end, "Dati non validi".into());
+        add(
+            "non_valido",
+            None,
+            s.open.ns,
+            s.end,
+            "Dati non validi".into(),
+        );
     }
     for n in &night.annotations {
         let text = if n.text.is_empty() {
@@ -638,7 +673,20 @@ fn marks(night: &Night, grid: &Grid) -> Vec<Segno> {
         } else {
             n.text.clone()
         };
-        add("annotazione", n.start_ns, n.end_ns, text);
+        add("annotazione", None, n.start_ns, n.end_ns, text);
+    }
+    // I file cambiano ogni ora dall'inizio della sessione.
+    const HOUR: i64 = 3_600 * SECOND;
+    let (start, night_end) = (night.summary.start_ns.unwrap_or(0), bounds(night).1);
+    for lost in &night.lost {
+        let before = i64::try_from(lost.hour).map_or(i64::MAX, |h| h.saturating_mul(HOUR));
+        let hour = start.saturating_add(before);
+        let from = lost.kept_ns.map_or(hour, |kept| kept.max(hour));
+        let to = hour.saturating_add(HOUR).min(night_end);
+        if from < to {
+            let text = format!("Non disponibile: {}", lost.file);
+            add("non_disponibile", Some(lost.chart), from, Some(to), text);
+        }
     }
     marks
 }

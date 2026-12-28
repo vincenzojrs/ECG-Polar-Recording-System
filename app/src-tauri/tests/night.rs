@@ -4,7 +4,7 @@ mod common;
 
 use common::{info, TempDir};
 use polarpap::hrv::{Beat, HrvWindow};
-use polarpap::night::{Night, Point};
+use polarpap::night::{Lost, Night, Point};
 use polarpap::session::{utc, Annotation, SessionWriter, Stream};
 use polarpap::sessions::{scan, Summary};
 use std::fs;
@@ -93,6 +93,15 @@ fn point(ns: i64, value: f64) -> Point {
         ns,
         value,
         segment: 1,
+    }
+}
+
+fn lost(file: &str, chart: &'static str, hour: u64, kept_ns: Option<i64>) -> Lost {
+    Lost {
+        file: file.into(),
+        chart,
+        hour,
+        kept_ns,
     }
 }
 
@@ -226,7 +235,9 @@ fn file_rovinato_lascia_gli_altri() {
     assert_eq!(night.hrv.len(), 1);
     assert_eq!(night.hrv[0].window_start_ns, START);
     assert_eq!(night.hr.len(), 2);
-    assert!(night.rr_lost);
+    // Di quell'ora non resta nulla: né R-R né HRV.
+    let whole = |chart| lost("001_rr.csv", chart, 1, None);
+    assert_eq!(night.lost, [whole("rr"), whole("hrv")]);
 }
 
 #[test]
@@ -261,7 +272,16 @@ fn interrotta_tiene_le_righe_dell_ultima_ora() {
     assert_eq!(night.hr, [point(START + HOUR + SECOND, 60.0)]);
     assert_eq!(night.rr.len(), 2);
     assert_eq!(night.hrv.len(), 2);
-    assert!(!night.rr_lost);
+    // Nell'ultima ora il buco comincia dopo l'ultima riga tenuta.
+    let kept = Some(START + HOUR + SECOND);
+    assert_eq!(
+        night.lost,
+        [
+            lost("000_hr.csv", "battito", 0, None),
+            lost("001_hr.csv", "battito", 1, kept),
+            lost("001_rr.csv", "rr", 1, kept),
+        ]
+    );
     assert_eq!(night.unreadable, ["000_hr.csv", "001_hr.csv", "001_rr.csv"]);
 }
 
@@ -279,7 +299,8 @@ fn interrotta_intestazione_rr_rovinata_senza_hrv_dell_ora() {
     assert_eq!(night.unreadable, ["001_rr.csv"]);
     assert_eq!(night.hr.len(), 2);
     assert_eq!(night.hrv.len(), 1);
-    assert!(night.rr_lost);
+    let whole = |chart| lost("001_rr.csv", chart, 1, None);
+    assert_eq!(night.lost, [whole("rr"), whole("hrv")]);
     assert_eq!(night.hrv[0].window_start_ns, START);
 }
 
