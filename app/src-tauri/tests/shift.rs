@@ -184,3 +184,53 @@ fn ogni_attesa_aspetta_la_copia_in_corso() {
     });
     assert!(matches!(copies.state(), CopyState::Done(_)));
 }
+
+const ANNOTATIONS: &str = "start_unix_ns,type,end_unix_ns,value,quality,segment\n";
+
+#[test]
+fn la_copia_contiene_le_annotazioni_spostate() {
+    let temp = TempDir::new();
+    let source = source(&temp);
+    let rows = "1000,manual,4000,\"Perdita, \"\"forte\"\"\",manual,1\n";
+    fs::write(
+        source.join("annotations.csv"),
+        format!("{ANNOTATIONS}{rows}"),
+    )
+    .unwrap();
+    let copy = create_shifted_copy(&source, 1_000_000_000).unwrap();
+    assert_eq!(
+        read(&copy, "annotations.csv"),
+        format!("{ANNOTATIONS}1000001000,manual,1000004000,\"Perdita, \"\"forte\"\"\",manual,1\n")
+    );
+}
+
+#[test]
+fn fine_vuota_resta_vuota() {
+    let temp = TempDir::new();
+    let source = source(&temp);
+    let rows = "1000,manual,,\"\",manual,1\n";
+    fs::write(
+        source.join("annotations.csv"),
+        format!("{ANNOTATIONS}{rows}"),
+    )
+    .unwrap();
+    let copy = create_shifted_copy(&source, 1_000_000_000).unwrap();
+    assert_eq!(
+        read(&copy, "annotations.csv"),
+        format!("{ANNOTATIONS}1000001000,manual,,,manual,1\n")
+    );
+}
+
+#[test]
+fn orario_vuoto_negli_altri_file_resta_un_errore() {
+    let temp = TempDir::new();
+    let source = source(&temp);
+    let header = "start_unix_ns,end_unix_ns\n";
+    fs::write(source.join("002_events.csv"), format!("{header}1000,\n")).unwrap();
+    assert!(create_shifted_copy(&source, 1_000_000_000).is_err());
+    fs::remove_file(source.join("002_events.csv")).unwrap();
+    // Nelle annotazioni l'inizio resta obbligatorio.
+    fs::write(source.join("annotations.csv"), format!("{header},\n")).unwrap();
+    assert!(create_shifted_copy(&source, 1_000_000_000).is_err());
+    assert_eq!(names(&temp.0), ["originale"]);
+}

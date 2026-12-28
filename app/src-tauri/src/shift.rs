@@ -14,6 +14,8 @@ use std::thread::JoinHandle;
 
 const BLOCK: usize = 65_536;
 const CSV_KINDS: [&str; 6] = ["ecg", "rr", "hr", "hrv", "events", "clock"];
+/// Note della sessione: non c'è sempre, e le note istantanee non hanno una fine.
+const ANNOTATIONS: &str = "annotations.csv";
 const TIME_KEYS: [&str; 3] = ["start_unix_ns", "end_unix_ns", "mac_clock_unix_anchor_ns"];
 
 fn invalid(message: impl Into<String>) -> io::Error {
@@ -123,6 +125,9 @@ fn copy_csv_files(source: &Path, destination: &Path, offset_ns: i64) -> io::Resu
     }
     if names.is_empty() {
         return Err(invalid("Nessun file CSV di PolarPAP nella cartella."));
+    }
+    if source.join(ANNOTATIONS).try_exists()? {
+        names.push(ANNOTATIONS.into());
     }
     names.sort();
     for name in names {
@@ -247,7 +252,8 @@ impl Table<'_> {
             )));
         }
         for (field, header) in fields.iter_mut().zip(&self.header) {
-            if header.ends_with("_unix_ns") {
+            let open_end = name == ANNOTATIONS && header == "end_unix_ns" && field.is_empty();
+            if header.ends_with("_unix_ns") && !open_end {
                 *field = field
                     .parse::<i64>()
                     .ok()
@@ -356,7 +362,7 @@ impl Copies {
                 let mut failures = failures.lock().unwrap_or_else(|e| e.into_inner());
                 failures.push(CopyFailure {
                     session: session.to_string_lossy().into_owned(),
-                    reason: message(error),
+                    reason: failure_reason(error, source.join(ANNOTATIONS).exists()),
                 });
             }
             let _ = slot.set(copy);
@@ -400,6 +406,15 @@ fn message(error: &io::Error) -> String {
     }
 }
 
+/// Il motivo in elenco: se rimanda a PolarPAP, avvisa di ciò che la sua copia non ha.
+fn failure_reason(error: &io::Error, annotated: bool) -> String {
+    let mut reason = message(error);
+    if annotated && error.kind() == io::ErrorKind::StorageFull {
+        reason.push_str(" La copia fatta con PolarPAP non contiene le annotazioni.");
+    }
+    reason
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -416,5 +431,14 @@ mod tests {
             "Spazio su disco insufficiente per la copia: liberalo e creala con PolarPAP."
         );
         assert_eq!(message(&invalid("altro motivo")), "altro motivo");
+        assert_eq!(
+            failure_reason(&full, true),
+            "Spazio su disco insufficiente per la copia: liberalo e creala con PolarPAP. La copia fatta con PolarPAP non contiene le annotazioni."
+        );
+        assert_eq!(failure_reason(&full, false), message(&full));
+        assert_eq!(
+            failure_reason(&invalid("altro motivo"), true),
+            "altro motivo"
+        );
     }
 }

@@ -105,6 +105,8 @@ function offset() {
   $("errore-scarto").hidden = seconds !== null;
   if (seconds === null) {
     text($("errore-scarto"), "Scarto non valido: scrivi numeri interi senza segno, con minuti e secondi da 0 a 59.");
+    // Il riquadro sta sotto: su una finestra bassa il messaggio resterebbe fuori vista.
+    $("errore-scarto").scrollIntoView({ block: "nearest" });
     throw "";
   }
   return seconds;
@@ -173,6 +175,128 @@ function events(r) {
   $("eventi").replaceChildren(...rows);
 }
 
+// Senza un messaggio nuovo resta quello di un nome non ancora salvato.
+// L'invito a ripetere "Ferma" sta fuori da `dataset.error`: un nuovo tentativo non lo cancella.
+function noteError(message, input) {
+  if (!message) input ??= [...rows.values()].find((row) => row.input.dataset.error)?.input;
+  message ||= input?.dataset.error ?? "";
+  if (input?.dataset.warned) message += ' Premi di nuovo "Ferma registrazione" per fermare senza quel nome.';
+  $("errore-annotazione").hidden = !message;
+  text($("errore-annotazione"), message);
+}
+
+// Il nome si salva quando si lascia il campo o con Invio; se non riesce, resta scritto.
+// I comandi in coda aspettano `saving`: uno stop non deve superare il salvataggio.
+let saving = Promise.resolve();
+function saveName(input, id) {
+  const name = input.value;
+  if (name === input.dataset.saved) {
+    delete input.dataset.warned;
+    if (!input.dataset.error) return;
+    delete input.dataset.error;
+    return noteError("");
+  }
+  saving = saving
+    // Lo stesso testo può essere già in coda: si scrive una volta sola.
+    .then(() => name !== input.dataset.saved && invoke("rename_annotation", { id, name }))
+    .then(
+      () => {
+        input.dataset.saved = name;
+        delete input.dataset.error;
+        delete input.dataset.warned;
+        noteError("");
+      },
+      (error) => noteError((input.dataset.error = String(error)), input),
+    );
+}
+
+// Con un nome non salvato il primo "Ferma" non ferma; il secondo ferma e lo dice.
+function holdStop() {
+  const unsaved = [...rows.values()].filter(({ input }) => input.value !== input.dataset.saved);
+  const fresh = unsaved.filter(({ input }) => !input.dataset.warned);
+  for (const { input } of fresh) {
+    input.dataset.warned = "si";
+    noteError(input.dataset.error, input);
+  }
+  if (fresh.length) throw "";
+  failed = unsaved.map(({ input }) => `Nome non salvato per l'annotazione delle ${input.dataset.at}: "${input.value}".`).join(" ");
+}
+
+function button(label, onClick) {
+  const element = document.createElement("button");
+  element.type = "button";
+  element.textContent = label;
+  element.addEventListener("click", onClick);
+  return element;
+}
+
+// Una riga per annotazione, creata una volta sola: gli aggiornamenti non
+// toccano il campo in cui si scrive.
+const rows = new Map();
+function noteRow({ id, ora_ms }) {
+  const row = document.createElement("li");
+  const at = time(ora_ms);
+  const input = document.createElement("input");
+  input.setAttribute("aria-label", `Nome dell'annotazione delle ${at}`);
+  input.placeholder = "Nome";
+  input.autocomplete = "off";
+  input.dataset.saved = "";
+  input.dataset.at = at;
+  input.addEventListener("blur", () => saveName(input, id));
+  input.addEventListener("keydown", (e) => e.key === "Enter" && saveName(input, id));
+
+  const ask = (asking) => {
+    remove.hidden = asking;
+    confirm.hidden = cancel.hidden = !asking;
+    (asking ? confirm : remove).focus();
+  };
+  const remove = button("Elimina", () => ask(true));
+  remove.setAttribute("aria-label", `Elimina l'annotazione delle ${at}`);
+  const cancel = button("Annulla", () => ask(false));
+  const confirm = button("Conferma eliminazione", async (e) => {
+    // Il secondo clic di un doppio clic su "Elimina" non conferma.
+    if (e.detail > 1) return;
+    try {
+      await invoke("remove_annotation", { id });
+    } catch (error) {
+      return noteError(String(error));
+    }
+    const next = row.nextElementSibling ?? row.previousElementSibling;
+    rows.delete(id);
+    row.remove();
+    noteError("");
+    (next?.querySelector("input") ?? $("segna")).focus();
+  });
+  confirm.hidden = cancel.hidden = true;
+
+  row.append(at, input, remove, confirm, cancel);
+  rows.set(id, { row, input });
+  // La più recente in alto, vicino a "Segna adesso".
+  $("elenco-annotazioni").prepend(row);
+}
+
+function annotations(r) {
+  $("annotazione").classList.toggle("spento", !r.attiva);
+  $("annotazione-spenta").hidden = r.attiva;
+  $("annotazione-attiva").hidden = !r.attiva;
+  const ids = new Set(r.annotazioni.map((a) => a.id));
+  for (const [id, { row }] of rows) {
+    if (ids.has(id)) continue;
+    rows.delete(id);
+    row.remove();
+  }
+  for (const note of r.annotazioni) {
+    if (!rows.has(note.id)) noteRow(note);
+    const { input } = rows.get(note.id);
+    // Si aggiorna solo un campo fermo e senza modifiche da salvare.
+    if (input !== document.activeElement && input.value === input.dataset.saved) {
+      input.value = input.dataset.saved = note.nome;
+    }
+  }
+  $("elenco-annotazioni").hidden = rows.size === 0;
+  if (!r.attiva) noteError("");
+}
+
 // Errore restituito dall'ultimo comando, finché non se ne preme un altro.
 let failed = "";
 function recording(r) {
@@ -191,7 +315,9 @@ function recording(r) {
   const counts = `${r.campioni} campioni ECG, ${r.battiti} battiti`;
   text($("conteggi"), counts);
   $("conteggi").hidden = r.inizio_ms === null;
-  const error = r.errore ?? failed;
+  // Uno stop fallito non copre il nome perso; un testo già contenuto nell'altro non si ripete.
+  const stopped = r.errore ?? "";
+  const error = stopped.includes(failed) ? stopped : failed.includes(stopped) ? failed : `${stopped} ${failed}`;
   $("errore-file").hidden = !error;
   text($("errore-file"), error);
   $("segnale").hidden = !r.segnale;
@@ -201,10 +327,13 @@ function recording(r) {
   shift(r);
   outcome(r);
   failures(r.copie_fallite);
+  annotations(r);
 }
 
 function render(view) {
   const focused = document.activeElement;
+  // Da leggere prima: allo stop le righe delle annotazioni vengono tolte.
+  const annotating = $("annotazione-attiva").contains(focused);
   $("stato").className = `msg ${view.stato.livello}`;
   text($("livello"), { info: "Informazione", warn: "Attenzione", alert: "Allarme" }[view.stato.livello]);
   text($("titolo"), view.stato.titolo);
@@ -243,7 +372,12 @@ function render(view) {
   text($("segnale-motivo"), r.attiva && r.segnale ? capital(r.segnale) : "");
 
   // Se il comando con il focus sparisce da solo, il focus passa a quello accanto.
-  if (focused.tagName === "BUTTON" && (focused.hidden || focused.disabled)) {
+  const gone = focused.tagName === "BUTTON" && (focused.hidden || focused.disabled);
+  // Lo stop spegne il riquadro Annotazione. Chi stava scrivendo va sul titolo:
+  // su un pulsante, Invio o Spazio lo azionerebbero.
+  if (!r.attiva && annotating) {
+    $("titolo").focus();
+  } else if (gone) {
     $(r.attiva ? "stop" : view.ricerca ? "ferma" : view.collegata ? "scollega" : "cerca").focus();
   }
 
@@ -254,7 +388,17 @@ function render(view) {
   draw(view.ecg);
 }
 
-const refresh = async () => render(await invoke("snapshot"));
+// Una risposta superata da una richiesta successiva si scarta: toglierebbe la riga
+// appena segnata, con il focus.
+let asked = 0;
+let rendered = 0;
+async function refresh() {
+  const n = ++asked;
+  const view = await invoke("snapshot");
+  if (n < rendered) return;
+  rendered = n;
+  render(view);
+}
 
 // Dopo un comando il focus va al comando che ha preso il suo posto.
 // I clic vengono ignorati per mezzo secondo: il secondo di un doppio clic
@@ -267,6 +411,7 @@ function command(button, name, args, next) {
     try {
       failed = "";
       try {
+        await saving;
         await invoke(name, args?.());
       } catch (error) {
         failed = String(error);
@@ -285,7 +430,26 @@ command("collega", "connect", () => ({ id: $("fasce").value }), "scollega");
 command("scollega", "disconnect", null, "cerca");
 command("scegli", "choose_folder", null, "registra");
 command("registra", "start_recording", () => ({ scartoS: offset() }), "stop");
-command("stop", "stop_recording", null, "registra");
+// Prima si ritenta di salvare i nomi: questo ascolto precede quello del comando.
+$("stop").addEventListener("click", () => rows.forEach(({ input }, id) => saveName(input, id)));
+command("stop", "stop_recording", holdStop, "registra");
+
+// Blocco a parte: "Ferma" premuto subito dopo non va perso.
+let noting = false;
+$("segna").addEventListener("click", async () => {
+  if (noting) return;
+  noting = true;
+  try {
+    const id = await invoke("annotate");
+    noteError("");
+    await refresh();
+    rows.get(id)?.input.focus();
+  } catch (error) {
+    noteError(String(error));
+  } finally {
+    setTimeout(() => (noting = false), 500);
+  }
+});
 
 async function loop() {
   try {

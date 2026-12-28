@@ -4,7 +4,7 @@
 
 use crate::hrv::{Beat, WindowAccumulator};
 use crate::quality::{Change, Quality, Reason};
-use crate::session::{number, utc, SessionInfo, SessionWriter, Stream};
+use crate::session::{number, utc, Annotation, SessionInfo, SessionWriter, Stream};
 use crate::signal::{EcgFrame, HrPacket};
 use crate::system::Awake;
 use crate::timeline::{EcgTimeline, RrScreen, RrTimeline};
@@ -24,9 +24,18 @@ pub enum Action {
     AutoStop,
 }
 
+fn position(annotations: &[Annotation], id: u32) -> Result<usize, String> {
+    annotations
+        .iter()
+        .position(|a| a.id == id)
+        .ok_or_else(|| "Annotazione non trovata.".into())
+}
+
 struct Recording {
     writer: SessionWriter,
     accumulator: WindowAccumulator,
+    annotations: Vec<Annotation>,
+    last_annotation: u32,
     /// Il computer resta sveglio quanto dura la sessione: stop, errore e uscita la chiudono.
     _awake: Awake,
 }
@@ -349,6 +358,8 @@ impl Recorder {
         self.recording = Some(Recording {
             writer,
             accumulator: WindowAccumulator::new(now),
+            annotations: Vec::new(),
+            last_annotation: 0,
             _awake: Awake::new(),
         });
         (self.samples, self.beats) = (0, 0);
@@ -363,6 +374,63 @@ impl Recorder {
             Some(error) => Err(error.clone()),
             None => Ok(folder),
         }
+    }
+
+    /// Fissa l'ora `now`; il nome si scrive dopo. Restituisce l'identificativo.
+    pub fn annotate(&mut self, now: i64) -> Result<u32, String> {
+        let segment = self.segment;
+        let mut id = 0;
+        self.edit_annotations(|last, annotations| {
+            id = last + 1;
+            annotations.push(Annotation {
+                id,
+                start_ns: now,
+                name: String::new(),
+                segment,
+            });
+            Ok(())
+        })?;
+        Ok(id)
+    }
+
+    pub fn rename_annotation(&mut self, id: u32, name: &str) -> Result<(), String> {
+        self.edit_annotations(|_, annotations| {
+            let i = position(annotations, id)?;
+            annotations[i].name = name.into();
+            Ok(())
+        })
+    }
+
+    pub fn remove_annotation(&mut self, id: u32) -> Result<(), String> {
+        self.edit_annotations(|_, annotations| {
+            let i = position(annotations, id)?;
+            annotations.remove(i);
+            Ok(())
+        })
+    }
+
+    /// Le annotazioni della sessione in corso, dalla più vecchia.
+    pub fn annotations(&self) -> &[Annotation] {
+        self.recording.as_ref().map_or(&[], |r| &r.annotations)
+    }
+
+    /// Cambia l'elenco e lo salva. Se il salvataggio fallisce, elenco e file restano com'erano.
+    fn edit_annotations(
+        &mut self,
+        change: impl FnOnce(u32, &mut Vec<Annotation>) -> Result<(), String>,
+    ) -> Result<(), String> {
+        let Some(r) = &mut self.recording else {
+            return Err("Si annota solo durante la registrazione.".into());
+        };
+        let mut annotations = r.annotations.clone();
+        change(r.last_annotation, &mut annotations)?;
+        r.writer.save_annotations(&annotations).map_err(|error| {
+            format!("Annotazione non salvata. Non riesco a scrivere annotations.csv ({error}): controlla spazio e permessi, poi riprova.")
+        })?;
+        let newest = annotations.iter().map(|a| a.id).max().unwrap_or(0);
+        r.last_annotation = r.last_annotation.max(newest);
+        r.annotations = annotations;
+        Ok(())
     }
 
     pub fn stop(&mut self, now: i64) -> Result<(), String> {

@@ -23,40 +23,53 @@
   <main>
     <h1>Registrazione</h1>
 
-    <section id="stato" class="msg">
-      <div class="dice" role="status">
-        <p id="livello" class="soft"></p>
-        <h2 id="titolo"></h2>
-        <p id="testo"></p>
-        <p id="errore" hidden></p>
-      </div>
-      <div class="comando">
-        <dl>
-          <dt>Durata</dt>
-          <dd id="durata"></dd>
-        </dl>
-        <p class="soft">Ora di inizio: <span id="inizio"></span></p>
-        <button id="registra" type="button" class="main">Avvia registrazione</button>
-        <button id="stop" type="button" class="main" hidden>Ferma registrazione</button>
-        <p id="attesa" class="soft" hidden>Avvia si attiva quando la fascia è pronta.</p>
-        <p id="conteggi" class="soft"></p>
-      </div>
-      <div class="esiti">
-        <p id="segnale" class="msg warn" role="status" hidden></p>
-        <p id="avviso" class="msg warn" role="status" hidden></p>
-        <p id="errore-file" class="msg alert" role="alert" hidden></p>
-        <div id="esito" class="msg path" role="status" hidden>
-          <strong>Registrazione terminata</strong>
-          <p>La sessione è completata e salvata.</p>
-          <p id="originale"></p>
-          <p id="copia" hidden></p>
+    <div class="testa">
+      <section id="stato" class="msg">
+        <div class="dice" role="status">
+          <p id="livello" class="soft"></p>
+          <h2 id="titolo" tabindex="-1"></h2>
+          <p id="testo"></p>
+          <p id="errore" hidden></p>
         </div>
-        <div id="copia-fallita" class="msg alert path" role="alert" hidden>
-          <strong>Sessione salvata, copia con scarto non riuscita</strong>
-          <p id="copia-errore"></p>
+        <div class="comando">
+          <dl>
+            <dt>Durata</dt>
+            <dd id="durata"></dd>
+          </dl>
+          <p class="soft">Ora di inizio: <span id="inizio"></span></p>
+          <button id="registra" type="button" class="main">Avvia registrazione</button>
+          <button id="stop" type="button" class="main" hidden>Ferma registrazione</button>
+          <p id="attesa" class="soft" hidden>Avvia si attiva quando la fascia è pronta.</p>
+          <p id="conteggi" class="soft"></p>
         </div>
-      </div>
-    </section>
+        <div class="esiti">
+          <p id="segnale" class="msg warn" role="status" hidden></p>
+          <p id="avviso" class="msg warn" role="status" hidden></p>
+          <p id="errore-file" class="msg alert" role="alert" hidden></p>
+          <div id="esito" class="msg path" role="status" hidden>
+            <strong>Registrazione terminata</strong>
+            <p>La sessione è completata e salvata.</p>
+            <p id="originale"></p>
+            <p id="copia" hidden></p>
+          </div>
+          <div id="copia-fallita" class="msg alert path" role="alert" hidden>
+            <strong>Sessione salvata, copia con scarto non riuscita</strong>
+            <p id="copia-errore"></p>
+          </div>
+        </div>
+      </section>
+
+      <section id="annotazione" class="card spento" aria-labelledby="titolo-annotazione">
+        <h2 id="titolo-annotazione">Annotazione</h2>
+        <p id="annotazione-spenta">Si attiva quando avvii la registrazione</p>
+        <div id="annotazione-attiva" hidden>
+          <p class="soft">Fissa subito l'ora. Il nome lo scrivi dopo.</p>
+          <button id="segna" type="button">Segna adesso</button>
+          <p id="errore-annotazione" class="msg alert" role="alert" hidden></p>
+          <ul id="elenco-annotazioni" aria-label="Annotazioni" hidden></ul>
+        </div>
+      </section>
+    </div>
 
     <div class="due">
       <section id="fascia" class="card">

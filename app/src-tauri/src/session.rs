@@ -88,6 +88,24 @@ pub fn utc(ns: i64) -> String {
         .unwrap_or_default()
 }
 
+/// Un'annotazione segnata durante la registrazione.
+#[derive(Clone, Debug)]
+pub struct Annotation {
+    pub id: u32,
+    pub start_ns: i64,
+    pub name: String,
+    pub segment: u32,
+}
+
+/// Scrittura atomica: un file temporaneo nella stessa cartella, poi il cambio di nome.
+fn replace_file(directory: &Path, name: &str, content: &[u8]) -> io::Result<()> {
+    let temporary = directory.join(format!(".{name}.tmp"));
+    let mut file = File::create(&temporary)?;
+    file.write_all(content)?;
+    file.sync_all()?;
+    fs::rename(temporary, directory.join(name))
+}
+
 /// Scrive a blocchi; in memoria restano solo le righe non ancora passate al sistema.
 /// Ogni ora ha la sua serie completa di CSV con intestazione.
 pub struct SessionWriter {
@@ -150,13 +168,19 @@ impl SessionWriter {
         self.start_ns
     }
 
-    /// Scrittura atomica: un file temporaneo nella stessa cartella, poi il cambio di nome.
     fn save_metadata(&self) -> io::Result<()> {
-        let temporary = self.directory.join(".session.json.tmp");
-        let mut file = File::create(&temporary)?;
-        file.write_all(&serde_json::to_vec_pretty(&self.metadata)?)?;
-        file.sync_all()?;
-        fs::rename(temporary, self.directory.join("session.json"))
+        let content = serde_json::to_vec_pretty(&self.metadata)?;
+        replace_file(&self.directory, "session.json", &content)
+    }
+
+    /// Riscrive `annotations.csv` per intero: note dal vivo, istanti senza fine.
+    pub fn save_annotations(&self, annotations: &[Annotation]) -> io::Result<()> {
+        let mut content = String::from("start_unix_ns,type,end_unix_ns,value,quality,segment\n");
+        for a in annotations {
+            let (start, name, segment) = (a.start_ns, csv(&a.name), a.segment);
+            content += &format!("{start},manual,,{name},manual,{segment}\n");
+        }
+        replace_file(&self.directory, "annotations.csv", content.as_bytes())
     }
 
     fn rotate(&mut self, ns: i64) -> io::Result<()> {

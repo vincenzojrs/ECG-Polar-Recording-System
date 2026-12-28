@@ -64,6 +64,22 @@ fn stop_recording(app: State<Arc<App>>) {
     app.stop_recording();
 }
 
+// Scrivono su disco: fuori dal thread della finestra, come lo snapshot.
+#[tauri::command(async)]
+fn annotate(app: State<Arc<App>>) -> Result<u32, String> {
+    app.annotate()
+}
+
+#[tauri::command(async)]
+fn rename_annotation(app: State<Arc<App>>, id: u32, name: String) -> Result<(), String> {
+    app.rename_annotation(id, &name)
+}
+
+#[tauri::command(async)]
+fn remove_annotation(app: State<Arc<App>>, id: u32) -> Result<(), String> {
+    app.remove_annotation(id)
+}
+
 /// Vero dalla domanda di conferma fino a quando sessione e copie sono chiuse.
 static ASKING: AtomicBool = AtomicBool::new(false);
 
@@ -127,7 +143,10 @@ fn main() {
             disconnect,
             choose_folder,
             start_recording,
-            stop_recording
+            stop_recording,
+            annotate,
+            rename_annotation,
+            remove_annotation
         ]);
     // Il menu predefinito di macOS ha voci (Modifica, Aiuto) che qui non farebbero nulla.
     // "Esci" è una voce propria: quella predefinita chiude senza chiedere.

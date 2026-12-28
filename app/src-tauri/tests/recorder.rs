@@ -525,3 +525,105 @@ fn errore_di_scrittura_lascia_durata_ed_eventi() {
     assert_eq!(recorder.last_session(), Some((at(2800), 3600)));
     assert!(recorder.recent_events().any(|e| e.1 == "recording_started"));
 }
+
+const ANNOTATIONS: &str = "start_unix_ns,type,end_unix_ns,value,quality,segment\n";
+
+#[test]
+fn annotare_crea_il_file_con_una_riga() {
+    let temp = TempDir::new();
+    let mut recorder = ready();
+    let folder = start(&mut recorder, &temp);
+    recorder.annotate(at(3000)).unwrap();
+    assert_eq!(
+        read(&folder, "annotations.csv"),
+        format!("{ANNOTATIONS}{},manual,,\"\",manual,1\n", at(3000))
+    );
+}
+
+#[test]
+fn senza_annotazioni_il_file_non_esiste() {
+    let temp = TempDir::new();
+    let mut recorder = ready();
+    let folder = start(&mut recorder, &temp);
+    recorder.stop(at(4000)).unwrap();
+    assert!(!folder.join("annotations.csv").exists());
+}
+
+#[test]
+fn rinominare_con_virgole_e_virgolette() {
+    let temp = TempDir::new();
+    let mut recorder = ready();
+    let folder = start(&mut recorder, &temp);
+    let first = recorder.annotate(at(3000)).unwrap();
+    let second = recorder.annotate(at(4000)).unwrap();
+    let name = "Perdita d'aria, \"forte\"\nperché sì";
+    recorder.rename_annotation(first, name).unwrap();
+    assert_ne!(first, second);
+    assert_eq!(recorder.annotations()[0].name, name);
+    let quoted = "\"Perdita d'aria, \"\"forte\"\"\nperché sì\"";
+    assert_eq!(
+        read(&folder, "annotations.csv"),
+        format!(
+            "{ANNOTATIONS}{},manual,,{quoted},manual,1\n{},manual,,\"\",manual,1\n",
+            at(3000),
+            at(4000)
+        )
+    );
+}
+
+#[test]
+fn eliminare_toglie_la_riga() {
+    let temp = TempDir::new();
+    let mut recorder = ready();
+    let folder = start(&mut recorder, &temp);
+    let first = recorder.annotate(at(3000)).unwrap();
+    let second = recorder.annotate(at(4000)).unwrap();
+    recorder.remove_annotation(second).unwrap();
+    assert_eq!(
+        read(&folder, "annotations.csv"),
+        format!("{ANNOTATIONS}{},manual,,\"\",manual,1\n", at(3000))
+    );
+    // Un identificativo eliminato non torna su un'altra annotazione.
+    assert_ne!(recorder.annotate(at(5000)).unwrap(), second);
+    assert!(recorder.remove_annotation(second).is_err());
+    assert!(recorder.rename_annotation(second, "x").is_err());
+    assert_eq!(recorder.annotations()[0].id, first);
+}
+
+#[test]
+fn fuori_registrazione_si_rifiuta() {
+    let temp = TempDir::new();
+    let mut recorder = ready();
+    assert!(recorder.annotate(at(2700)).is_err());
+    let folder = start(&mut recorder, &temp);
+    let id = recorder.annotate(at(3000)).unwrap();
+    recorder.stop(at(4000)).unwrap();
+    let saved = read(&folder, "annotations.csv");
+    assert!(recorder.annotate(at(5000)).is_err());
+    assert!(recorder.rename_annotation(id, "tardi").is_err());
+    assert!(recorder.remove_annotation(id).is_err());
+    assert!(recorder.annotations().is_empty());
+    assert_eq!(read(&folder, "annotations.csv"), saved);
+}
+
+#[test]
+fn errore_di_scrittura_non_ferma_la_registrazione() {
+    let temp = TempDir::new();
+    let mut recorder = ready();
+    let folder = start(&mut recorder, &temp);
+    let id = recorder.annotate(at(3000)).unwrap();
+    let saved = read(&folder, "annotations.csv");
+    // Una cartella al posto del file temporaneo: la scrittura non può riuscire.
+    let temporary = folder.join(".annotations.csv.tmp");
+    std::fs::create_dir(&temporary).unwrap();
+    let error = recorder.annotate(at(3100)).unwrap_err();
+    assert!(error.starts_with("Annotazione non salvata"), "{error}");
+    assert!(recorder.rename_annotation(id, "nome").is_err());
+    assert!(recorder.remove_annotation(id).is_err());
+    assert_eq!(read(&folder, "annotations.csv"), saved);
+    assert_eq!(recorder.annotations().len(), 1);
+    assert_eq!(recorder.annotations()[0].name, "");
+    assert!(recorder.recording() && recorder.failure().is_none());
+    std::fs::remove_dir(&temporary).unwrap();
+    recorder.rename_annotation(id, "nome").unwrap();
+}
