@@ -7,7 +7,7 @@ use jiff::tz::TimeZone;
 use jiff::Timestamp;
 use serde_json::Value;
 use std::fs::{self, File};
-use std::io::{self, BufRead as _, BufReader, BufWriter, Write as _};
+use std::io::{self, BufReader, BufWriter, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::thread::JoinHandle;
@@ -136,7 +136,6 @@ fn copy_csv_files(source: &Path, destination: &Path, offset_ns: i64) -> io::Resu
     Ok(())
 }
 
-/// Stessa lettura di TimeShift.swift: virgolette raddoppiate, a capo CR, LF o CRLF.
 fn copy_csv(source: &Path, destination: &Path, offset_ns: i64) -> io::Result<()> {
     let name = source.file_name().unwrap_or_default().to_string_lossy();
     let mut input = BufReader::with_capacity(BLOCK, File::open(source)?);
@@ -146,64 +145,7 @@ fn copy_csv(source: &Path, destination: &Path, offset_ns: i64) -> io::Result<()>
         offset_ns,
         name: &name,
     };
-    let (mut field, mut row) = (Vec::new(), Vec::new());
-    let (mut quoted, mut quote_seen, mut after_quote, mut skip_lf) = (false, false, false, false);
-    loop {
-        let chunk = input.fill_buf()?;
-        if chunk.is_empty() {
-            break;
-        }
-        for &byte in chunk {
-            if std::mem::take(&mut skip_lf) && byte == b'\n' {
-                continue;
-            }
-            if quoted {
-                if quote_seen {
-                    quote_seen = false;
-                    if byte == b'"' {
-                        field.push(byte);
-                        continue;
-                    }
-                    (quoted, after_quote) = (false, true);
-                } else {
-                    match byte {
-                        b'"' => quote_seen = true,
-                        _ => field.push(byte),
-                    }
-                    continue;
-                }
-            }
-            if after_quote && !matches!(byte, b',' | b'\n' | b'\r') {
-                return Err(invalid(format!("Testo dopo le virgolette in {name}.")));
-            }
-            match byte {
-                b'"' => {
-                    if !field.is_empty() || after_quote {
-                        return Err(invalid(format!("Virgolette fuori posto in {name}.")));
-                    }
-                    quoted = true;
-                }
-                b',' => row.push(std::mem::take(&mut field)),
-                b'\n' | b'\r' => {
-                    row.push(std::mem::take(&mut field));
-                    table.row(&mut row)?;
-                    skip_lf = byte == b'\r';
-                }
-                _ => field.push(byte),
-            }
-            after_quote = false;
-        }
-        let length = chunk.len();
-        input.consume(length);
-    }
-    if quoted && !quote_seen {
-        return Err(invalid(format!("Virgolette non chiuse in {name}.")));
-    }
-    // Ultima riga senza a capo, oppure file vuoto (che non ha intestazione).
-    if !field.is_empty() || !row.is_empty() || table.header.is_empty() {
-        row.push(field);
-        table.row(&mut row)?;
-    }
+    crate::csv::read(&mut input, &name, &mut |row| table.row(row))?;
     table.output.into_inner()?.sync_all()
 }
 
@@ -216,13 +158,8 @@ struct Table<'a> {
 }
 
 impl Table<'_> {
-    fn row(&mut self, row: &mut Vec<Vec<u8>>) -> io::Result<()> {
+    fn row(&mut self, mut fields: Vec<String>) -> io::Result<()> {
         let name = self.name;
-        let mut fields = row
-            .drain(..)
-            .map(String::from_utf8)
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(|_| invalid(format!("Testo non UTF-8 in {name}.")))?;
         if self.header.is_empty() {
             if !fields.iter().any(|h| h.ends_with("_unix_ns")) {
                 return Err(invalid(format!("Nessuna colonna di orari in {name}.")));

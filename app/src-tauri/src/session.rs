@@ -23,7 +23,7 @@ pub enum Stream {
 }
 
 /// Nome e intestazione, nell'ordine di `Stream`.
-const STREAMS: [(&str, &str); 6] = [
+pub(crate) const STREAMS: [(&str, &str); 6] = [
     ("ecg", "timestamp_unix_ns,timestamp_utc,polar_timestamp_ns,ecg_uv,ecg_mv,frame_received_unix_ns,connection_segment,timestamp_method"),
     ("rr", "timestamp_unix_ns,timestamp_utc,rr_raw_1_1024_s,rr_ms,hr_bpm,received_unix_ns,sensor_contact,screen_accepted,screen_reason,connection_segment,timestamp_method"),
     ("hr", "timestamp_unix_ns,timestamp_utc,hr_bpm,sensor_contact,connection_segment,timestamp_method"),
