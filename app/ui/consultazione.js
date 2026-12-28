@@ -17,28 +17,33 @@
     "Chiusa per errore di scrittura",
   ]);
 
-  let host = {
-    isActive: () => false,
-    showArea: () => {},
-    recordingDuration: () => null,
-  };
-
   let listing = null;
   let listingLoaded = false;
-  let listingDirty = false;
-  let sessionState = null; // null | { loading: true, hint } | { loading: false, detail, chart, fullRange }
-  let activeView = "grafici";
+  // La sessione aperta (o in caricamento) e la schermata dell'elenco sono cose distinte.
+  let sessionState = null; // null | { loading: true, hint } | { loading: false, detail, chart }
+  let viewingList = false;
+  // La sessione che tiene il motore: dopo un'apertura fallita si torna a questa.
+  let stored = { seq: 0, state: null };
   let hrvMetric = "rmssd";
   let hrvFiltered = true;
   let hrvTableVisible = true;
-
+  let chartDrawer = null;
   let listSeq = 0;
   let openSeq = 0;
   let chartSeq = 0;
-  let chartDrawer = null;
+  let choosing = false;
+  // Dall'ultimo aggiornamento della registrazione.
+  let registration = null;
+  let recordingKey;
+  let liveCell = null;
 
   function text(el, value) {
     if (el.textContent !== value) el.textContent = value;
+  }
+
+  // Riscrivere lo stesso valore sarebbe comunque una modifica della pagina.
+  function hide(el, hidden) {
+    if (el.hidden !== hidden) el.hidden = hidden;
   }
 
   function clearError() {
@@ -111,8 +116,25 @@
     text($("sessione-stato"), sessionStatusLabel(d));
   }
 
+  const isActive = () => !$("area-consultazione").hidden;
+  const showingList = () => sessionState === null || viewingList;
+  const liveDuration = () =>
+    registration?.attiva && registration.durata !== null ? duration(registration.durata) : null;
+  const liveText = () => (liveDuration() ? `${liveDuration()}, in corso` : "in corso");
+
+  function showArea(name) {
+    const cons = name === "consultazione";
+    $("area-consultazione").hidden = !cons;
+    $("area-registrazione").hidden = cons;
+    for (const area of ["registrazione", "consultazione"]) {
+      if (area === name) $(`nav-${area}`).setAttribute("aria-current", "page");
+      else $(`nav-${area}`).removeAttribute("aria-current");
+    }
+    window.scrollTo(0, 0);
+  }
+
   function updateVisibility() {
-    const inSession = sessionState !== null;
+    const inSession = !showingList();
     $("cons-viste").hidden = !inSession;
     $("cons-dettaglio").hidden = !inSession;
     $("cons-nessuna").hidden = inSession || !listingLoaded || listing !== null;
@@ -143,7 +165,11 @@
     text($("cons-ultima"), lastText);
     text($("cons-elenco-cartella"), listing.cartella);
 
-    const recDur = host.recordingDuration();
+    // Le righe si ricreano: il focus resta sulla stessa sessione.
+    const focused = $("cons-righe").contains(document.activeElement)
+      ? document.activeElement.dataset.nome
+      : null;
+    liveCell = null;
     const rows = listing.sessioni.map((riga) => {
       const tr = document.createElement("tr");
 
@@ -158,12 +184,13 @@
       }
       tr.append(th);
 
-      let durText = riga.durata ?? "non disponibile";
+      const durationCell = tr.insertCell();
       if (riga.stato === "In registrazione") {
-        const liveDur = riga.durata ?? recDur;
-        durText = liveDur ? `${liveDur}, in corso` : "in corso";
+        liveCell = durationCell;
+        durationCell.textContent = liveText();
+      } else {
+        durationCell.textContent = riga.durata ?? "non disponibile";
       }
-      tr.insertCell().textContent = durText;
       tr.insertCell().textContent = riga.stato;
       tr.insertCell().textContent = riga.note.length ? riga.note.join(", ") : "-";
 
@@ -172,6 +199,7 @@
       btn.type = "button";
       btn.textContent = "Apri";
       btn.disabled = !riga.apribile;
+      btn.dataset.nome = riga.nome;
       btn.setAttribute(
         "aria-label",
         riga.data ? `Apri la sessione del ${riga.data}` : `Apri la sessione ${riga.nome}`,
@@ -181,11 +209,14 @@
       return tr;
     });
     $("cons-righe").replaceChildren(...rows);
+    if (focused) {
+      [...$("cons-righe").querySelectorAll("button")].find((b) => b.dataset.nome === focused)?.focus();
+    }
   }
 
   function focusCurrentRoot() {
-    if (!host.isActive()) return;
-    if (sessionState) {
+    if (!isActive()) return;
+    if (!showingList()) {
       $("cons-titolo").focus();
     } else if (!listingLoaded) {
       $("cons-titolo-pagina").focus();
@@ -199,7 +230,6 @@
   }
 
   function setActiveView(view) {
-    activeView = view;
     const isCharts = view === "grafici";
     $("vista-grafici").setAttribute("aria-pressed", String(isCharts));
     $("vista-eventi").setAttribute("aria-pressed", String(!isCharts));
@@ -365,12 +395,14 @@
       text($("cons-interruzioni"), "In caricamento");
       $("cons-in-totale-box").hidden = true;
 
+      for (const id of ["vista-grafici", "vista-eventi"]) $(id).disabled = true;
       setActiveView("grafici");
       renderCharts();
       return;
     }
 
     const d = sessionState.detail;
+    for (const id of ["vista-grafici", "vista-eventi"]) $(id).disabled = false;
     $("cons-stato").className =
       d.livello === "warn" ? "msg stato-pannello warn" : "msg stato-pannello";
     $("cons-giorno").hidden = !d.giorno;
@@ -433,6 +465,13 @@
     text($("cons-in-totale"), d.in_totale ?? "");
 
     renderEventsAndNotes(d);
+    if (sessionState.chart) {
+      updateIntervalControls(sessionState.chart, sessionState.range.da === null);
+    } else {
+      $("cons-errore-intervallo").hidden = true;
+      $("cons-da").value = d.inizio;
+      $("cons-a").value = d.fine;
+    }
     renderCharts();
   }
 
@@ -459,6 +498,7 @@
 
   async function loadChart(da, a) {
     if (!sessionState || sessionState.loading) return;
+    const state = sessionState;
     const oSeq = openSeq;
     const cSeq = ++chartSeq;
     try {
@@ -472,123 +512,228 @@
       if (oSeq !== openSeq || cSeq !== chartSeq) return;
       $("cons-errore-intervallo").hidden = true;
       text($("cons-errore-intervallo"), "");
-      sessionState.chart = chart;
-      if (da === null && a === null) {
-        sessionState.fullRange = { da_ms: chart.da_ms, a_ms: chart.a_ms };
-      }
+      state.chart = chart;
+      state.range = { da, a };
+      if (da === null && a === null) state.fullRange = { da_ms: chart.da_ms, a_ms: chart.a_ms };
       updateIntervalControls(chart, da === null && a === null);
       renderCharts();
     } catch (err) {
       if (oSeq !== openSeq || cSeq !== chartSeq) return;
-      const msg = String(err);
-      if (!msg || msg === SUPERSEDED) return;
-      if ($("cons-intervallo-attivo").hidden) {
-        showError(msg);
+      if (state.chart === null) {
+        showError(err);
       } else {
         $("cons-errore-intervallo").hidden = false;
-        text($("cons-errore-intervallo"), msg);
+        text($("cons-errore-intervallo"), String(err));
       }
     }
   }
 
-  async function refreshListing({ focus = false } = {}) {
+  function render() {
+    renderSidebar();
+    if (sessionState) renderDetail();
+    renderListing();
+  }
+
+  async function refreshListing() {
     const seq = ++listSeq;
     try {
       const res = await invoke("list_sessions");
       if (seq !== listSeq) return;
-      clearError();
       listing = res;
-      listingLoaded = true;
-      listingDirty = false;
-      renderListing();
-      if (focus) focusCurrentRoot();
     } catch (err) {
-      if (seq !== listSeq) return;
-      listingLoaded = true;
-      renderListing();
+      if (seq !== listSeq || String(err) === SUPERSEDED) return;
+      listing = null;
       showError(err);
     }
+    listingLoaded = true;
+    renderListing();
   }
 
   async function chooseSessions(zip) {
-    const seq = ++listSeq;
+    if (choosing) return;
+    choosing = true;
     try {
       const res = await invoke("choose_sessions", { zip });
-      if (seq !== listSeq || res === null) return;
+      // Annullata: l'elenco eventualmente in arrivo resta valido.
+      if (res === null) return;
+      ++listSeq;
       clearError();
       listing = res;
       listingLoaded = true;
-      listingDirty = false;
-      if (sessionState !== null) {
-        ++openSeq;
-        ++chartSeq;
-        sessionState = null;
-        renderSidebar();
-      }
+      viewingList = true;
       renderListing();
       focusCurrentRoot();
     } catch (err) {
-      if (seq !== listSeq) return;
+      showError(err);
+    } finally {
+      choosing = false;
+    }
+  }
+
+  // Vince sempre l'ultimo comando: una risposta superata non cambia la schermata.
+  async function openWith(hint, command, args) {
+    clearError();
+    const seq = ++openSeq;
+    ++chartSeq;
+    sessionState = { loading: true, hint };
+    viewingList = false;
+    renderSidebar();
+    renderDetail();
+    $("cons-titolo").focus();
+    let state = null;
+    let failure = null;
+    try {
+      const detail = await invoke(command, args);
+      state = { loading: false, detail, chart: null, range: { da: null, a: null }, fullRange: null };
+      // Il motore l'ha aperta anche se intanto la pagina ha chiesto altro.
+      if (seq > stored.seq) stored = { seq, state };
+    } catch (err) {
+      failure = String(err);
+    }
+    if (seq !== openSeq) return;
+    if (state) {
+      sessionState = state;
+      renderSidebar();
+      renderDetail();
+    } else {
+      sessionState = stored.state;
+      viewingList = true;
+      render();
+      await refreshListing();
+      if (seq !== openSeq) return;
+      if (failure !== SUPERSEDED) showError(failure);
+      focusCurrentRoot();
+    }
+    if (sessionState && !sessionState.chart) await loadChart(null, null);
+  }
+
+  const openSession = (riga) => openWith(riga, "open_session", { id: riga.id });
+
+  function openLast() {
+    showArea("consultazione");
+    return openWith(null, "open_last");
+  }
+
+  function returnToList() {
+    clearError();
+    viewingList = true;
+    render();
+    focusCurrentRoot();
+    refreshListing();
+  }
+
+  async function closeSession() {
+    clearError();
+    stored = { seq: ++openSeq, state: null };
+    ++chartSeq;
+    sessionState = null;
+    viewingList = false;
+    showArea("consultazione");
+    render();
+    focusCurrentRoot();
+    try {
+      await invoke("close_session");
+    } catch (err) {
+      showError(err);
+    }
+    await refreshListing();
+  }
+
+  function enter() {
+    showArea("consultazione");
+    viewingList = false;
+    clearError();
+    render();
+    refreshListing();
+  }
+
+  async function reveal(command) {
+    clearError();
+    try {
+      await invoke(command);
+    } catch (err) {
       showError(err);
     }
   }
 
-  async function finishOpen(seq, promise) {
-    try {
-      const detail = await promise;
-      if (seq !== openSeq) return;
-      clearError();
-      sessionState = { loading: false, detail, chart: null, fullRange: null };
-      renderSidebar();
-      renderDetail();
-      await loadChart(null, null);
-      if (seq !== openSeq) return;
-      if (host.isActive()) $("cons-titolo").focus();
-    } catch (err) {
-      if (seq !== openSeq) return;
-      const msg = String(err);
-      if (msg === SUPERSEDED) return;
-      sessionState = null;
-      renderSidebar();
-      renderListing();
-      if (!listingLoaded) await refreshListing();
-      showError(msg);
-      focusCurrentRoot();
+  // L'avviso di ciò che succede in Registrazione, visibile da Consultazione.
+  function banner(view) {
+    const r = view.registrazione;
+    const autoStop = !r.attiva && view.collegamento === "chiusa";
+    const copyFailed = r.copie_fallite.length > 0;
+    const shown = r.attiva || autoStop || r.errore !== null || copyFailed;
+    const box = $("avviso-registrazione");
+    const hadFocus = box.contains(document.activeElement);
+    hide(box, !shown);
+    if (!shown) {
+      if (hadFocus) $("cons-titolo-pagina").focus();
+      return;
+    }
+    const problem = r.attiva && (view.stato.livello !== "info" || r.non_valido_s !== null);
+    let title = "Registrazione in corso";
+    if (!r.attiva && autoStop) {
+      title = view.stato.titolo;
+    } else if (!r.attiva && r.errore !== null) {
+      // L'errore resta fino al prossimo avvio, il titolo dello stato no.
+      title = r.scritta ? "Registrazione fermata: errore di scrittura" : "Errore di scrittura";
+    } else if (!r.attiva) {
+      title = "Sessione salvata, copia con scarto non riuscita";
+    } else if (problem && view.stato.titolo !== title) {
+      title = `${title} - ${view.stato.titolo}`;
+    }
+    text($("avviso-reg-titolo"), title);
+    const lines = [
+      ["avviso-reg-durata", r.attiva && r.durata !== null ? `Durata ${duration(r.durata)}` : ""],
+      ["avviso-reg-scarto", r.attiva && r.scarto !== null ? `Scarto ${signed(r.scarto)}` : ""],
+      ["avviso-reg-dettaglio", r.attiva ? (problem ? countdown(r) : "") : (r.errore ?? "")],
+    ];
+    for (const [id, value] of lines) {
+      hide($(id), !value);
+      text($(id), value);
     }
   }
 
-  async function openSession(riga) {
-    clearError();
-    const seq = ++openSeq;
-    ++chartSeq;
-    sessionState = { loading: true, hint: riga };
-    renderSidebar();
-    renderDetail();
-    if (host.isActive()) $("cons-titolo").focus();
-    await finishOpen(seq, invoke("open_session", { id: riga.id }));
+  // Ogni 200 ms: tocca solo l'avviso e la durata della riga in registrazione.
+  function tick(view) {
+    registration = view.registrazione;
+    banner(view);
+    if (liveCell) text(liveCell, liveText());
+    // Avvio, stop e copia creata cambiano le cartelle: l'elenco si rilegge.
+    const key = `${registration.attiva}|${registration.copia?.esito}`;
+    if (recordingKey !== undefined && key !== recordingKey && listingLoaded) refreshListing();
+    recordingKey = key;
   }
 
-  async function openLast() {
-    clearError();
-    host.showArea("consultazione");
-    const seq = ++openSeq;
-    ++chartSeq;
-    sessionState = { loading: true, hint: null };
-    renderSidebar();
-    renderDetail();
-    $("cons-titolo").focus();
-    await finishOpen(seq, invoke("open_last"));
+  $("nav-consultazione").addEventListener("click", enter);
+  $("nav-registrazione").addEventListener("click", () => showArea("registrazione"));
+  $("vai-registrazione").addEventListener("click", () => {
+    showArea("registrazione");
+    $("titolo").focus();
+  });
+  $("apri-consultazione").addEventListener("click", openLast);
+  $("chiudi-sessione").addEventListener("click", closeSession);
+  $("cons-torna-elenco").addEventListener("click", returnToList);
+  for (const where of ["nessuna", "vuota", "elenco", "dettaglio"]) {
+    $(`cons-apri-cartella-${where}`).addEventListener("click", () => chooseSessions(false));
+    $(`cons-apri-zip-${where}`).addEventListener("click", () => chooseSessions(true));
+  }
+  $("cons-mostra-cartella-elenco").addEventListener("click", () => reveal("reveal_sessions_folder"));
+  $("cons-mostra-sessione").addEventListener("click", () => reveal("reveal_session"));
+  $("vista-grafici").addEventListener("click", () => setActiveView("grafici"));
+  $("vista-eventi").addEventListener("click", () => setActiveView("eventi"));
+  $("cons-hrv-toggle").addEventListener("click", () => {
+    hrvTableVisible = !hrvTableVisible;
+    $("cons-hrv-tabella-box").hidden = !hrvTableVisible;
+    $("cons-hrv-toggle").setAttribute("aria-expanded", String(hrvTableVisible));
+    text($("cons-hrv-toggle"), hrvTableVisible ? "Nascondi tabella" : "Mostra tabella");
+  });
+  for (const id of ["cons-hrv-valore", "cons-hrv-filtrati"]) {
+    $(id).addEventListener("change", () => {
+      hrvMetric = $("cons-hrv-valore").value;
+      hrvFiltered = $("cons-hrv-filtrati").value === "true";
+      if (sessionState?.range) loadChart(sessionState.range.da, sessionState.range.a);
+    });
   }
 
-  async function returnToList() {
-    clearError();
-    ++openSeq;
-    ++chartSeq;
-    // "Torna all'elenco" leaves the session open in Rust and in the sidebar?
-    // Wait: brief chapter 4 says "'Torna all'elenco' e 'Apri cartella...' mostrano l'elenco
-    // e lasciano aperta la sessione corrente finché non se ne sceglie un'altra."
-    // Let's handle viewing the list while keeping session open if already loaded!
-    // Wait: in `updateVisibility()`, `inSession` was checking `sessionState !== null`.
-    // Let's keep `viewingList` distinct from `sessionState`!
-  }
+  window.consultazione = { tick };
 })();

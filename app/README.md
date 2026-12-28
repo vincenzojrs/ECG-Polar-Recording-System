@@ -1,6 +1,6 @@
 # PolarPAP 2.0 (in sviluppo)
 
-App Tauri che collega un Polar H10, mostra ECG, battito, contatto e batteria e registra negli stessi file di PolarPAP (`schema_version` 1). PolarPAP (cartella principale della repository) resta in uso finché questa app non raggiunge la parità. Non è per diagnosi.
+App Tauri che collega un Polar H10, mostra ECG, battito, contatto e batteria e registra negli stessi file di PolarPAP (`schema_version` 1). In Consultazione rilegge le sessioni registrate, da cartella o da archivio ZIP, senza modificare nessun file. PolarPAP (cartella principale della repository) resta in uso finché questa app non raggiunge la parità. Non è per diagnosi.
 
 La versione Windows si compila nei controlli automatici ma **non è provata**.
 
@@ -69,6 +69,16 @@ Le annotazioni ("Segna adesso", nome facoltativo) si salvano dal vivo in `annota
 
 La copia sposta tutti gli orari e non filtra gli R-R. Se la copia fallisce (per esempio disco pieno) l'originale resta intatto e compare "Sessione salvata, copia con scarto non riuscita" con il nome della sessione; l'avviso resta fino alla chiusura dell'app. Se succede dopo "Ferma e chiudi", l'app resta aperta: la chiusura successiva esce.
 
+## Prova della consultazione
+
+1. Apri "Consultazione": compare l'elenco della cartella delle registrazioni. "Apri cartella..." e "Apri ZIP..." ne scelgono un'altra; "Mostra nella cartella" la apre nel Finder.
+2. Apri una sessione completata: controlla giorno, durata, battito medio, interruzioni e la vista "Eventi e annotazioni". La barra laterale mostra la sessione aperta.
+3. "Torna all'elenco" la lascia aperta: la voce "Consultazione" del menu riporta lì. "Chiudi sessione" la chiude.
+4. Apri uno ZIP di una sessione (per esempio creato dal Finder con "Comprimi"): compare "Da ZIP".
+5. Forza l'uscita durante una registrazione, riapri l'app e apri quella sessione: "Sessione interrotta", con l'ora dell'ultimo dato scritto.
+6. Durante una registrazione apri "Consultazione": in alto compaiono stato, durata, scarto e "Vai alla registrazione"; la sessione in corso non si apre.
+7. Dopo "Ferma registrazione" premi "Apri in Consultazione": si apre la sessione appena chiusa.
+
 ## Limiti
 
 Uguali a PolarPAP:
@@ -83,3 +93,4 @@ Solo di questa app:
 - Se la copia è in corso, l'uscita aspetta che finisca: senza conferma (nessuna registrazione, o "Esci" dal Dock) la finestra può non rispondere per qualche secondo e un fallimento non viene mostrato. Un'uscita forzata può lasciare una cartella nascosta `.PolarPAP-shift-*` incompleta; l'originale resta intatto.
 - Una copia non riuscita non si può ripetere da questa app: si crea con l'area Shift di PolarPAP, senza le annotazioni.
 - Se dei battiti si perdono con il collegamento attivo, quelli successivi hanno un orario stimato in anticipo di quanto è lungo il vuoto. Se il ritardo supera 1,5 secondi per almeno 5 secondi, l'orario viene riancorato all'arrivo; uno scarto più piccolo (per esempio un solo battito perso) può restare fino alla riconnessione. Una differenza tra battiti successivi può scavalcare il vuoto ed entrare nell'HRV.
+- Una registrazione avviata da PolarPAP nella stessa cartella non è riconosciuta come in corso: Consultazione la mostra "Interrotta" (la legge soltanto).

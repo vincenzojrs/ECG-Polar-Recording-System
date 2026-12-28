@@ -61,7 +61,8 @@ button:disabled, select:disabled, input:disabled, fieldset:disabled select, fiel
 /* Pannello principale e annotazione: affiancati se c'è spazio, come nel wireframe. */
 .testa { display: flex; flex-wrap: wrap; gap: var(--spazio-4); margin-bottom: var(--spazio-4); }
 .testa > * { margin: 0; min-width: 0; }
-#annotazione, .fianco { flex: 1 1 320px; display: flex; flex-direction: column; gap: var(--spazio-3); }
+#annotazione, .fianco { flex: 1 1 320px; }
+.fianco { display: flex; flex-direction: column; gap: var(--spazio-3); }
 .spento { border-style: dashed; background: var(--superficie-quieta); color: var(--testo-secondario); box-shadow: none; }
 #segna { width: 100%; margin-top: var(--spazio-2); }
 /* L'elenco scorre nel riquadro: una notte di note non allunga il pannello accanto. */
@@ -82,7 +83,7 @@ button:disabled, select:disabled, input:disabled, fieldset:disabled select, fiel
 .forte, .dati dd { font-weight: 600; font-variant-numeric: tabular-nums; }
 .dati .big { font-size: 16px; line-height: 24px; letter-spacing: 0; }
 .titolo-grafico { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--spazio-1) var(--spazio-4); margin-bottom: var(--spazio-2); }
-.titolo-grafico h2, .titolo-grafico h3, .titolo-grafico p { margin: 0; }
+.titolo-grafico h2, .titolo-grafico h3, #area-consultazione .titolo-grafico p { margin: 0; }
 td:first-child { white-space: nowrap; }
 .table-wrap { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
@@ -93,6 +94,10 @@ thead th { background: var(--superficie-quieta); font-size: 14px; }
 tbody td, tbody th[scope="row"] { font-weight: 400; }
 .riga-data { display: block; font-weight: 600; }
 .col-nota { display: block; font-weight: 400; }
+/* A 900 px le colonne sono strette: le parole non si spezzano. */
+.tabella-sessioni :is(th, td), .tabella-hrv :is(th, td), .tabella-eventi :is(th, td) { overflow-wrap: normal; }
+.tabella-annotazioni th[scope="row"], .tabella-annotazioni td:nth-child(2) { white-space: nowrap; }
+.tabella-hrv :is(th, td) { padding-left: var(--spazio-1); padding-right: var(--spazio-1); font-size: 14px; }
 .row { display: flex; flex-wrap: wrap; gap: var(--spazio-2) var(--spazio-4); align-items: center; }
 .big { font-size: 28px; line-height: 36px; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 .soft { color: var(--testo-secondario); font-size: 14px; font-variant-numeric: tabular-nums; }
@@ -116,6 +121,8 @@ dialog dd { margin-bottom: var(--spazio-3); }
 .viste button[aria-pressed="true"] { background: var(--accento-tenue); color: var(--accento-forte); border-color: var(--accento-contorno); font-weight: 600; }
 .vuoto { display: flex; flex-direction: column; align-items: flex-start; gap: var(--spazio-3); padding: var(--spazio-7) var(--spazio-6); }
 .vuoto h2 { font-size: 24px; line-height: 32px; margin: 0; }
+#cons-intervallo-attivo { display: flex; flex-direction: column; gap: var(--spazio-3); }
+#cons-intervallo-attivo p { margin: 0; }
 .intervallo-campi { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr); gap: var(--spazio-2); }
 .intervallo-campi label, .hrv-controlli label { display: flex; flex-direction: column; gap: var(--spazio-1); font-size: 14px; color: var(--testo-secondario); min-width: 0; }
 .intervallo-campi select, .intervallo-campi input, .hrv-controlli select { width: 100%; min-width: 0; margin: 0; }
@@ -124,3 +131,8 @@ dialog dd { margin-bottom: var(--spazio-3); }
 .cons-hrv-testa { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--spazio-2); margin-bottom: var(--spazio-3); }
 .cons-hrv-testa h2 { margin: 0; }
 #cons-hrv-nota { margin-top: var(--spazio-2); }
+/* Alla larghezza minima la tabella HRV, di otto colonne, sta nel riquadro senza scorrere. */
+@media (max-width: 1000px) {
+  #cons-hrv-scheda { padding-left: var(--spazio-3); padding-right: var(--spazio-3); }
+  .tabella-hrv :is(th, td) { padding-left: 3px; padding-right: 3px; font-size: 13px; }
+}
