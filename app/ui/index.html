@@ -43,14 +43,21 @@
           <p id="conteggi" class="soft"></p>
         </div>
         <div class="esiti">
-          <p id="segnale" class="msg warn" role="status" hidden></p>
+          <p id="segnale" class="msg warn" hidden></p>
           <p id="avviso" class="msg warn" role="status" hidden></p>
           <p id="errore-file" class="msg alert" role="alert" hidden></p>
           <div id="esito" class="msg path" role="status" hidden>
             <strong>Registrazione terminata</strong>
             <p>La sessione è completata e salvata.</p>
             <p id="originale"></p>
+            <button id="mostra-originale" type="button">Mostra originale nella cartella</button>
             <p id="copia" hidden></p>
+            <button id="mostra-copia" type="button" hidden>Mostra copia nella cartella</button>
+          </div>
+          <div id="scritta" class="msg path" hidden>
+            <strong>Cartella con i dati scritti</strong>
+            <p id="scritta-percorso"></p>
+            <button id="mostra-scritta" type="button">Mostra nella cartella</button>
           </div>
           <div id="copia-fallita" class="msg alert path" role="alert" hidden>
             <strong>Sessione salvata, copia con scarto non riuscita</strong>
@@ -91,9 +98,11 @@
       <section id="riquadro-cartella" class="card">
         <h2>Cartella</h2>
         <p id="cartella" class="forte path"></p>
-        <p id="cartella-nota" class="soft">Qui viene salvata la sessione.</p>
+        <p id="cartella-nota" class="soft"></p>
         <div id="comandi-cartella" class="row">
-          <button id="scegli" type="button">Scegli cartella</button>
+          <button id="scegli" type="button">Scegli cartella...</button>
+          <button id="cambia" type="button" hidden>Cambia cartella</button>
+          <button id="mostra-cartella" type="button" hidden>Mostra nella cartella</button>
         </div>
       </section>
     </div>
@@ -144,6 +153,23 @@
 
     <p class="soft">Registrazione personale esplorativa: battiti NN non verificati, non per diagnosi.</p>
   </main>
+
+  <dialog id="finestra-cartella" aria-labelledby="titolo-finestra">
+    <h2 id="titolo-finestra">Vuoi cambiare cartella?</h2>
+    <dl>
+      <dt id="etichetta-attuale"></dt>
+      <dd id="cartella-attuale" class="forte path"></dd>
+      <dt>Nuova cartella</dt>
+      <dd id="cartella-nuova" class="forte path" role="status"></dd>
+    </dl>
+    <button id="sfoglia" type="button">Sfoglia...</button>
+    <label class="spunta"><input id="predefinita" type="checkbox"> Rendila predefinita</label>
+    <p class="soft">Senza la spunta vale solo per la prossima registrazione.</p>
+    <div class="row">
+      <button id="annulla-cartella" type="button">Annulla</button>
+      <button id="conferma-cartella" type="button" class="main" disabled>Cambia cartella</button>
+    </div>
+  </dialog>
   <script src="app.js"></script>
 </body>
 </html>

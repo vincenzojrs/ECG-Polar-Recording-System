@@ -9,6 +9,7 @@ use btleplug::api::{
 use btleplug::platform::{Adapter, Manager, Peripheral, PeripheralId};
 use futures::StreamExt;
 use polarpap::arrivals::Arrivals;
+use polarpap::folder;
 use polarpap::pmd::{Pmd, STOP_ECG};
 use polarpap::quality::Reason;
 use polarpap::recorder::{Action, Recorder};
@@ -59,6 +60,22 @@ fn status(livello: &'static str, titolo: &'static str, testo: impl Into<String>)
     }
 }
 
+/// Il punto del collegamento, come valore: il titolo a video può cambiare.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Phase {
+    /// Nessun collegamento: ricerca, scelta, scollegata.
+    #[default]
+    Altro,
+    Preparazione,
+    Calibrazione,
+    Ecg,
+    EcgInterrotto,
+    Riconnessione,
+    /// Appena dopo lo stop automatico.
+    Chiusa,
+}
+
 #[derive(Clone, Serialize)]
 pub struct Device {
     id: String,
@@ -70,6 +87,7 @@ pub struct Device {
 #[derive(Clone, Serialize)]
 pub struct View {
     stato: Status,
+    collegamento: Phase,
     // Un avviso per tipo di pacchetto: il primo valido toglie solo il proprio.
     errore_ecg: Option<&'static str>,
     errore_battito: Option<&'static str>,
@@ -88,6 +106,7 @@ impl View {
     fn new(stato: Status) -> Self {
         Self {
             stato,
+            collegamento: Phase::Altro,
             errore_ecg: None,
             errore_battito: None,
             ricerca: false,
@@ -126,7 +145,17 @@ struct Inner {
     /// Il motore chiede di rifare il collegamento (ECG o battito fermi).
     reconnect: bool,
     device_id: String,
-    folder: Option<PathBuf>,
+    /// Dove sta `preferenze.json`; senza, la scelta non si salva.
+    config_dir: Option<PathBuf>,
+    default_folder: Option<PathBuf>,
+    /// Scelta valida solo per la prossima registrazione.
+    next_folder: Option<PathBuf>,
+    /// Scelta nella finestra di sistema, non ancora confermata.
+    picked: Option<PathBuf>,
+    /// La cartella della registrazione in corso o dell'ultima.
+    used_folder: Option<PathBuf>,
+    /// Perché il collegamento è caduto l'ultima volta.
+    lost_reason: String,
     /// Perché l'ultima registrazione si è chiusa da sola; fino alla successiva.
     notice: Option<String>,
     /// Scarto dell'orologio PAP dell'ultima registrazione avviata.
@@ -136,6 +165,74 @@ struct Inner {
 }
 
 impl Inner {
+    /// La scelta per la sola prossima registrazione, finché la cartella esiste.
+    fn next_folder(&self) -> Option<&PathBuf> {
+        self.next_folder.as_ref().filter(|folder| folder.is_dir())
+    }
+
+    /// Dove andrà la prossima registrazione; `None` se non scelta o non più raggiungibile.
+    fn folder(&self) -> Option<PathBuf> {
+        let default = || {
+            self.default_folder
+                .as_ref()
+                .filter(|folder| folder.is_dir())
+        };
+        self.next_folder().or_else(default).cloned()
+    }
+
+    /// Durante la registrazione quella in uso, altrimenti la scelta.
+    fn shown_folder(&self) -> Option<PathBuf> {
+        if self.recorder.recording() {
+            self.used_folder.clone()
+        } else {
+            self.folder()
+        }
+    }
+
+    /// Lo stato a video: quello del collegamento, sostituito da quello della
+    /// registrazione quando dice di più.
+    fn shown_status(&self) -> Status {
+        let recorder = &self.recorder;
+        let recording = recorder.recording();
+        match self.view.collegamento {
+            Phase::Riconnessione if recording => status(
+                "alert",
+                "Collegamento perso: riconnessione in corso",
+                format!(
+                    "{} La registrazione continua. I dati mancanti restano vuoti. Lo stop automatico vale anche con la fascia disconnessa.",
+                    self.lost_reason
+                ),
+            ),
+            Phase::EcgInterrotto if recording => status(
+                "alert",
+                "ECG interrotto",
+                "Nessun ECG da più di 3 secondi. La registrazione continua, il tratto resta vuoto.",
+            ),
+            Phase::Ecg | Phase::Altro if recording => signal_status(recorder),
+            Phase::Ecg | Phase::Altro if !self.view.ricerca && recorder.is_connected() => {
+                if let Some((ns, _)) = recorder.write_failure() {
+                    status(
+                        "alert",
+                        "Registrazione fermata: errore di scrittura",
+                        format!(
+                            "Impossibile scrivere nella cartella alle {}. La fascia resta collegata. Conserva la cartella della sessione e controlla lo spazio libero su disco.",
+                            local_time(ns)
+                        ),
+                    )
+                } else if recorder.can_start() && self.folder().is_none() {
+                    status(
+                        "warn",
+                        "Scegli la cartella",
+                        "La fascia è pronta. Per avviare serve una cartella dove salvare la sessione.",
+                    )
+                } else {
+                    self.view.stato.clone()
+                }
+            }
+            _ => self.view.stato.clone(),
+        }
+    }
+
     fn begin(&mut self) -> (u64, Receiver<()>) {
         let (sender, receiver) = channel(1);
         self.stop = Some(sender);
@@ -162,7 +259,12 @@ impl Default for App {
                 recorder: Recorder::default(),
                 reconnect: false,
                 device_id: String::new(),
-                folder: None,
+                config_dir: None,
+                default_folder: None,
+                next_folder: None,
+                picked: None,
+                used_folder: None,
+                lost_reason: String::new(),
                 notice: None,
                 offset_ns: 0,
                 closed: None,
@@ -178,12 +280,20 @@ pub struct Registration {
     attiva: bool,
     pronta: bool,
     cartella: Option<String>,
+    /// La cartella vale solo per la prossima registrazione (o per quella in corso).
+    solo_prossima: bool,
     durata: Option<i64>,
     campioni: u64,
     battiti: u64,
     errore: Option<String>,
     segnale: Option<&'static str>,
     avviso: Option<String>,
+    /// Secondi del conteggio verso lo stop automatico.
+    non_valido_s: Option<i64>,
+    /// Secondi di segnale buono che non hanno ancora azzerato il conteggio.
+    buono_da_s: Option<i64>,
+    /// La cartella con i dati scritti prima di un errore di scrittura.
+    scritta: Option<String>,
     /// Secondi di scarto della registrazione in corso.
     scarto: Option<i64>,
     originale: Option<String>,
@@ -233,6 +343,7 @@ fn event_text(name: &str, detail: &str) -> &'static str {
         .find(|r| detail.starts_with(&format!("reason={};", r.as_str())))
         .map_or("", reason_text),
         "auto_stop" => "15 minuti senza dati validi",
+        "write_error" => "Impossibile scrivere nella cartella",
         _ => "",
     }
 }
@@ -309,15 +420,24 @@ impl App {
             }
         });
         let session = recorder.last_session();
+        let now = self.clock.now();
+        let mut view = inner.view.clone();
+        view.stato = inner.shown_status();
+        // Finché il titolo è quello dello stop automatico l'avviso lo ripeterebbe.
+        let notice = inner.notice.clone();
+        let avviso = notice.filter(|_| view.collegamento != Phase::Chiusa);
         Snapshot {
-            view: inner.view.clone(),
+            view,
             registrazione: Registration {
                 attiva: recorder.recording(),
                 pronta: recorder.can_start(),
-                cartella: inner.folder.as_ref().map(|f| f.display().to_string()),
-                durata: recorder
-                    .elapsed_s(self.clock.now())
-                    .or(session.map(|s| s.1)),
+                cartella: inner.shown_folder().map(|f| f.display().to_string()),
+                solo_prossima: if recorder.recording() {
+                    inner.used_folder != inner.default_folder
+                } else {
+                    inner.next_folder().is_some()
+                },
+                durata: recorder.elapsed_s(now).or(session.map(|s| s.1)),
                 inizio_ms: session.map(|s| s.0 / 1_000_000),
                 eventi: recorder
                     .recent_events()
@@ -340,7 +460,12 @@ impl App {
                 battiti: recorder.beats(),
                 errore,
                 segnale: recorder.signal_problem().map(reason_text),
-                avviso: inner.notice.clone(),
+                avviso,
+                non_valido_s: recorder.invalid_s(now),
+                buono_da_s: recorder.good_s(),
+                scritta: recorder
+                    .write_failure()
+                    .map(|(_, folder)| folder.display().to_string()),
                 scarto: recorder
                     .recording()
                     .then_some(inner.offset_ns / 1_000_000_000),
@@ -359,14 +484,61 @@ impl App {
         }
     }
 
-    pub fn has_folder(&self) -> bool {
-        self.lock().folder.is_some()
+    /// All'avvio dell'app: rilegge la cartella predefinita.
+    pub fn load_folder(&self, config_dir: PathBuf) {
+        let mut inner = self.lock();
+        inner.default_folder = folder::load(&config_dir);
+        inner.config_dir = Some(config_dir);
     }
 
-    pub fn set_folder(&self, folder: PathBuf) {
+    pub fn pick(&self, folder: PathBuf) {
+        self.lock().picked = Some(folder);
+    }
+
+    /// Conferma la cartella scelta nella finestra di sistema.
+    pub fn use_picked(&self, predefinita: bool) -> Result<(), String> {
+        let picked = self.lock().picked.take();
+        match picked {
+            Some(folder) => self.set_folder(folder, predefinita),
+            None => Ok(()),
+        }
+    }
+
+    /// Durante la registrazione la cartella non si cambia.
+    pub fn set_folder(&self, folder: PathBuf, predefinita: bool) -> Result<(), String> {
         let mut inner = self.lock();
-        if !inner.recorder.recording() {
-            inner.folder = Some(folder);
+        if inner.recorder.recording() {
+            return Err("Durante la registrazione la cartella non si cambia.".into());
+        }
+        if !predefinita {
+            inner.next_folder = Some(folder);
+            return Ok(());
+        }
+        inner.next_folder = None;
+        inner.default_folder = Some(folder.clone());
+        match &inner.config_dir {
+            Some(config_dir) => folder::save(config_dir, &folder).map_err(|error| {
+                format!("Cartella scelta, ma non salvata come predefinita: {error}.")
+            }),
+            None => Ok(()),
+        }
+    }
+
+    /// Le sole cartelle che si possono mostrare: nessun percorso arriva dalla pagina.
+    pub fn reveal_path(&self, che: &str) -> Option<PathBuf> {
+        let inner = self.lock();
+        match che {
+            "cartella" => inner.shown_folder(),
+            // La sessione chiusa, o quella fermata da un errore di scrittura.
+            "originale" => inner.closed.as_ref().map(|c| c.0.clone()).or_else(|| {
+                let failed = inner.recorder.write_failure();
+                failed.map(|(_, folder)| folder.to_path_buf())
+            }),
+            "copia" => match (&inner.closed, self.copies.state()) {
+                (Some((_, true)), CopyState::Done(folder)) => Some(folder),
+                _ => None,
+            },
+            _ => None,
         }
     }
 
@@ -380,7 +552,7 @@ impl App {
             return Err("Scarto fuori dai limiti.".into());
         };
         let mut inner = self.lock();
-        let Some(parent) = inner.folder.clone() else {
+        let Some(parent) = inner.folder() else {
             return Err("Scegli prima la cartella.".into());
         };
         let info = SessionInfo::current(inner.device_id.clone(), &self.clock);
@@ -392,6 +564,8 @@ impl App {
         inner
             .recorder
             .start(now, wall_ns(), uptime, &parent, &info)?;
+        inner.used_folder = Some(parent);
+        inner.next_folder = None;
         inner.notice = None;
         inner.view.stato = recording_status();
         Ok(())
@@ -451,13 +625,17 @@ impl App {
         match inner.recorder.tick(now, wall_ns(), uptime) {
             Some(Action::Reconnect) => inner.reconnect = true,
             Some(Action::AutoStop) => {
+                let reason = inner.recorder.signal_problem();
                 // Un errore di chiusura resta nel motore e viene mostrato a schermo.
-                if inner.recorder.auto_stop(now).is_ok() {
-                    inner.notice = Some(auto_stop_notice(now));
-                }
+                let closed = inner.recorder.auto_stop(now).is_ok();
                 self.copy_completed(&mut inner);
                 // Scollegare ferma i tentativi: la sessione è finita.
                 self.drop_link(&mut inner);
+                if closed {
+                    inner.notice = Some(auto_stop_notice(now));
+                    inner.view.stato = auto_stop_status(now, reason);
+                    inner.view.collegamento = Phase::Chiusa;
+                }
             }
             None => {}
         }
@@ -505,15 +683,59 @@ impl App {
     }
 }
 
-/// Ora locale della chiusura.
-fn auto_stop_notice(now: i64) -> String {
-    let time = jiff::Timestamp::from_nanosecond(now.into())
+fn local_time(ns: i64) -> String {
+    jiff::Timestamp::from_nanosecond(ns.into())
         .map(|t| {
             let local = jiff::tz::TimeZone::system().to_datetime(t);
-            format!("{:02}:{:02}", local.hour(), local.minute())
+            local.strftime("%H:%M:%S").to_string()
         })
-        .unwrap_or_default();
+        .unwrap_or_default()
+}
+
+fn auto_stop_notice(now: i64) -> String {
+    let time = local_time(now);
     format!("Registrazione chiusa da sola alle {time}: 15 minuti senza dati validi. I file sono salvati.")
+}
+
+fn auto_stop_status(now: i64, reason: Option<Reason>) -> Status {
+    // Le parole del brief: per i dati mancanti differiscono da quelle degli eventi.
+    let reason = reason.map_or_else(String::new, |r| match r {
+        Reason::MissingData => " (dati mancanti)".into(),
+        other => format!(" ({})", reason_text(other)),
+    });
+    status(
+        "alert",
+        "Registrazione chiusa automaticamente",
+        format!(
+            "Motivo: 15 minuti continui di dati non validi{reason}. Chiusa alle {} come completata. Non mi riconnetto. Il computer può tornare in stop.",
+            local_time(now)
+        ),
+    )
+}
+
+/// Il titolo di una registrazione con il collegamento a posto.
+fn signal_status(recorder: &Recorder) -> Status {
+    let text = "La registrazione continua. Nessun suono, solo questo avviso.";
+    match recorder.signal_problem() {
+        Some(Reason::Noise) => status(
+            "alert",
+            "Segnale non valido: rumore",
+            "Il salto tipico tra campioni ECG supera la soglia.",
+        ),
+        Some(Reason::NoContact) => status(
+            "alert",
+            "Segnale non valido: contatto assente",
+            "La fascia segnala che non tocca la pelle. Controlla la fascia.",
+        ),
+        Some(Reason::Flat) => status("alert", "Segnale non valido: segnale piatto", text),
+        Some(Reason::MissingData) => status("alert", "Segnale non valido: nessun ECG", text),
+        None if recorder.good_s().is_some() => status(
+            "warn",
+            "Segnale buono, conteggio non ancora azzerato",
+            "Il conteggio si azzera dopo almeno 1 minuto di dati buoni.",
+        ),
+        None => recording_status(),
+    }
 }
 
 pub fn run_clock(app: Arc<App>) {
@@ -535,8 +757,8 @@ fn ready() -> Status {
 fn recording_status() -> Status {
     status(
         "info",
-        "Registrazione",
-        "ECG, battito e R-R salvati su questo computer.",
+        "Registrazione in corso",
+        "ECG, battito e R-R salvati sul computer. Il computer resta sveglio.",
     )
 }
 
@@ -712,6 +934,7 @@ pub fn connect(app: &Arc<App>, id: &str) {
     inner.view.ricerca = false;
     inner.view.collegata = true;
     inner.view.stato = preparing();
+    inner.view.collegamento = Phase::Preparazione;
 
     let app = app.clone();
     spawn(async move {
@@ -794,7 +1017,9 @@ impl App {
                 ),
             ));
             inner.view.collegata = true;
+            inner.view.collegamento = Phase::Riconnessione;
             inner.view.fasce = fasce;
+            inner.lost_reason = end.screen;
         });
     }
 }
@@ -935,6 +1160,7 @@ async fn stream(
         app.update(generation, |inner| {
             inner.recorder.connected(now, name);
             inner.view.stato = preparing();
+            inner.view.collegamento = Phase::Preparazione;
         });
         peripheral.discover_services().await.map_err(ble_error)?;
         let all = peripheral.characteristics();
@@ -1015,6 +1241,11 @@ async fn stream(
                                 view.ecg.extend(frame.microvolts.iter().map(|&v| f64::from(v) / 1000.0));
                                 let excess = view.ecg.len().saturating_sub(ECG_WINDOW);
                                 view.ecg.drain(..excess);
+                                view.collegamento = if ready_now {
+                                    Phase::Ecg
+                                } else {
+                                    Phase::Calibrazione
+                                };
                                 view.stato = match (ready_now, recording) {
                                     (true, true) => recording_status(),
                                     (true, false) => ready(),
@@ -1072,6 +1303,7 @@ async fn stream(
                     app.update(generation, |inner| {
                         inner.view.ecg.clear();
                         inner.view.stato = status("alert", "ECG interrotto", "Nessun ECG da più di 3 secondi.");
+                        inner.view.collegamento = Phase::EcgInterrotto;
                     });
                 }
                 if last_hr.is_some_and(|t| t.elapsed() > HR_GAP) {
@@ -1117,7 +1349,7 @@ mod tests {
     /// App con cartella scelta e fascia sintetica pronta, senza Tauri né Bluetooth.
     fn ready_app(temp: &TempDir) -> App {
         let app = App::default();
-        app.set_folder(temp.0.clone());
+        app.set_folder(temp.0.clone(), true).unwrap();
         connect_synthetic(&app);
         app
     }
@@ -1157,6 +1389,219 @@ mod tests {
         let copy = app.snapshot().registrazione.copia.unwrap();
         assert_eq!(copy.esito, "creata", "{}", copy.dettaglio);
         PathBuf::from(copy.dettaglio)
+    }
+
+    fn shown(app: &App) -> (Option<String>, bool) {
+        let r = app.snapshot().registrazione;
+        (r.cartella, r.solo_prossima)
+    }
+
+    fn folder_text(folder: &Path) -> Option<String> {
+        Some(folder.display().to_string())
+    }
+
+    #[test]
+    fn solo_la_prossima_torna_alla_predefinita() {
+        let (config, default, other) = (TempDir::new(), TempDir::new(), TempDir::new());
+        let app = App::default();
+        app.load_folder(config.0.clone());
+        app.set_folder(default.0.clone(), true).unwrap();
+        app.set_folder(other.0.clone(), false).unwrap();
+        assert_eq!(shown(&app), (folder_text(&other.0), true));
+        connect_synthetic(&app);
+        app.start_recording(0).unwrap();
+        // Durante la registrazione la cartella è quella in uso e non si cambia.
+        assert!(app.set_folder(default.0.clone(), true).is_err());
+        app.pick(default.0.clone());
+        assert!(app.use_picked(false).is_err());
+        assert_eq!(shown(&app).0, folder_text(&other.0));
+        app.stop_recording();
+        assert_eq!(shown(&app), (folder_text(&default.0), false));
+    }
+
+    #[test]
+    fn la_predefinita_resta_dopo_la_riapertura_e_se_sparisce_si_sceglie() {
+        let (config, default) = (TempDir::new(), TempDir::new());
+        let app = App::default();
+        app.load_folder(config.0.clone());
+        app.set_folder(default.0.clone(), true).unwrap();
+
+        let app = App::default();
+        app.load_folder(config.0.clone());
+        assert_eq!(shown(&app).0, folder_text(&default.0));
+        std::fs::remove_dir_all(&default.0).unwrap();
+        connect_synthetic(&app);
+        assert_eq!(shown(&app).0, None);
+        assert!(app.start_recording(0).is_err());
+        assert!(!app.recording());
+    }
+
+    #[test]
+    fn se_la_cartella_per_la_prossima_sparisce_vale_la_predefinita() {
+        let (default, other) = (TempDir::new(), TempDir::new());
+        let app = App::default();
+        app.set_folder(default.0.clone(), true).unwrap();
+        app.set_folder(other.0.clone(), false).unwrap();
+        std::fs::remove_dir_all(&other.0).unwrap();
+        assert_eq!(shown(&app), (folder_text(&default.0), false));
+        connect_synthetic(&app);
+        app.start_recording(0).unwrap();
+        assert_eq!(shown(&app), (folder_text(&default.0), false));
+        assert!(open_session(&default.0).exists());
+    }
+
+    #[test]
+    fn si_mostrano_solo_cartelle_note_all_app() {
+        let temp = TempDir::new();
+        let app = App::default();
+        assert_eq!(app.reveal_path("cartella"), None);
+        app.set_folder(temp.0.clone(), false).unwrap();
+        connect_synthetic(&app);
+        assert_eq!(app.reveal_path("cartella"), Some(temp.0.clone()));
+        assert_eq!(app.reveal_path("originale"), None);
+        app.start_recording(60).unwrap();
+        let session = open_session(&temp.0);
+        app.stop_recording();
+        let copy = created(&app);
+        assert_eq!(app.reveal_path("originale"), Some(session));
+        assert_eq!(app.reveal_path("copia"), Some(copy));
+        assert_eq!(app.reveal_path("/etc"), None);
+    }
+
+    fn title(app: &App) -> &'static str {
+        app.snapshot().view.stato.titolo
+    }
+
+    /// Pacchetti ECG sintetici di 36 campioni, regolari o con rumore di ±300 µV.
+    fn feed(app: &App, from: i64, packets: std::ops::Range<i64>, noisy: bool) {
+        let mut inner = app.lock();
+        for i in packets {
+            let sample = |n: i64| match (noisy, n % 2) {
+                (true, 0) => -300,
+                (true, _) => 300,
+                (false, odd) => odd as i32 * 10,
+            };
+            let frame = EcgFrame {
+                microvolts: (i * 36..(i + 1) * 36).map(sample).collect(),
+                ..frame(i)
+            };
+            inner.recorder.ecg(from + i * 276_923_077, &frame);
+        }
+    }
+
+    #[test]
+    fn titoli_durante_la_registrazione() {
+        let temp = TempDir::new();
+        let app = ready_app(&temp);
+        app.start_recording(0).unwrap();
+        assert_eq!(title(&app), "Registrazione in corso");
+        let from = app.clock.now();
+        feed(&app, from, 10..80, true);
+        let shown = app.snapshot();
+        assert_eq!(shown.view.stato.titolo, "Segnale non valido: rumore");
+        assert_eq!(shown.view.stato.livello, "alert");
+        assert!(shown.registrazione.non_valido_s.is_some());
+        feed(&app, from, 80..180, false);
+        let shown = app.snapshot();
+        assert_eq!(
+            shown.view.stato.titolo,
+            "Segnale buono, conteggio non ancora azzerato"
+        );
+        assert!(shown.registrazione.buono_da_s.is_some());
+        app.stop_recording();
+        assert_eq!(app.snapshot().registrazione.non_valido_s, None);
+    }
+
+    #[test]
+    fn contatto_assente_ha_il_suo_titolo() {
+        let temp = TempDir::new();
+        let app = ready_app(&temp);
+        app.start_recording(0).unwrap();
+        let from = app.clock.now();
+        // Contatto previsto dalla fascia ma non rilevato.
+        let loose = HrPacket::decode(&[0x14, 60, 0, 4]).unwrap();
+        app.lock().recorder.hr(from, &loose);
+        feed(&app, from, 10..80, false);
+        assert_eq!(title(&app), "Segnale non valido: contatto assente");
+    }
+
+    #[test]
+    fn collegamento_perso_in_registrazione() {
+        let temp = TempDir::new();
+        let app = ready_app(&temp);
+        let generation = app.lock().generation;
+        app.lost(generation, lost_link("La fascia si è disconnessa."));
+        assert_eq!(title(&app), "Riconnessione");
+        assert_eq!(app.snapshot().view.collegamento, Phase::Riconnessione);
+
+        let app = ready_app(&temp);
+        app.start_recording(0).unwrap();
+        let generation = app.lock().generation;
+        app.lost(generation, lost_link("La fascia si è disconnessa."));
+        let shown = app.snapshot();
+        assert_eq!(
+            shown.view.stato.titolo,
+            "Collegamento perso: riconnessione in corso"
+        );
+        assert!(shown
+            .view
+            .stato
+            .testo
+            .contains("La registrazione continua."));
+        app.stop_recording();
+        assert_eq!(title(&app), "Riconnessione");
+    }
+
+    #[test]
+    fn stop_automatico_ha_il_suo_titolo_con_il_motivo() {
+        let temp = TempDir::new();
+        let app = ready_app(&temp);
+        app.start_recording(0).unwrap();
+        let past = app.clock.now() - 16 * 60 * 1_000_000_000;
+        app.lock().recorder.ecg(past, &frame(10));
+        app.tick();
+        let shown = app.snapshot();
+        assert_eq!(
+            shown.view.stato.titolo,
+            "Registrazione chiusa automaticamente"
+        );
+        assert!(shown.view.stato.testo.contains("(dati mancanti)"));
+        assert_eq!(shown.view.collegamento, Phase::Chiusa);
+        assert_eq!(shown.registrazione.avviso, None);
+        // Cercando di nuovo lo stato cambia: il motivo resta nell'avviso.
+        app.lock().view = View::new(ready_to_search());
+        let shown = app.snapshot().registrazione;
+        assert!(shown.avviso.unwrap().contains("15 minuti"));
+    }
+
+    #[test]
+    fn errore_di_scrittura_ha_il_suo_titolo_e_la_cartella() {
+        let temp = TempDir::new();
+        let app = ready_app(&temp);
+        app.start_recording(0).unwrap();
+        let session = open_session(&temp.0);
+        std::fs::write(session.join("001_hr.csv"), "intatto").unwrap();
+        let later = app.clock.now() + 3600 * 1_000_000_000;
+        app.lock()
+            .recorder
+            .hr(later, &HrPacket::decode(&[0x10, 60, 0, 4]).unwrap());
+        let shown = app.snapshot();
+        assert_eq!(
+            shown.view.stato.titolo,
+            "Registrazione fermata: errore di scrittura"
+        );
+        let r = shown.registrazione;
+        assert_eq!(r.scritta, Some(session.display().to_string()));
+        assert_eq!(r.eventi[0].nome, "write_error");
+        assert_eq!(r.eventi[0].dettaglio, "Impossibile scrivere nella cartella");
+        assert_eq!(app.reveal_path("originale"), Some(session));
+    }
+
+    #[test]
+    fn senza_cartella_la_fascia_pronta_chiede_di_sceglierla() {
+        let app = App::default();
+        connect_synthetic(&app);
+        assert_eq!(title(&app), "Scegli la cartella");
     }
 
     #[test]

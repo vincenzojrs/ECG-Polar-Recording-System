@@ -235,3 +235,22 @@ fn rumore_continuo_apre_e_ferma_non_prima_di_15_minuti() {
         assert!(quality.expired(since + 900_000_000_000));
     }
 }
+
+/// "Buono da" si misura come l'azzeramento: dalla fine del tratto non valido.
+#[test]
+fn un_disturbo_breve_non_riporta_indietro_il_tratto_buono() {
+    let mut quality = started();
+    run(&mut quality, 1, 10, Some(&noise()));
+    run(&mut quality, 11, 40, Some(&regular()));
+    assert_eq!(quality.good_for(), Some(30_000_000_000));
+    // Due secondi di rumore: nessun tratto, e il conto si ferma al suo inizio.
+    assert_eq!(run(&mut quality, 41, 42, Some(&noise())), []);
+    assert_eq!(quality.good_for(), Some(30_000_000_000));
+    run(&mut quality, 43, 60, Some(&regular()));
+    assert_eq!(quality.good_for(), Some(50_000_000_000));
+    assert_eq!(quality.counting_since(), Some(at(0)));
+    // Al minuto dalla fine del tratto il conteggio si azzera, disturbo compreso.
+    run(&mut quality, 61, 70, Some(&regular()));
+    assert_eq!(quality.counting_since(), None);
+    assert_eq!(quality.good_for(), None);
+}

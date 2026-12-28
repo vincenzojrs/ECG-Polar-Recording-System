@@ -146,6 +146,7 @@ function outcome(r) {
   text($("originale"), r.originale ? `Originale: ${r.originale}` : "");
   const state = r.copia?.esito;
   $("copia").hidden = state !== "in_corso" && state !== "creata";
+  $("mostra-copia").hidden = state !== "creata";
   text($("copia"), state === "creata" ? `Copia creata: ${r.copia.dettaglio}` : "Creazione della copia...");
 }
 
@@ -157,6 +158,7 @@ const EVENTS = {
   disconnected: "Fascia scollegata",
   invalid_data_start: "Dati non validi",
   invalid_data_end: "Segnale di nuovo valido",
+  write_error: "Errore di scrittura",
 };
 
 let shown = "";
@@ -297,20 +299,44 @@ function annotations(r) {
   if (!r.attiva) noteError("");
 }
 
+// Il conteggio verso lo stop automatico, come lo tiene il motore.
+function countdown(r) {
+  if (r.non_valido_s === null) return "";
+  const counted = duration(r.non_valido_s);
+  if (r.buono_da_s !== null) return `Buono da ${duration(r.buono_da_s)}. Conteggio a ${counted} su 15 min.`;
+  if (!r.segnale) return `Conteggio a ${counted} su 15 min.`;
+  return `Dati non validi da ${counted}. La registrazione si chiude da sola a 15 min. Nessun suono, solo questo avviso.`;
+}
+
+let onlyNext = false;
+function folder(r) {
+  onlyNext = r.solo_prossima;
+  const chosen = r.cartella !== null;
+  text($("cartella"), r.cartella ?? "Nessuna cartella scelta");
+  const kind = r.solo_prossima ? "Vale solo per la prossima registrazione." : "Cartella predefinita.";
+  const first = "Qui verranno salvate le tue registrazioni. Scegli la cartella predefinita: potrai cambiarla quando vuoi.";
+  text($("cartella-nota"), chosen ? `${kind} Qui viene salvata la sessione.` : first);
+  $("scegli").hidden = chosen;
+  $("cambia").hidden = $("mostra-cartella").hidden = !chosen;
+  compact("riquadro-cartella", r.attiva, "cartella-nota", "comandi-cartella");
+  $("scritta").hidden = r.attiva || !r.scritta;
+  text($("scritta-percorso"), r.scritta ?? "");
+}
+
 // Errore restituito dall'ultimo comando, finché non se ne preme un altro.
 let failed = "";
-function recording(r) {
-  text($("cartella"), r.cartella ?? "Nessuna cartella scelta");
-  compact("riquadro-cartella", r.attiva, "cartella-nota", "comandi-cartella");
+function recording(r, link) {
+  folder(r);
   $("in-corso").hidden = !r.attiva;
-  $("attesa").hidden = r.attiva || r.pronta;
+  $("attesa").hidden = r.attiva || (r.pronta && r.cartella !== null);
+  const missing = link === "chiusa" ? "Per una nuova registrazione cerca e collega la fascia." : "Avvia si attiva quando la fascia è pronta.";
+  text($("attesa"), r.pronta ? "Avvia si attiva quando la cartella è scelta." : missing);
   value("durata", r.durata === null ? null : duration(r.durata));
   value("inizio", r.inizio_ms === null ? null : time(r.inizio_ms));
   $("inizio").className = "";
   events(r);
-  $("scegli").disabled = r.attiva;
   $("registra").hidden = r.attiva;
-  $("registra").disabled = !r.pronta;
+  $("registra").disabled = !r.pronta || !r.cartella;
   $("stop").hidden = !r.attiva;
   const counts = `${r.campioni} campioni ECG, ${r.battiti} battiti`;
   text($("conteggi"), counts);
@@ -320,8 +346,9 @@ function recording(r) {
   const error = stopped.includes(failed) ? stopped : failed.includes(stopped) ? failed : `${stopped} ${failed}`;
   $("errore-file").hidden = !error;
   text($("errore-file"), error);
-  $("segnale").hidden = !r.segnale;
-  text($("segnale"), r.segnale ? `Dati non validi: ${r.segnale}. Dopo 15 minuti la registrazione si chiude da sola.` : "");
+  const count = countdown(r);
+  $("segnale").hidden = !count;
+  text($("segnale"), count);
   $("avviso").hidden = !r.avviso;
   text($("avviso"), r.avviso ?? "");
   shift(r);
@@ -351,15 +378,15 @@ function render(view) {
   $("collega").hidden = !choosing;
   $("scollega").hidden = !view.collegata;
   $("scollega").disabled = view.registrazione.attiva;
-  recording(view.registrazione);
+  recording(view.registrazione, view.collegamento);
 
   const r = view.registrazione;
   const device = view.fasce.find((d) => d.id === $("fasce").value);
   compact("fascia", r.attiva, "comandi-fascia");
   $("scelta-fascia").hidden = view.collegata;
   $("dato-nome").hidden = $("dato-dbm").hidden = r.attiva || !view.collegata;
-  // `collegata` resta vero anche mentre si ritenta: lo dice solo il titolo dello stato.
-  const linking = ["Riconnessione", "Preparazione ECG"].includes(view.stato.titolo);
+  // `collegata` resta vero anche mentre si ritenta.
+  const linking = ["preparazione", "riconnessione"].includes(view.collegamento);
   text($("etichetta-nome"), linking ? "Fascia" : "Fascia collegata");
   value("fascia-nome", device?.nome ?? null);
   value("fascia-dbm", device?.dbm ?? null, " dBm");
@@ -412,7 +439,8 @@ function command(button, name, args, next) {
       failed = "";
       try {
         await saving;
-        await invoke(name, args?.());
+        if (typeof name === "function") await name();
+        else await invoke(name, args?.());
       } catch (error) {
         failed = String(error);
       }
@@ -428,7 +456,46 @@ command("cerca", "scan", null, "ferma");
 command("ferma", "stop_scan", null, "cerca");
 command("collega", "connect", () => ({ id: $("fasce").value }), "scollega");
 command("scollega", "disconnect", null, "cerca");
-command("scegli", "choose_folder", null, "registra");
+// La prima scelta, o quella che sostituisce una cartella sparita, diventa la predefinita.
+async function chooseDefault() {
+  if (await invoke("choose_folder")) await invoke("change_folder", { predefinita: true });
+}
+command("scegli", chooseDefault, null, "registra");
+
+// La finestra nativa di <dialog> tiene il focus dentro, chiude con Esc e lo rende a "Cambia cartella".
+$("cambia").addEventListener("click", () => {
+  // Con un comando in corso (per esempio "Avvia") la finestra non si apre.
+  if (busy) return;
+  text($("etichetta-attuale"), onlyNext ? "Cartella attuale (solo per la prossima)" : "Cartella attuale (predefinita)");
+  text($("cartella-attuale"), $("cartella").textContent);
+  text($("cartella-nuova"), "Non ancora scelta");
+  $("predefinita").checked = false;
+  $("conferma-cartella").disabled = true;
+  $("finestra-cartella").showModal();
+});
+let browsing = false;
+$("sfoglia").addEventListener("click", async () => {
+  if (browsing) return;
+  browsing = true;
+  try {
+    const path = await invoke("choose_folder");
+    if (path) {
+      text($("cartella-nuova"), path);
+      $("conferma-cartella").disabled = false;
+    }
+  } finally {
+    browsing = false;
+  }
+});
+$("annulla-cartella").addEventListener("click", () => $("finestra-cartella").close());
+async function changeFolder() {
+  $("finestra-cartella").close();
+  await invoke("change_folder", { predefinita: $("predefinita").checked });
+}
+command("conferma-cartella", changeFolder, null, "cambia");
+for (const [id, che] of [["mostra-cartella", "cartella"], ["mostra-originale", "originale"], ["mostra-copia", "copia"], ["mostra-scritta", "originale"]]) {
+  command(id, "reveal", () => ({ che }), id);
+}
 command("registra", "start_recording", () => ({ scartoS: offset() }), "stop");
 // Prima si ritenta di salvare i nomi: questo ascolto precede quello del comando.
 $("stop").addEventListener("click", () => rows.forEach(({ input }, id) => saveName(input, id)));

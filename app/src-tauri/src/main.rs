@@ -35,27 +35,55 @@ fn disconnect(app: State<Arc<App>>) {
     app.disconnect();
 }
 
+/// Apre la finestra di sistema; la scelta vale solo dopo `change_folder`.
 #[tauri::command(async)]
-fn choose_folder(handle: AppHandle, app: State<Arc<App>>) {
+fn choose_folder(handle: AppHandle, app: State<Arc<App>>) -> Option<String> {
     let folder = handle
         .dialog()
         .file()
         .set_title("Scegli dove salvare le registrazioni")
-        .blocking_pick_folder();
-    if let Some(folder) = folder.and_then(|f| f.into_path().ok()) {
-        app.set_folder(folder);
+        .blocking_pick_folder()?
+        .into_path()
+        .ok()?;
+    app.pick(folder.clone());
+    Some(folder.display().to_string())
+}
+
+#[tauri::command(async)]
+fn change_folder(app: State<Arc<App>>, predefinita: bool) -> Result<(), String> {
+    app.use_picked(predefinita)
+}
+
+/// Il percorso lo sa solo l'app, e passa come argomento, mai da una shell.
+#[tauri::command(async)]
+fn reveal(app: State<Arc<App>>, che: String) -> Result<(), String> {
+    let Some(path) = app.reveal_path(&che) else {
+        return Err("Cartella non disponibile.".into());
+    };
+    #[cfg(target_os = "macos")]
+    let shown = std::process::Command::new("/usr/bin/open")
+        .arg("-R")
+        .arg(&path)
+        .status()
+        .is_ok_and(|status| status.success());
+    // Non provato. Explorer esce con 1 anche quando riesce: conta solo che parta.
+    #[cfg(windows)]
+    let shown = std::process::Command::new("explorer")
+        .arg("/select,")
+        .arg(&path)
+        .status()
+        .is_ok();
+    #[cfg(not(any(target_os = "macos", windows)))]
+    let shown = false;
+    if shown {
+        Ok(())
+    } else {
+        Err("Non riesco a mostrare la cartella.".into())
     }
 }
 
-/// Senza cartella la chiede, poi avvia.
 #[tauri::command(async)]
-fn start_recording(handle: AppHandle, app: State<Arc<App>>, scarto_s: i64) -> Result<(), String> {
-    if !app.has_folder() {
-        choose_folder(handle, app.clone());
-        if !app.has_folder() {
-            return Ok(());
-        }
-    }
+fn start_recording(app: State<Arc<App>>, scarto_s: i64) -> Result<(), String> {
     app.start_recording(scarto_s)
 }
 
@@ -124,6 +152,9 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .manage(Arc::new(App::default()))
         .setup(|app| {
+            if let Ok(config_dir) = app.path().app_config_dir() {
+                app.state::<Arc<App>>().load_folder(config_dir);
+            }
             ble::run_clock(app.state::<Arc<App>>().inner().clone());
             Ok(())
         })
@@ -142,6 +173,8 @@ fn main() {
             connect,
             disconnect,
             choose_folder,
+            change_folder,
+            reveal,
             start_recording,
             stop_recording,
             annotate,

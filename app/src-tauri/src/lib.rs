@@ -1,4 +1,5 @@
 pub mod arrivals;
+pub mod folder;
 pub mod hrv;
 pub mod pmd;
 pub mod quality;
