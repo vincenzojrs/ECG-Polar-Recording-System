@@ -118,10 +118,10 @@ fn remove_annotation(app: State<Arc<App>>, id: u32) -> Result<(), String> {
 // Consultazione: letture e calcoli, mai sul thread della finestra.
 
 fn list(app: &App, library: &Library, path: &Path) -> Result<Listing, String> {
-    library.list(path, app.recording_folder().as_deref())
+    library.list_live(path, || app.recording_folder())
 }
 
-/// L'ultima cartella elencata, altrimenti quella delle registrazioni; `None` se manca.
+/// La cartella scelta, altrimenti quella delle registrazioni; `None` se manca.
 #[tauri::command(async)]
 fn list_sessions(app: State<Arc<App>>, library: State<Library>) -> Result<Option<Listing>, String> {
     let path = library.folder().or_else(|| app.folder());
@@ -141,7 +141,12 @@ fn choose_sessions(
         .set_title("Scegli una sessione o la cartella che le contiene")
         .blocking_pick_folder()
         .and_then(|folder| folder.into_path().ok());
-    picked.map(|path| list(&app, &library, &path)).transpose()
+    let Some(path) = picked else {
+        return Ok(None);
+    };
+    let listing = list(&app, &library, &path)?;
+    library.remember(&path);
+    Ok(Some(listing))
 }
 
 #[tauri::command(async)]

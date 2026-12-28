@@ -90,6 +90,7 @@ fn l_ultimo_elenco_vince() {
     let temp = TempDir::new();
     let folder = session(&temp.0, START);
     let other = TempDir::new();
+    session(&other.0, START);
     let file = folder.join("000_rr.csv");
     fs::remove_file(&file).unwrap();
     assert!(Command::new("mkfifo")
@@ -102,13 +103,14 @@ fn l_ultimo_elenco_vince() {
     let first = std::thread::scope(|scope| {
         let listing = scope.spawn(|| library.list(&temp.0, None).map(|l| l.cartella));
         let writer = File::options().write(true).open(&file).unwrap();
-        library.list(&other.0, None).unwrap();
+        let newer = library.list(&other.0, None).unwrap().sessioni[0].id;
         drop(writer);
-        listing.join().unwrap()
+        (listing.join().unwrap(), newer)
     });
 
+    let (first, newer) = first;
     assert_eq!(first, Err(SUPERSEDED.into()));
-    assert_eq!(library.folder(), Some(other.0.clone()));
+    assert!(library.open(newer).is_ok());
 }
 
 #[test]
@@ -128,6 +130,50 @@ fn la_sessione_in_registrazione_non_si_apre() {
         Err("La sessione è in registrazione: si apre dopo lo stop.".into())
     );
     assert_eq!(library.reveal_path(), None);
+}
+
+#[test]
+fn registrazione_avviata_durante_l_elenco_non_risulta_interrotta() {
+    let temp = TempDir::new();
+    let mut writer = SessionWriter::new(&temp.0, START, "Polar H10 finta", &info()).unwrap();
+    writer.flush(true).unwrap();
+    // Alla prima domanda non si registra ancora, poi sì.
+    let mut asked = 0;
+    let recording = || {
+        asked += 1;
+        (asked > 1).then(|| writer.directory().to_path_buf())
+    };
+
+    let list = Library::default().list_live(&temp.0, recording).unwrap();
+
+    assert_eq!(list.sessioni[0].stato, "In registrazione");
+}
+
+/// Il caricamento fallisce dopo "Chiudi sessione": l'errore non riguarda più nessuno.
+#[cfg(unix)]
+#[test]
+fn un_apertura_superata_non_riporta_il_suo_errore() {
+    let temp = TempDir::new();
+    let folder = session(&temp.0, START);
+    let file = folder.join("000_events.csv");
+    fs::remove_file(&file).unwrap();
+    assert!(Command::new("mkfifo")
+        .arg(&file)
+        .status()
+        .unwrap()
+        .success());
+    let library = Library::default();
+
+    let opened = std::thread::scope(|scope| {
+        let opening = scope.spawn(|| library.open_path(&folder).map(|d| d.nome));
+        let writer = File::options().write(true).open(&file).unwrap();
+        library.close();
+        fs::rename(&folder, temp.0.join("spostata")).unwrap();
+        drop(writer);
+        opening.join().unwrap()
+    });
+
+    assert_eq!(opened, Err(SUPERSEDED.into()));
 }
 
 #[test]
@@ -186,7 +232,19 @@ fn un_nuovo_elenco_lascia_aperta_la_sessione() {
     library.list(&other.0, None).unwrap();
 
     assert_eq!(library.reveal_path(), Some(folder));
-    assert_eq!(library.folder(), Some(other.0.clone()));
+}
+
+#[test]
+fn si_ricorda_solo_la_cartella_scelta() {
+    let temp = TempDir::new();
+    let library = Library::default();
+
+    library.list(&temp.0, None).unwrap();
+    assert_eq!(library.folder(), None);
+
+    library.remember(&temp.0);
+    library.list(&TempDir::new().0, None).unwrap();
+    assert_eq!(library.folder(), Some(temp.0.clone()));
 }
 
 #[test]
@@ -209,6 +267,9 @@ fn apertura_da_percorso_e_grafico_di_tutta_la_notte() {
         chart(Some("16:13:20"), Some("16:18:20")).map(span),
         Ok((start, start + 300_000))
     );
+    let format = Err("Scrivi le ore nel formato hh:mm:ss.".to_string());
+    assert_eq!(chart(Some("16:13:20"), None).map(span), format);
+    assert_eq!(chart(None, Some("16:18:20")).map(span), format);
     library.close();
     assert_eq!(library.reveal_path(), None);
 }

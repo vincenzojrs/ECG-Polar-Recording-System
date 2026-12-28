@@ -17,7 +17,7 @@ pub struct Library(Mutex<Inner>);
 #[derive(Default)]
 struct Inner {
     last_id: u64,
-    /// La cartella dell'ultimo elenco; solo in memoria.
+    /// La cartella scelta dall'utente; solo in memoria.
     path: Option<PathBuf>,
     list: Vec<(u64, Summary)>,
     night: Option<Arc<Night>>,
@@ -31,9 +31,29 @@ impl Library {
         self.0.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// La cartella dell'ultimo elenco riuscito.
+    /// La cartella scelta dall'utente; solo in memoria.
     pub fn folder(&self) -> Option<PathBuf> {
         self.lock().path.clone()
+    }
+
+    pub fn remember(&self, path: &Path) {
+        self.lock().path = Some(path.into());
+    }
+
+    /// Come `list`, chiedendo di nuovo dopo la lettura quale sessione si sta registrando:
+    /// se è cambiata, per esempio per un avvio nel frattempo, rifà l'elenco una volta.
+    pub fn list_live(
+        &self,
+        path: &Path,
+        mut recording: impl FnMut() -> Option<PathBuf>,
+    ) -> Result<Listing, String> {
+        let before = recording();
+        let listing = self.list(path, before.as_deref())?;
+        let after = recording();
+        if after == before {
+            return Ok(listing);
+        }
+        self.list(path, after.as_deref())
     }
 
     pub fn list(&self, path: &Path, recording: Option<&Path>) -> Result<Listing, String> {
@@ -42,18 +62,27 @@ impl Library {
             inner.listing += 1;
             inner.listing
         };
-        let found = sessions(path, recording)?;
+        let found = sessions(path, recording);
+        // Gli identificativi si riservano col blocco; le righe si preparano senza.
+        let first = {
+            let mut inner = self.lock();
+            if inner.listing != order {
+                return Err(SUPERSEDED.into());
+            }
+            let first = inner.last_id + 1;
+            inner.last_id += found.as_ref().map_or(0, |f| f.len() as u64);
+            first
+        };
+        let list: Vec<(u64, Summary)> = (first..).zip(found?).collect();
+        let rows = list.iter().map(|(id, s)| view::row(*id, s)).collect();
         let mut inner = self.lock();
         if inner.listing != order {
             return Err(SUPERSEDED.into());
         }
-        let first = inner.last_id + 1;
-        inner.list = (first..).zip(found).collect();
-        inner.last_id += inner.list.len() as u64;
-        inner.path = Some(path.into());
+        inner.list = list;
         Ok(Listing {
             cartella: path.display().to_string(),
-            sessioni: inner.list.iter().map(|(id, s)| view::row(*id, s)).collect(),
+            sessioni: rows,
         })
     }
 
@@ -68,7 +97,7 @@ impl Library {
             inner.opening += 1;
             (inner.opening, summary)
         };
-        self.load(order, summary)
+        self.load(order, Ok(summary))
     }
 
     /// Apre la sessione che sta in `path`, senza cambiare l'elenco. Non per una
@@ -79,24 +108,29 @@ impl Library {
             inner.opening += 1;
             inner.opening
         };
-        let mut found = sessions(path, None)?;
-        match found.pop() {
-            Some(summary) if found.is_empty() => self.load(order, summary),
+        let summary = sessions(path, None).and_then(|mut found| match found.pop() {
+            Some(summary) if found.is_empty() => Ok(summary),
             _ => Err("Qui non c'è una sola sessione.".into()),
-        }
+        });
+        self.load(order, summary)
     }
 
-    fn load(&self, order: u64, summary: Summary) -> Result<Detail, String> {
-        if summary.state == State::Recording {
-            return Err("La sessione è in registrazione: si apre dopo lo stop.".into());
-        }
-        let night =
-            Night::load(summary).map_err(|_| "Questa sessione non si può leggere.".to_string())?;
-        let detail = view::detail(&night);
+    /// Carica senza blocco. Se intanto è arrivato un altro comando, non conta
+    /// più nemmeno l'errore.
+    fn load(&self, order: u64, summary: Result<Summary, String>) -> Result<Detail, String> {
+        let read = summary.and_then(|summary| {
+            if summary.state == State::Recording {
+                return Err("La sessione è in registrazione: si apre dopo lo stop.".into());
+            }
+            let night = Night::load(summary)
+                .map_err(|_| "Questa sessione non si può leggere.".to_string())?;
+            Ok((view::detail(&night), night))
+        });
         let mut inner = self.lock();
         if inner.opening != order {
             return Err(SUPERSEDED.into());
         }
+        let (detail, night) = read?;
         inner.night = Some(Arc::new(night));
         Ok(detail)
     }
@@ -118,8 +152,9 @@ impl Library {
             return Err("Nessuna sessione aperta.".into());
         };
         let (from, to) = match (da, a) {
-            (Some(da), Some(a)) => view::range(&night, da, a)?,
-            _ => view::bounds(&night),
+            (None, None) => view::bounds(&night),
+            // Un estremo solo è un'ora non scritta.
+            _ => view::range(&night, da.unwrap_or_default(), a.unwrap_or_default())?,
         };
         Ok(view::chart(&night, from, to, columns, hrv, screened))
     }
