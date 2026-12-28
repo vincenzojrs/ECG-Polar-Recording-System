@@ -515,6 +515,11 @@ impl Recorder {
     }
 
     /// Secondi dall'avvio, se si sta registrando.
+    /// La cartella della sessione in corso.
+    pub fn folder(&self) -> Option<&Path> {
+        self.recording.as_ref().map(|r| r.writer.directory())
+    }
+
     pub fn elapsed_s(&self, now: i64) -> Option<i64> {
         let r = self.recording.as_ref()?;
         Some(((now - r.writer.start_ns()) / SECOND).max(0))

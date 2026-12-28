@@ -542,6 +542,16 @@ impl App {
         }
     }
 
+    /// La cartella della sessione in corso: il blocco si rilascia subito.
+    pub fn recording_folder(&self) -> Option<PathBuf> {
+        self.lock().recorder.folder().map(Into::into)
+    }
+
+    /// Dove andrà la prossima registrazione, da cui parte Consultazione.
+    pub fn folder(&self) -> Option<PathBuf> {
+        self.lock().folder()
+    }
+
     pub fn recording(&self) -> bool {
         self.lock().recorder.recording()
     }
@@ -1448,6 +1458,20 @@ mod tests {
         app.start_recording(0).unwrap();
         assert_eq!(shown(&app), (folder_text(&default.0), false));
         assert!(open_session(&default.0).exists());
+    }
+
+    #[test]
+    fn la_cartella_in_registrazione_si_sa_solo_mentre_registra() {
+        let temp = TempDir::new();
+        let app = App::default();
+        app.set_folder(temp.0.clone(), true).unwrap();
+        assert_eq!(app.folder(), Some(temp.0.clone()));
+        connect_synthetic(&app);
+        assert_eq!(app.recording_folder(), None);
+        app.start_recording(0).unwrap();
+        assert_eq!(app.recording_folder(), Some(open_session(&temp.0)));
+        app.stop_recording();
+        assert_eq!(app.recording_folder(), None);
     }
 
     #[test]

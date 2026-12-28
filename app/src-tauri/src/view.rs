@@ -1,17 +1,18 @@
 //! Ciò che la pagina disegna di una notte: intervalli, curve ridotte, tabelle e testi.
 
 use crate::night::{Bucket, EventRow, Night, Point};
-use crate::sessions::State;
+use crate::sessions::{State, Summary};
 use crate::source::Source;
 use jiff::civil::Time;
 use jiff::tz::TimeZone;
 use jiff::{Timestamp, ZonedDateTime};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
 const SECOND: i64 = 1_000_000_000;
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Metric {
     Rmssd,
     Sdrr,
@@ -157,6 +158,84 @@ fn clock(text: &str) -> Result<Time, String> {
         });
     let time = if shape { text.parse().ok() } else { None };
     time.ok_or_else(|| "Scrivi le ore nel formato hh:mm:ss.".into())
+}
+
+#[derive(Serialize)]
+pub struct Listing {
+    pub cartella: String,
+    pub sessioni: Vec<Riga>,
+}
+
+/// Una riga dell'elenco. Ciò che non si sa manca.
+#[derive(Serialize)]
+pub struct Riga {
+    pub id: u64,
+    pub nome: String,
+    pub data: Option<String>,
+    pub inizio: Option<String>,
+    pub durata: Option<String>,
+    pub stato: &'static str,
+    pub note: Vec<String>,
+    pub apribile: bool,
+}
+
+pub fn row(id: u64, summary: &Summary) -> Riga {
+    let zone = &summary.zone;
+    let ended = matches!(summary.state, State::Completed | State::WriteError);
+    let mut note = Vec::new();
+    if summary.state == State::Recording {
+        note.push("Si apre dopo lo stop".into());
+    } else {
+        if summary.auto_stop_ns.is_some() {
+            note.push("Stop automatico".into());
+        }
+        // Con eventi illeggibili il conteggio è parziale.
+        let events_lost = summary
+            .unreadable
+            .iter()
+            .any(|f| f.ends_with("_events.csv"));
+        let count = summary.interruptions.count;
+        if count > 0 && !events_lost {
+            note.push(interruptions_text(count));
+        }
+        if !summary.unreadable.is_empty() && summary.state != State::Unreadable {
+            note.push("File illeggibile".into());
+        }
+        // Ciò che non viene da una cartella viene da uno ZIP.
+        if !matches!(summary.source, Source::Folder(_)) {
+            note.push("Da ZIP".into());
+        }
+    }
+    Riga {
+        id,
+        nome: summary.name.clone(),
+        data: summary
+            .start_ns
+            .map(|ns| zoned(zone, ns).strftime("%d/%m/%Y").to_string()),
+        inizio: summary.start_ns.map(|ns| hms(zone, ns)),
+        durata: summary
+            .start_ns
+            .zip(summary.end_ns)
+            .filter(|_| ended)
+            .map(|(start, end)| duration(end.saturating_sub(start).max(0))),
+        stato: match summary.state {
+            State::Completed => "Completata",
+            State::Interrupted => "Interrotta",
+            State::WriteError => "Chiusa per errore di scrittura",
+            State::Recording => "In registrazione",
+            State::Unreadable => "Illeggibile",
+        },
+        note,
+        apribile: !matches!(summary.state, State::Recording | State::Unreadable),
+    }
+}
+
+fn interruptions_text(count: usize) -> String {
+    if count == 1 {
+        "1 interruzione".into()
+    } else {
+        format!("{count} interruzioni")
+    }
 }
 
 #[derive(Serialize)]
@@ -321,11 +400,7 @@ fn states(night: &Night, unreadable: &BTreeSet<&str>) -> Vec<Avviso> {
     if count > 0 && events_lost(night) {
         add("Buchi nei dati", "Interruzioni non disponibili: eventi illeggibili. Le curve restano spezzate: i buchi non si colmano.".into());
     } else if count > 0 {
-        let number = if count == 1 {
-            "1 interruzione".to_string()
-        } else {
-            format!("{count} interruzioni")
-        };
+        let number = interruptions_text(count);
         let total = summary.interruptions.total_ns.map_or_else(
             || "durata totale non disponibile".to_string(),
             |ns| format!("{} in totale", duration(ns)),

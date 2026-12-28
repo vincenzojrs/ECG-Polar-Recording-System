@@ -1,0 +1,279 @@
+//! Sessione aperta, su cartelle sintetiche scritte dal registratore.
+// Le FIFO, che fermano un caricamento a metà, esistono solo su Unix.
+#![cfg_attr(not(unix), allow(dead_code, unused_imports))]
+
+mod common;
+
+use common::{info, TempDir};
+use polarpap::library::{Library, SUPERSEDED};
+use polarpap::recorder::Recorder;
+use polarpap::session::SessionWriter;
+use polarpap::signal::{EcgFrame, HrPacket};
+use polarpap::view::Metric;
+use std::fs::{self, File};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+const SECOND: i64 = 1_000_000_000;
+const START: i64 = 1_790_000_000 * SECOND;
+
+/// Una sessione completata di un'ora.
+fn session(parent: &Path, start: i64) -> PathBuf {
+    let mut writer = SessionWriter::new(parent, start, "Polar H10 finta", &info()).unwrap();
+    writer.finish(start + 3600 * SECOND, "completed").unwrap();
+    writer.directory().to_path_buf()
+}
+
+fn name(folder: &Path) -> String {
+    folder.file_name().unwrap().to_string_lossy().into_owned()
+}
+
+/// Avvia l'apertura di `id` e la tiene ferma a metà mentre `during` agisce.
+#[cfg(unix)]
+fn while_opening(
+    library: &Library,
+    folder: &Path,
+    id: u64,
+    during: impl FnOnce(),
+) -> Result<String, String> {
+    let file = folder.join("000_rr.csv");
+    fs::remove_file(&file).unwrap();
+    assert!(Command::new("mkfifo")
+        .arg(&file)
+        .status()
+        .unwrap()
+        .success());
+    std::thread::scope(|scope| {
+        let opening = scope.spawn(|| library.open(id).map(|d| d.nome));
+        // Torna solo quando il caricamento ha aperto il file.
+        let writer = File::options().write(true).open(&file).unwrap();
+        during();
+        drop(writer);
+        opening.join().unwrap()
+    })
+}
+
+#[cfg(unix)]
+#[test]
+fn l_ultima_apertura_vince() {
+    let temp = TempDir::new();
+    let old = session(&temp.0, START);
+    let new = session(&temp.0, START + 7200 * SECOND);
+    let library = Library::default();
+    let list = library.list(&temp.0, None).unwrap().sessioni;
+
+    let first = while_opening(&library, &old, list[1].id, || {
+        library.open(list[0].id).unwrap();
+    });
+
+    assert_eq!(first, Err(SUPERSEDED.into()));
+    assert_eq!(library.reveal_path(), Some(new));
+}
+
+#[cfg(unix)]
+#[test]
+fn chiusa_durante_il_caricamento_resta_chiusa() {
+    let temp = TempDir::new();
+    let folder = session(&temp.0, START);
+    let library = Library::default();
+    let list = library.list(&temp.0, None).unwrap().sessioni;
+
+    let opened = while_opening(&library, &folder, list[0].id, || library.close());
+
+    assert_eq!(opened, Err(SUPERSEDED.into()));
+    assert_eq!(library.reveal_path(), None);
+}
+
+#[cfg(unix)]
+#[test]
+fn l_ultimo_elenco_vince() {
+    let temp = TempDir::new();
+    let folder = session(&temp.0, START);
+    let other = TempDir::new();
+    let file = folder.join("000_rr.csv");
+    fs::remove_file(&file).unwrap();
+    assert!(Command::new("mkfifo")
+        .arg(&file)
+        .status()
+        .unwrap()
+        .success());
+    let library = Library::default();
+
+    let first = std::thread::scope(|scope| {
+        let listing = scope.spawn(|| library.list(&temp.0, None).map(|l| l.cartella));
+        let writer = File::options().write(true).open(&file).unwrap();
+        library.list(&other.0, None).unwrap();
+        drop(writer);
+        listing.join().unwrap()
+    });
+
+    assert_eq!(first, Err(SUPERSEDED.into()));
+    assert_eq!(library.folder(), Some(other.0.clone()));
+}
+
+#[test]
+fn la_sessione_in_registrazione_non_si_apre() {
+    let temp = TempDir::new();
+    let mut writer = SessionWriter::new(&temp.0, START, "Polar H10 finta", &info()).unwrap();
+    writer.flush(true).unwrap();
+    let library = Library::default();
+
+    let list = library.list(&temp.0, Some(writer.directory())).unwrap();
+
+    let row = &list.sessioni[0];
+    assert_eq!((row.stato, row.apribile), ("In registrazione", false));
+    assert_eq!(row.note, ["Si apre dopo lo stop"]);
+    assert_eq!(
+        library.open(row.id).map(|d| d.nome),
+        Err("La sessione è in registrazione: si apre dopo lo stop.".into())
+    );
+    assert_eq!(library.reveal_path(), None);
+}
+
+#[test]
+fn righe_dell_elenco() {
+    let temp = TempDir::new();
+    let mut writer = SessionWriter::new(&temp.0, START, "Polar H10 finta", &info()).unwrap();
+    for (s, event) in [(10, "disconnected"), (20, "connected"), (3000, "auto_stop")] {
+        writer.event(START + s * SECOND, event, "prova").unwrap();
+    }
+    writer.finish(START + 3725 * SECOND, "completed").unwrap();
+    let broken = temp.0.join("rotta");
+    fs::create_dir(&broken).unwrap();
+    fs::write(broken.join("session.json"), "{").unwrap();
+
+    let list = Library::default().list(&temp.0, None).unwrap();
+
+    assert_eq!(list.cartella, temp.0.display().to_string());
+    let row = &list.sessioni[0];
+    assert_eq!(row.data.as_deref(), Some("21/09/2026"));
+    assert_eq!(row.inizio.as_deref(), Some("16:13:20"));
+    assert_eq!(row.durata.as_deref(), Some("1 h 2 min 5 s"));
+    assert_eq!((row.stato, row.apribile), ("Completata", true));
+    assert_eq!(row.note, ["Stop automatico", "1 interruzione"]);
+    let row = &list.sessioni[1];
+    assert_eq!((row.stato, row.apribile), ("Illeggibile", false));
+    assert_eq!((&row.data, &row.durata), (&None, &None));
+    assert!(row.note.is_empty());
+}
+
+#[test]
+fn id_di_un_elenco_vecchio_rifiutato() {
+    let temp = TempDir::new();
+    session(&temp.0, START);
+    let library = Library::default();
+    let old = library.list(&temp.0, None).unwrap().sessioni[0].id;
+
+    let new = library.list(&temp.0, None).unwrap().sessioni[0].id;
+
+    assert_ne!(old, new);
+    assert_eq!(
+        library.open(old).map(|d| d.nome),
+        Err("L'elenco è cambiato: scegli di nuovo la sessione.".into())
+    );
+    assert!(library.open(new).is_ok());
+}
+
+#[test]
+fn un_nuovo_elenco_lascia_aperta_la_sessione() {
+    let temp = TempDir::new();
+    let folder = session(&temp.0, START);
+    let other = TempDir::new();
+    let library = Library::default();
+    let id = library.list(&temp.0, None).unwrap().sessioni[0].id;
+    assert_eq!(library.open(id).unwrap().nome, name(&folder));
+
+    library.list(&other.0, None).unwrap();
+
+    assert_eq!(library.reveal_path(), Some(folder));
+    assert_eq!(library.folder(), Some(other.0.clone()));
+}
+
+#[test]
+fn apertura_da_percorso_e_grafico_di_tutta_la_notte() {
+    let temp = TempDir::new();
+    let folder = session(&temp.0, START);
+    let library = Library::default();
+    let chart = |da, a| library.chart(da, a, 800, Metric::Rmssd, false);
+    let span = |c: polarpap::view::Chart| (c.da_ms, c.a_ms);
+    assert_eq!(
+        chart(None, None).map(span),
+        Err("Nessuna sessione aperta.".into())
+    );
+
+    assert_eq!(library.open_path(&folder).unwrap().nome, name(&folder));
+
+    let start = START / 1_000_000;
+    assert_eq!(chart(None, None).map(span), Ok((start, start + 3_600_000)));
+    assert_eq!(
+        chart(Some("16:13:20"), Some("16:18:20")).map(span),
+        Ok((start, start + 300_000))
+    );
+    library.close();
+    assert_eq!(library.reveal_path(), None);
+}
+
+#[test]
+fn cartella_sparita_da_un_errore() {
+    let temp = TempDir::new();
+    let gone = temp.0.join("sparita");
+    let library = Library::default();
+    let error = Err("Non riesco a leggere la cartella.".to_string());
+
+    assert_eq!(library.list(&gone, None).map(|l| l.cartella), error);
+    assert_eq!(library.open_path(&gone).map(|d| d.nome), error);
+
+    // Sparita dopo l'elenco.
+    let folder = session(&temp.0, START);
+    let id = library.list(&temp.0, None).unwrap().sessioni[0].id;
+    fs::remove_dir_all(folder).unwrap();
+    assert_eq!(
+        library.open(id).map(|d| d.nome),
+        Err("Questa sessione non si può leggere.".into())
+    );
+}
+
+#[test]
+fn elencare_non_ferma_la_registrazione() {
+    let temp = TempDir::new();
+    for i in 0..30 {
+        session(&temp.0, START + i * 7200 * SECOND);
+    }
+    let recordings = TempDir::new();
+    let at = |ms: i64| START + ms * 1_000_000;
+    let frame = |i: i64| EcgFrame {
+        last_sensor_ns: 1_000_000_000 + i * 276_923_077,
+        microvolts: vec![5; 36],
+    };
+    let beat = HrPacket::decode(&[0x10, 60, 0, 4]).unwrap();
+    let mut recorder = Recorder::default();
+    recorder.connected(at(0), "SYNTHETIC H10");
+    for i in 0..10 {
+        recorder.ecg(at(i * 277), &frame(i));
+    }
+    recorder.hr(at(2600), &beat);
+    let written = recorder
+        .start(at(2800), at(2800), 0, &recordings.0, &info())
+        .unwrap();
+    for i in 10..12 {
+        recorder.ecg(at(i * 277), &frame(i));
+    }
+    let before = recorder.samples();
+    let library = Library::default();
+
+    // Dal dodicesimo pacchetto i campioni sono tutti successivi all'avvio.
+    let mut frames = 0;
+    std::thread::scope(|scope| {
+        let listing = scope.spawn(|| library.list(&temp.0, None).unwrap().sessioni.len());
+        while frames < 100 || !listing.is_finished() {
+            recorder.ecg(at((12 + frames) * 277), &frame(12 + frames));
+            frames += 1;
+        }
+        assert_eq!(listing.join().unwrap(), 30);
+    });
+    recorder.stop(at((12 + frames) * 277)).unwrap();
+
+    let rows = common::read(&written, "000_ecg.csv").lines().count() - 1;
+    assert_eq!(recorder.samples() - before, frames as u64 * 36);
+    assert_eq!(rows as u64, recorder.samples());
+}

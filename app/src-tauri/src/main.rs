@@ -4,6 +4,9 @@
 mod ble;
 
 use ble::{App, Snapshot};
+use polarpap::library::Library;
+use polarpap::view::{Chart, Detail, Listing, Metric};
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use tauri::{AppHandle, Manager, RunEvent, State, WindowEvent};
@@ -57,7 +60,11 @@ fn change_folder(app: State<Arc<App>>, predefinita: bool) -> Result<(), String> 
 /// Il percorso lo sa solo l'app, e passa come argomento, mai da una shell.
 #[tauri::command(async)]
 fn reveal(app: State<Arc<App>>, che: String) -> Result<(), String> {
-    let Some(path) = app.reveal_path(&che) else {
+    show(app.reveal_path(&che))
+}
+
+fn show(path: Option<std::path::PathBuf>) -> Result<(), String> {
+    let Some(path) = path else {
         return Err("Cartella non disponibile.".into());
     };
     #[cfg(target_os = "macos")]
@@ -108,6 +115,71 @@ fn remove_annotation(app: State<Arc<App>>, id: u32) -> Result<(), String> {
     app.remove_annotation(id)
 }
 
+// Consultazione: letture e calcoli, mai sul thread della finestra.
+
+fn list(app: &App, library: &Library, path: &Path) -> Result<Listing, String> {
+    library.list(path, app.recording_folder().as_deref())
+}
+
+/// L'ultima cartella elencata, altrimenti quella delle registrazioni; `None` se manca.
+#[tauri::command(async)]
+fn list_sessions(app: State<Arc<App>>, library: State<Library>) -> Result<Option<Listing>, String> {
+    let path = library.folder().or_else(|| app.folder());
+    path.map(|path| list(&app, &library, &path)).transpose()
+}
+
+/// Apre la finestra di sistema; `None` se si annulla.
+#[tauri::command(async)]
+fn choose_sessions(
+    handle: AppHandle,
+    app: State<Arc<App>>,
+    library: State<Library>,
+) -> Result<Option<Listing>, String> {
+    let picked = handle
+        .dialog()
+        .file()
+        .set_title("Scegli una sessione o la cartella che le contiene")
+        .blocking_pick_folder()
+        .and_then(|folder| folder.into_path().ok());
+    picked.map(|path| list(&app, &library, &path)).transpose()
+}
+
+#[tauri::command(async)]
+fn open_session(library: State<Library>, id: u64) -> Result<Detail, String> {
+    library.open(id)
+}
+
+/// La sessione appena chiusa.
+#[tauri::command(async)]
+fn open_last(app: State<Arc<App>>, library: State<Library>) -> Result<Detail, String> {
+    match app.reveal_path("originale") {
+        Some(path) => library.open_path(&path),
+        None => Err("Nessuna sessione appena chiusa.".into()),
+    }
+}
+
+#[tauri::command(async)]
+fn session_chart(
+    library: State<Library>,
+    da: Option<String>,
+    a: Option<String>,
+    colonne: usize,
+    valore: Metric,
+    filtrati: bool,
+) -> Result<Chart, String> {
+    library.chart(da.as_deref(), a.as_deref(), colonne, valore, filtrati)
+}
+
+#[tauri::command(async)]
+fn close_session(library: State<Library>) {
+    library.close();
+}
+
+#[tauri::command(async)]
+fn reveal_session(library: State<Library>) -> Result<(), String> {
+    show(library.reveal_path())
+}
+
 /// Vero dalla domanda di conferma fino a quando sessione e copie sono chiuse.
 static ASKING: AtomicBool = AtomicBool::new(false);
 
@@ -151,6 +223,7 @@ fn main() {
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(Arc::new(App::default()))
+        .manage(Library::default())
         .setup(|app| {
             if let Ok(config_dir) = app.path().app_config_dir() {
                 app.state::<Arc<App>>().load_folder(config_dir);
@@ -179,7 +252,14 @@ fn main() {
             stop_recording,
             annotate,
             rename_annotation,
-            remove_annotation
+            remove_annotation,
+            list_sessions,
+            choose_sessions,
+            open_session,
+            open_last,
+            session_chart,
+            close_session,
+            reveal_session
         ]);
     // Il menu predefinito di macOS ha voci (Modifica, Aiuto) che qui non farebbero nulla.
     // "Esci" è una voce propria: quella predefinita chiude senza chiedere.
