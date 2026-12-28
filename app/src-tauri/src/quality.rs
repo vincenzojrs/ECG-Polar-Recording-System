@@ -114,6 +114,11 @@ impl Quality {
         self.counting
     }
 
+    /// Inizio del tratto buono in corso, anche se non ancora abbastanza lungo.
+    pub fn good_since(&self) -> Option<i64> {
+        self.good_since
+    }
+
     pub fn expired(&self, now: i64) -> bool {
         self.open.is_some() && self.counting.is_some_and(|t| now - t >= STOP_AFTER)
     }

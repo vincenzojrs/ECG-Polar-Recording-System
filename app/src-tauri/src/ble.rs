@@ -60,6 +60,22 @@ fn status(livello: &'static str, titolo: &'static str, testo: impl Into<String>)
     }
 }
 
+/// Il punto del collegamento, come valore: il titolo a video può cambiare.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Phase {
+    /// Nessun collegamento: ricerca, scelta, scollegata.
+    #[default]
+    Altro,
+    Preparazione,
+    Calibrazione,
+    Ecg,
+    EcgInterrotto,
+    Riconnessione,
+    /// Appena dopo lo stop automatico.
+    Chiusa,
+}
+
 #[derive(Clone, Serialize)]
 pub struct Device {
     id: String,
@@ -71,6 +87,7 @@ pub struct Device {
 #[derive(Clone, Serialize)]
 pub struct View {
     stato: Status,
+    collegamento: Phase,
     // Un avviso per tipo di pacchetto: il primo valido toglie solo il proprio.
     errore_ecg: Option<&'static str>,
     errore_battito: Option<&'static str>,
@@ -89,6 +106,7 @@ impl View {
     fn new(stato: Status) -> Self {
         Self {
             stato,
+            collegamento: Phase::Altro,
             errore_ecg: None,
             errore_battito: None,
             ricerca: false,
@@ -136,6 +154,8 @@ struct Inner {
     picked: Option<PathBuf>,
     /// La cartella della registrazione in corso o dell'ultima.
     used_folder: Option<PathBuf>,
+    /// Perché il collegamento è caduto l'ultima volta.
+    lost_reason: String,
     /// Perché l'ultima registrazione si è chiusa da sola; fino alla successiva.
     notice: Option<String>,
     /// Scarto dell'orologio PAP dell'ultima registrazione avviata.
@@ -157,6 +177,50 @@ impl Inner {
             self.used_folder.clone()
         } else {
             self.folder()
+        }
+    }
+
+    /// Lo stato a video: quello del collegamento, sostituito da quello della
+    /// registrazione quando dice di più.
+    fn shown_status(&self, now: i64) -> Status {
+        let recorder = &self.recorder;
+        let recording = recorder.recording();
+        match self.view.collegamento {
+            Phase::Riconnessione if recording => status(
+                "alert",
+                "Collegamento perso: riconnessione in corso",
+                format!(
+                    "{} La registrazione continua. I dati mancanti restano vuoti. Lo stop automatico vale anche con la fascia disconnessa.",
+                    self.lost_reason
+                ),
+            ),
+            Phase::EcgInterrotto if recording => status(
+                "alert",
+                "ECG interrotto",
+                "Nessun ECG da più di 3 secondi. La registrazione continua, il tratto resta vuoto.",
+            ),
+            Phase::Ecg | Phase::Altro if recording => signal_status(recorder, now),
+            Phase::Ecg | Phase::Altro if !self.view.ricerca && recorder.is_connected() => {
+                if let Some((ns, _)) = recorder.write_failure() {
+                    status(
+                        "alert",
+                        "Registrazione fermata: errore di scrittura",
+                        format!(
+                            "Impossibile scrivere nella cartella alle {}. La fascia resta collegata. Conserva la cartella della sessione e controlla lo spazio libero su disco.",
+                            local_time(ns)
+                        ),
+                    )
+                } else if recorder.can_start() && self.folder().is_none() {
+                    status(
+                        "warn",
+                        "Scegli la cartella",
+                        "La fascia è pronta. Per avviare serve una cartella dove salvare la sessione.",
+                    )
+                } else {
+                    self.view.stato.clone()
+                }
+            }
+            _ => self.view.stato.clone(),
         }
     }
 
@@ -191,6 +255,7 @@ impl Default for App {
                 next_folder: None,
                 picked: None,
                 used_folder: None,
+                lost_reason: String::new(),
                 notice: None,
                 offset_ns: 0,
                 closed: None,
@@ -214,6 +279,12 @@ pub struct Registration {
     errore: Option<String>,
     segnale: Option<&'static str>,
     avviso: Option<String>,
+    /// Secondi del conteggio verso lo stop automatico.
+    non_valido_s: Option<i64>,
+    /// Secondi di segnale buono che non hanno ancora azzerato il conteggio.
+    buono_da_s: Option<i64>,
+    /// La cartella con i dati scritti prima di un errore di scrittura.
+    scritta: Option<String>,
     /// Secondi di scarto della registrazione in corso.
     scarto: Option<i64>,
     originale: Option<String>,
@@ -263,6 +334,7 @@ fn event_text(name: &str, detail: &str) -> &'static str {
         .find(|r| detail.starts_with(&format!("reason={};", r.as_str())))
         .map_or("", reason_text),
         "auto_stop" => "15 minuti senza dati validi",
+        "write_error" => "Impossibile scrivere nella cartella",
         _ => "",
     }
 }
@@ -339,8 +411,14 @@ impl App {
             }
         });
         let session = recorder.last_session();
+        let now = self.clock.now();
+        let mut view = inner.view.clone();
+        view.stato = inner.shown_status(now);
+        // Finché il titolo è quello dello stop automatico l'avviso lo ripeterebbe.
+        let notice = inner.notice.clone();
+        let avviso = notice.filter(|_| view.collegamento != Phase::Chiusa);
         Snapshot {
-            view: inner.view.clone(),
+            view,
             registrazione: Registration {
                 attiva: recorder.recording(),
                 pronta: recorder.can_start(),
@@ -350,9 +428,7 @@ impl App {
                 } else {
                     inner.next_folder.is_some()
                 },
-                durata: recorder
-                    .elapsed_s(self.clock.now())
-                    .or(session.map(|s| s.1)),
+                durata: recorder.elapsed_s(now).or(session.map(|s| s.1)),
                 inizio_ms: session.map(|s| s.0 / 1_000_000),
                 eventi: recorder
                     .recent_events()
@@ -375,7 +451,12 @@ impl App {
                 battiti: recorder.beats(),
                 errore,
                 segnale: recorder.signal_problem().map(reason_text),
-                avviso: inner.notice.clone(),
+                avviso,
+                non_valido_s: recorder.invalid_s(now),
+                buono_da_s: recorder.good_s(now),
+                scritta: recorder
+                    .write_failure()
+                    .map(|(_, folder)| folder.display().to_string()),
                 scarto: recorder
                     .recording()
                     .then_some(inner.offset_ns / 1_000_000_000),
@@ -439,7 +520,11 @@ impl App {
         let inner = self.lock();
         match che {
             "cartella" => inner.shown_folder(),
-            "originale" => inner.closed.as_ref().map(|c| c.0.clone()),
+            // La sessione chiusa, o quella fermata da un errore di scrittura.
+            "originale" => inner.closed.as_ref().map(|c| c.0.clone()).or_else(|| {
+                let failed = inner.recorder.write_failure();
+                failed.map(|(_, folder)| folder.to_path_buf())
+            }),
             "copia" => match (&inner.closed, self.copies.state()) {
                 (Some((_, true)), CopyState::Done(folder)) => Some(folder),
                 _ => None,
@@ -531,13 +616,17 @@ impl App {
         match inner.recorder.tick(now, wall_ns(), uptime) {
             Some(Action::Reconnect) => inner.reconnect = true,
             Some(Action::AutoStop) => {
+                let reason = inner.recorder.signal_problem();
                 // Un errore di chiusura resta nel motore e viene mostrato a schermo.
-                if inner.recorder.auto_stop(now).is_ok() {
-                    inner.notice = Some(auto_stop_notice(now));
-                }
+                let closed = inner.recorder.auto_stop(now).is_ok();
                 self.copy_completed(&mut inner);
                 // Scollegare ferma i tentativi: la sessione è finita.
                 self.drop_link(&mut inner);
+                if closed {
+                    inner.notice = Some(auto_stop_notice(now));
+                    inner.view.stato = auto_stop_status(now, reason);
+                    inner.view.collegamento = Phase::Chiusa;
+                }
             }
             None => {}
         }
@@ -585,15 +674,59 @@ impl App {
     }
 }
 
-/// Ora locale della chiusura.
-fn auto_stop_notice(now: i64) -> String {
-    let time = jiff::Timestamp::from_nanosecond(now.into())
+fn local_time(ns: i64) -> String {
+    jiff::Timestamp::from_nanosecond(ns.into())
         .map(|t| {
             let local = jiff::tz::TimeZone::system().to_datetime(t);
-            format!("{:02}:{:02}", local.hour(), local.minute())
+            local.strftime("%H:%M:%S").to_string()
         })
-        .unwrap_or_default();
+        .unwrap_or_default()
+}
+
+fn auto_stop_notice(now: i64) -> String {
+    let time = local_time(now);
     format!("Registrazione chiusa da sola alle {time}: 15 minuti senza dati validi. I file sono salvati.")
+}
+
+fn auto_stop_status(now: i64, reason: Option<Reason>) -> Status {
+    // Le parole del brief: per i dati mancanti differiscono da quelle degli eventi.
+    let reason = reason.map_or_else(String::new, |r| match r {
+        Reason::MissingData => " (dati mancanti)".into(),
+        other => format!(" ({})", reason_text(other)),
+    });
+    status(
+        "alert",
+        "Registrazione chiusa automaticamente",
+        format!(
+            "Motivo: 15 minuti continui di dati non validi{reason}. Chiusa alle {} come completata. Non mi riconnetto. Il computer può tornare in stop.",
+            local_time(now)
+        ),
+    )
+}
+
+/// Il titolo di una registrazione con il collegamento a posto.
+fn signal_status(recorder: &Recorder, now: i64) -> Status {
+    let text = "La registrazione continua. Nessun suono, solo questo avviso.";
+    match recorder.signal_problem() {
+        Some(Reason::Noise) => status(
+            "alert",
+            "Segnale non valido: rumore",
+            "Il salto tipico tra campioni ECG supera la soglia.",
+        ),
+        Some(Reason::NoContact) => status(
+            "alert",
+            "Segnale non valido: contatto assente",
+            "La fascia segnala che non tocca la pelle. Controlla la fascia.",
+        ),
+        Some(Reason::Flat) => status("alert", "Segnale non valido: segnale piatto", text),
+        Some(Reason::MissingData) => status("alert", "Segnale non valido: nessun ECG", text),
+        None if recorder.good_s(now).is_some() => status(
+            "warn",
+            "Segnale buono, conteggio non ancora azzerato",
+            "Il conteggio si azzera dopo almeno 1 minuto di dati buoni.",
+        ),
+        None => recording_status(),
+    }
 }
 
 pub fn run_clock(app: Arc<App>) {
@@ -615,8 +748,8 @@ fn ready() -> Status {
 fn recording_status() -> Status {
     status(
         "info",
-        "Registrazione",
-        "ECG, battito e R-R salvati su questo computer.",
+        "Registrazione in corso",
+        "ECG, battito e R-R salvati sul computer. Il computer resta sveglio.",
     )
 }
 
@@ -792,6 +925,7 @@ pub fn connect(app: &Arc<App>, id: &str) {
     inner.view.ricerca = false;
     inner.view.collegata = true;
     inner.view.stato = preparing();
+    inner.view.collegamento = Phase::Preparazione;
 
     let app = app.clone();
     spawn(async move {
@@ -874,7 +1008,9 @@ impl App {
                 ),
             ));
             inner.view.collegata = true;
+            inner.view.collegamento = Phase::Riconnessione;
             inner.view.fasce = fasce;
+            inner.lost_reason = end.screen;
         });
     }
 }
@@ -1015,6 +1151,7 @@ async fn stream(
         app.update(generation, |inner| {
             inner.recorder.connected(now, name);
             inner.view.stato = preparing();
+            inner.view.collegamento = Phase::Preparazione;
         });
         peripheral.discover_services().await.map_err(ble_error)?;
         let all = peripheral.characteristics();
@@ -1095,6 +1232,11 @@ async fn stream(
                                 view.ecg.extend(frame.microvolts.iter().map(|&v| f64::from(v) / 1000.0));
                                 let excess = view.ecg.len().saturating_sub(ECG_WINDOW);
                                 view.ecg.drain(..excess);
+                                view.collegamento = if ready_now {
+                                    Phase::Ecg
+                                } else {
+                                    Phase::Calibrazione
+                                };
                                 view.stato = match (ready_now, recording) {
                                     (true, true) => recording_status(),
                                     (true, false) => ready(),
@@ -1152,6 +1294,7 @@ async fn stream(
                     app.update(generation, |inner| {
                         inner.view.ecg.clear();
                         inner.view.stato = status("alert", "ECG interrotto", "Nessun ECG da più di 3 secondi.");
+                        inner.view.collegamento = Phase::EcgInterrotto;
                     });
                 }
                 if last_hr.is_some_and(|t| t.elapsed() > HR_GAP) {
@@ -1298,6 +1441,142 @@ mod tests {
         assert_eq!(app.reveal_path("originale"), Some(session));
         assert_eq!(app.reveal_path("copia"), Some(copy));
         assert_eq!(app.reveal_path("/etc"), None);
+    }
+
+    fn title(app: &App) -> &'static str {
+        app.snapshot().view.stato.titolo
+    }
+
+    /// Pacchetti ECG sintetici di 36 campioni, regolari o con rumore di ±300 µV.
+    fn feed(app: &App, from: i64, packets: std::ops::Range<i64>, noisy: bool) {
+        let mut inner = app.lock();
+        for i in packets {
+            let sample = |n: i64| match (noisy, n % 2) {
+                (true, 0) => -300,
+                (true, _) => 300,
+                (false, odd) => odd as i32 * 10,
+            };
+            let frame = EcgFrame {
+                microvolts: (i * 36..(i + 1) * 36).map(sample).collect(),
+                ..frame(i)
+            };
+            inner.recorder.ecg(from + i * 276_923_077, &frame);
+        }
+    }
+
+    #[test]
+    fn titoli_durante_la_registrazione() {
+        let temp = TempDir::new();
+        let app = ready_app(&temp);
+        app.start_recording(0).unwrap();
+        assert_eq!(title(&app), "Registrazione in corso");
+        let from = app.clock.now();
+        feed(&app, from, 10..80, true);
+        let shown = app.snapshot();
+        assert_eq!(shown.view.stato.titolo, "Segnale non valido: rumore");
+        assert_eq!(shown.view.stato.livello, "alert");
+        assert!(shown.registrazione.non_valido_s.is_some());
+        feed(&app, from, 80..180, false);
+        let shown = app.snapshot();
+        assert_eq!(
+            shown.view.stato.titolo,
+            "Segnale buono, conteggio non ancora azzerato"
+        );
+        assert!(shown.registrazione.buono_da_s.is_some());
+        app.stop_recording();
+        assert_eq!(app.snapshot().registrazione.non_valido_s, None);
+    }
+
+    #[test]
+    fn contatto_assente_ha_il_suo_titolo() {
+        let temp = TempDir::new();
+        let app = ready_app(&temp);
+        app.start_recording(0).unwrap();
+        let from = app.clock.now();
+        // Contatto previsto dalla fascia ma non rilevato.
+        let loose = HrPacket::decode(&[0x14, 60, 0, 4]).unwrap();
+        app.lock().recorder.hr(from, &loose);
+        feed(&app, from, 10..80, false);
+        assert_eq!(title(&app), "Segnale non valido: contatto assente");
+    }
+
+    #[test]
+    fn collegamento_perso_in_registrazione() {
+        let temp = TempDir::new();
+        let app = ready_app(&temp);
+        let generation = app.lock().generation;
+        app.lost(generation, lost_link("La fascia si è disconnessa."));
+        assert_eq!(title(&app), "Riconnessione");
+        assert_eq!(app.snapshot().view.collegamento, Phase::Riconnessione);
+
+        let app = ready_app(&temp);
+        app.start_recording(0).unwrap();
+        let generation = app.lock().generation;
+        app.lost(generation, lost_link("La fascia si è disconnessa."));
+        let shown = app.snapshot();
+        assert_eq!(
+            shown.view.stato.titolo,
+            "Collegamento perso: riconnessione in corso"
+        );
+        assert!(shown
+            .view
+            .stato
+            .testo
+            .contains("La registrazione continua."));
+        app.stop_recording();
+        assert_eq!(title(&app), "Riconnessione");
+    }
+
+    #[test]
+    fn stop_automatico_ha_il_suo_titolo_con_il_motivo() {
+        let temp = TempDir::new();
+        let app = ready_app(&temp);
+        app.start_recording(0).unwrap();
+        let past = app.clock.now() - 16 * 60 * 1_000_000_000;
+        app.lock().recorder.ecg(past, &frame(10));
+        app.tick();
+        let shown = app.snapshot();
+        assert_eq!(
+            shown.view.stato.titolo,
+            "Registrazione chiusa automaticamente"
+        );
+        assert!(shown.view.stato.testo.contains("(dati mancanti)"));
+        assert_eq!(shown.view.collegamento, Phase::Chiusa);
+        assert_eq!(shown.registrazione.avviso, None);
+        // Cercando di nuovo lo stato cambia: il motivo resta nell'avviso.
+        app.lock().view = View::new(ready_to_search());
+        let shown = app.snapshot().registrazione;
+        assert!(shown.avviso.unwrap().contains("15 minuti"));
+    }
+
+    #[test]
+    fn errore_di_scrittura_ha_il_suo_titolo_e_la_cartella() {
+        let temp = TempDir::new();
+        let app = ready_app(&temp);
+        app.start_recording(0).unwrap();
+        let session = open_session(&temp.0);
+        std::fs::write(session.join("001_hr.csv"), "intatto").unwrap();
+        let later = app.clock.now() + 3600 * 1_000_000_000;
+        app.lock()
+            .recorder
+            .hr(later, &HrPacket::decode(&[0x10, 60, 0, 4]).unwrap());
+        let shown = app.snapshot();
+        assert_eq!(
+            shown.view.stato.titolo,
+            "Registrazione fermata: errore di scrittura"
+        );
+        let r = shown.registrazione;
+        assert_eq!(r.scritta, Some(session.display().to_string()));
+        assert_eq!(r.eventi[0].nome, "write_error");
+        assert_eq!(r.eventi[0].dettaglio, "Impossibile scrivere nella cartella");
+        assert_eq!(app.reveal_path("originale"), Some(session));
+    }
+
+    #[test]
+    fn senza_cartella_la_fascia_pronta_chiede_di_sceglierla() {
+        let app = App::default();
+        connect_synthetic(&app);
+        assert_eq!(title(&app), "Scegli la cartella");
     }
 
     #[test]

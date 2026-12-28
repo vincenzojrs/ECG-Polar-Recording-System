@@ -65,6 +65,8 @@ pub struct Recorder {
     samples: u64,
     beats: u64,
     error: Option<String>,
+    /// Quando e in quale cartella la scrittura si è fermata; fino al prossimo avvio.
+    write_failure: Option<(i64, PathBuf)>,
     /// Eventi della sessione in corso o dell'ultima, dal più recente.
     events: VecDeque<(i64, String, String)>,
     /// Inizio e ultimo istante della sessione in corso o dell'ultima.
@@ -96,6 +98,7 @@ impl Default for Recorder {
             samples: 0,
             beats: 0,
             error: None,
+            write_failure: None,
             events: VecDeque::new(),
             session: None,
         }
@@ -344,6 +347,7 @@ impl Recorder {
             return Err("Attendi ECG e battito prima di registrare.".into());
         }
         self.error = None;
+        self.write_failure = None;
         self.events.clear();
         self.session = None;
         let writer = match SessionWriter::new(parent, now, &self.device, info) {
@@ -483,6 +487,7 @@ impl Recorder {
                 "Impossibile chiudere i file: {error}. Conserva la cartella della sessione."
             );
             self.error = Some(text.clone());
+            self.write_failed(now, r.writer.directory());
             text
         })
     }
@@ -518,6 +523,28 @@ impl Recorder {
     /// Motivo del tratto non valido in corso, solo in registrazione.
     pub fn signal_problem(&self) -> Option<Reason> {
         self.quality.invalid().filter(|_| self.recording())
+    }
+
+    /// Secondi del conteggio verso lo stop automatico, se è in corso.
+    pub fn invalid_s(&self, now: i64) -> Option<i64> {
+        let since = self.quality.counting_since().filter(|_| self.recording())?;
+        Some(((now - since) / SECOND).max(0))
+    }
+
+    /// Secondi di segnale buono che non hanno ancora azzerato il conteggio.
+    pub fn good_s(&self, now: i64) -> Option<i64> {
+        self.invalid_s(now)?;
+        if self.quality.invalid().is_some() {
+            return None;
+        }
+        let since = self.quality.good_since()?;
+        Some(((now - since) / SECOND).max(0))
+    }
+
+    pub fn write_failure(&self) -> Option<(i64, &Path)> {
+        self.write_failure
+            .as_ref()
+            .map(|(ns, folder)| (*ns, folder.as_path()))
     }
 
     /// Ora, nome e dettaglio degli eventi scritti dall'avvio, dal più recente.
@@ -610,6 +637,12 @@ impl Recorder {
         }
     }
 
+    /// L'evento resta solo in memoria: il disco non si può più scrivere.
+    fn write_failed(&mut self, now: i64, folder: &Path) {
+        self.write_failure = Some((now, folder.to_path_buf()));
+        self.remember(now, "write_error", "");
+    }
+
     fn disk_failure(&mut self, now: i64, error: io::Error) {
         self.error = Some(format!(
             "Registrazione interrotta: {error}. Conserva la cartella della sessione e controlla lo spazio libero sul disco."
@@ -618,6 +651,7 @@ impl Recorder {
             self.session = Some((r.writer.start_ns(), now));
             // Se anche la chiusura fallisce, resta lo stato "recording" su disco.
             let _ = r.writer.finish(now, "write_error");
+            self.write_failed(now, r.writer.directory());
         }
     }
 }

@@ -235,3 +235,15 @@ fn rumore_continuo_apre_e_ferma_non_prima_di_15_minuti() {
         assert!(quality.expired(since + 900_000_000_000));
     }
 }
+
+#[test]
+fn inizio_del_tratto_buono_accanto_al_conteggio() {
+    let mut quality = started();
+    run(&mut quality, 1, 10, Some(&noise()));
+    assert_eq!(quality.good_since(), None);
+    run(&mut quality, 11, 42, Some(&regular()));
+    assert_eq!(quality.good_since(), Some(at(10)));
+    assert_eq!(quality.counting_since(), Some(at(0)));
+    run(&mut quality, 43, 44, Some(&noise()));
+    assert_eq!(quality.good_since(), None);
+}

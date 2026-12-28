@@ -627,3 +627,68 @@ fn errore_di_scrittura_non_ferma_la_registrazione() {
     std::fs::remove_dir(&temporary).unwrap();
     recorder.rename_annotation(id, "nome").unwrap();
 }
+
+#[test]
+fn conteggio_uguale_a_quello_dello_stop() {
+    let temp = TempDir::new();
+    let mut recorder = ready();
+    assert_eq!(recorder.invalid_s(at(2600)), None);
+    start(&mut recorder, &temp);
+    feed(&mut recorder, 11..40, false);
+    assert_eq!(recorder.invalid_s(at(39 * 277)), None);
+    // Fascia staccata: il conteggio parte dall'ultimo ECG e continua.
+    let last_ecg = 39 * 277;
+    recorder.disconnected(at(last_ecg + 100), "Disconnected");
+    let stop = auto_stop_at(&mut recorder, last_ecg).unwrap();
+    assert_eq!(recorder.invalid_s(at(stop - 200)), Some(899));
+    assert_eq!(recorder.invalid_s(at(stop)), Some(900));
+    assert_eq!(recorder.good_s(at(stop)), None);
+    recorder.auto_stop(at(stop)).unwrap();
+    assert_eq!(recorder.invalid_s(at(stop)), None);
+}
+
+#[test]
+fn breve_tratto_buono_non_azzera() {
+    let temp = TempDir::new();
+    let mut recorder = ready();
+    start(&mut recorder, &temp);
+    feed(&mut recorder, 11..100, true);
+    let now = at(99 * 277);
+    let counted = recorder.invalid_s(now).unwrap();
+    assert_eq!(recorder.good_s(now), None, "tratto ancora aperto");
+
+    // Circa 30 secondi buoni: il tratto si chiude, il conteggio resta.
+    feed(&mut recorder, 100..208, false);
+    let now = at(207 * 277);
+    assert_eq!(recorder.signal_problem(), None);
+    assert!(recorder.invalid_s(now).unwrap() >= counted + 29);
+    assert!((28..=31).contains(&recorder.good_s(now).unwrap()));
+
+    // Oltre il minuto si azzera tutto.
+    feed(&mut recorder, 208..340, false);
+    let now = at(339 * 277);
+    assert_eq!(
+        (recorder.invalid_s(now), recorder.good_s(now)),
+        (None, None)
+    );
+}
+
+#[test]
+fn errore_di_scrittura_compare_tra_gli_eventi() {
+    let temp = TempDir::new();
+    let mut recorder = ready();
+    let folder = start(&mut recorder, &temp);
+    assert_eq!(recorder.write_failure(), None);
+    std::fs::write(folder.join("001_hr.csv"), "intatto").unwrap();
+    recorder.hr(at(2800) + HOUR, &beat());
+    let (ns, name, _) = recorder.recent_events().next().unwrap();
+    assert_eq!((ns, name), (at(2800) + HOUR, "write_error"));
+    assert_eq!(
+        recorder.write_failure(),
+        Some((at(2800) + HOUR, folder.as_path()))
+    );
+    // Solo in memoria: nel file non compare.
+    assert!(!read(&folder, "000_events.csv").contains("write_error"));
+    recorder.ecg(at(3000) + HOUR, &frame(10));
+    assert_eq!(recorder.recent_events().next().unwrap().1, "write_error");
+}
