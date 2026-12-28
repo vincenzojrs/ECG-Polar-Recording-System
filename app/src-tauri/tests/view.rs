@@ -899,3 +899,45 @@ fn ora_di_un_file_illeggibile_segnata_sul_suo_grafico() {
         ]
     );
 }
+
+#[test]
+fn con_eventi_persi_una_nuova_apertura_non_prolunga_la_precedente() {
+    let mut night = evening();
+    let start = night.summary.start_ns.unwrap();
+    night.unreadable = vec!["001_events.csv".into()];
+    let at_second = |second: i64, name: &str| event(start + second * SECOND, name, "reason=noise");
+    night.events = vec![
+        at_second(3500, "disconnected"),
+        at_second(3500, "invalid_data_start"),
+        at_second(10_000, "disconnected"),
+        at_second(10_000, "invalid_data_start"),
+        at_second(10_060, "connected"),
+        at_second(10_060, "invalid_data_end"),
+    ];
+    night.hrv = vec![window(&night, 20, true)]; // da 6000 a 6300 s
+
+    assert_eq!(
+        zoomed(&night, 0, 11_000),
+        [
+            ("interruzione", None),
+            ("interruzione", Some(10_060)),
+            ("non_valido", None),
+            ("non_valido", Some(10_060)),
+        ]
+    );
+    let chart = chart(
+        &night,
+        start,
+        start + 11_000 * SECOND,
+        600,
+        Metric::Rmssd,
+        true,
+    );
+    assert_eq!(chart.finestre[0].valori, "Disponibili");
+    let closing: Vec<_> = detail(&night).eventi.split_off(4);
+    let details: Vec<_> = closing.iter().map(|e| &*e.dettaglio).collect();
+    assert_eq!(
+        details,
+        ["Interruzione di 1 min 0 s", "Rumore finito dopo 1 min 0 s"]
+    );
+}

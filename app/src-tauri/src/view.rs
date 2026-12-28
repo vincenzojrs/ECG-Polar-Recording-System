@@ -206,6 +206,8 @@ fn events(night: &Night) -> Vec<Evento> {
     // Nome e ora di apertura dell'ultimo tratto, per dire quanto è durato.
     let mut lost = None;
     let mut invalid = None;
+    // Come in `spans`: con eventi persi una nuova apertura sostituisce la precedente.
+    let events_lost = events_lost(night);
     night
         .events
         .iter()
@@ -231,6 +233,9 @@ fn events(night: &Night) -> Vec<Evento> {
                     "Stop automatico"
                 }
                 "disconnected" => {
+                    if events_lost {
+                        lost = None;
+                    }
                     lost.get_or_insert(e.ns);
                     detail = "Riconnessione automatica avviata".into();
                     "Collegamento perso"
@@ -252,6 +257,9 @@ fn events(night: &Night) -> Vec<Evento> {
                         _ => "",
                     }
                     .into();
+                    if events_lost {
+                        invalid = None;
+                    }
                     invalid.get_or_insert((e.ns, reason == "noise"));
                     "Segnale non valido"
                 }
@@ -547,13 +555,18 @@ struct Span<'a> {
 fn spans<'a>(night: &'a Night, open: &str, close: &str) -> Vec<Span<'a>> {
     let mut spans: Vec<Span> = Vec::new();
     let mut current = None;
-    let open_end = (!events_lost(night)).then(|| bounds(night).1);
+    let events_lost = events_lost(night);
+    let open_end = (!events_lost).then(|| bounds(night).1);
     let span = |open, close: Option<&'a EventRow>| Span {
         open,
         end: close.map(|e| e.ns).or(open_end),
     };
     for event in &night.events {
         if event.name == open {
+            // Con eventi persi la chiusura di prima può mancare: quel tratto resta un istante.
+            if events_lost {
+                spans.extend(current.take().map(|open| span(open, None)));
+            }
             current.get_or_insert(event);
         } else if event.name == close {
             spans.extend(current.take().map(|open| span(open, Some(event))));
