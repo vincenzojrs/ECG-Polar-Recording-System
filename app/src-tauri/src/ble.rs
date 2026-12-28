@@ -182,7 +182,7 @@ impl Inner {
 
     /// Lo stato a video: quello del collegamento, sostituito da quello della
     /// registrazione quando dice di più.
-    fn shown_status(&self, now: i64) -> Status {
+    fn shown_status(&self) -> Status {
         let recorder = &self.recorder;
         let recording = recorder.recording();
         match self.view.collegamento {
@@ -199,7 +199,7 @@ impl Inner {
                 "ECG interrotto",
                 "Nessun ECG da più di 3 secondi. La registrazione continua, il tratto resta vuoto.",
             ),
-            Phase::Ecg | Phase::Altro if recording => signal_status(recorder, now),
+            Phase::Ecg | Phase::Altro if recording => signal_status(recorder),
             Phase::Ecg | Phase::Altro if !self.view.ricerca && recorder.is_connected() => {
                 if let Some((ns, _)) = recorder.write_failure() {
                     status(
@@ -413,7 +413,7 @@ impl App {
         let session = recorder.last_session();
         let now = self.clock.now();
         let mut view = inner.view.clone();
-        view.stato = inner.shown_status(now);
+        view.stato = inner.shown_status();
         // Finché il titolo è quello dello stop automatico l'avviso lo ripeterebbe.
         let notice = inner.notice.clone();
         let avviso = notice.filter(|_| view.collegamento != Phase::Chiusa);
@@ -453,7 +453,7 @@ impl App {
                 segnale: recorder.signal_problem().map(reason_text),
                 avviso,
                 non_valido_s: recorder.invalid_s(now),
-                buono_da_s: recorder.good_s(now),
+                buono_da_s: recorder.good_s(),
                 scritta: recorder
                     .write_failure()
                     .map(|(_, folder)| folder.display().to_string()),
@@ -705,7 +705,7 @@ fn auto_stop_status(now: i64, reason: Option<Reason>) -> Status {
 }
 
 /// Il titolo di una registrazione con il collegamento a posto.
-fn signal_status(recorder: &Recorder, now: i64) -> Status {
+fn signal_status(recorder: &Recorder) -> Status {
     let text = "La registrazione continua. Nessun suono, solo questo avviso.";
     match recorder.signal_problem() {
         Some(Reason::Noise) => status(
@@ -720,7 +720,7 @@ fn signal_status(recorder: &Recorder, now: i64) -> Status {
         ),
         Some(Reason::Flat) => status("alert", "Segnale non valido: segnale piatto", text),
         Some(Reason::MissingData) => status("alert", "Segnale non valido: nessun ECG", text),
-        None if recorder.good_s(now).is_some() => status(
+        None if recorder.good_s().is_some() => status(
             "warn",
             "Segnale buono, conteggio non ancora azzerato",
             "Il conteggio si azzera dopo almeno 1 minuto di dati buoni.",

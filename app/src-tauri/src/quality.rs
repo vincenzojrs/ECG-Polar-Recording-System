@@ -114,9 +114,11 @@ impl Quality {
         self.counting
     }
 
-    /// Inizio del tratto buono in corso, anche se non ancora abbastanza lungo.
-    pub fn good_since(&self) -> Option<i64> {
-        self.good_since
+    /// Quanto è passato dalla fine del tratto non valido, misurato come per l'azzeramento:
+    /// un disturbo ancora troppo breve per contare lo ferma al proprio inizio.
+    pub fn good_for(&self) -> Option<i64> {
+        let end = self.ended.filter(|_| self.open.is_none())?;
+        Some(self.bad_since.or(self.last_ecg)? - end)
     }
 
     pub fn expired(&self, now: i64) -> bool {

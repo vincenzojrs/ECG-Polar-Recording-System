@@ -642,7 +642,7 @@ fn conteggio_uguale_a_quello_dello_stop() {
     let stop = auto_stop_at(&mut recorder, last_ecg).unwrap();
     assert_eq!(recorder.invalid_s(at(stop - 200)), Some(899));
     assert_eq!(recorder.invalid_s(at(stop)), Some(900));
-    assert_eq!(recorder.good_s(at(stop)), None);
+    assert_eq!(recorder.good_s(), None);
     recorder.auto_stop(at(stop)).unwrap();
     assert_eq!(recorder.invalid_s(at(stop)), None);
 }
@@ -655,22 +655,19 @@ fn breve_tratto_buono_non_azzera() {
     feed(&mut recorder, 11..100, true);
     let now = at(99 * 277);
     let counted = recorder.invalid_s(now).unwrap();
-    assert_eq!(recorder.good_s(now), None, "tratto ancora aperto");
+    assert_eq!(recorder.good_s(), None, "tratto ancora aperto");
 
     // Circa 30 secondi buoni: il tratto si chiude, il conteggio resta.
     feed(&mut recorder, 100..208, false);
     let now = at(207 * 277);
     assert_eq!(recorder.signal_problem(), None);
     assert!(recorder.invalid_s(now).unwrap() >= counted + 29);
-    assert!((28..=31).contains(&recorder.good_s(now).unwrap()));
+    assert!((28..=31).contains(&recorder.good_s().unwrap()));
 
     // Oltre il minuto si azzera tutto.
     feed(&mut recorder, 208..340, false);
     let now = at(339 * 277);
-    assert_eq!(
-        (recorder.invalid_s(now), recorder.good_s(now)),
-        (None, None)
-    );
+    assert_eq!((recorder.invalid_s(now), recorder.good_s()), (None, None));
 }
 
 #[test]

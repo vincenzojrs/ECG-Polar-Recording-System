@@ -532,13 +532,11 @@ impl Recorder {
     }
 
     /// Secondi di segnale buono che non hanno ancora azzerato il conteggio.
-    pub fn good_s(&self, now: i64) -> Option<i64> {
-        self.invalid_s(now)?;
-        if self.quality.invalid().is_some() {
-            return None;
-        }
-        let since = self.quality.good_since()?;
-        Some(((now - since) / SECOND).max(0))
+    pub fn good_s(&self) -> Option<i64> {
+        self.quality
+            .good_for()
+            .filter(|_| self.recording())
+            .map(|ns| (ns / SECOND).max(0))
     }
 
     pub fn write_failure(&self) -> Option<(i64, &Path)> {
