@@ -192,6 +192,11 @@ fn reveal_session(library: State<Library>) -> Result<(), String> {
     show(library.reveal_path())
 }
 
+#[tauri::command(async)]
+fn reveal_sessions_folder(app: State<Arc<App>>, library: State<Library>) -> Result<(), String> {
+    show(library.folder().or_else(|| app.folder()))
+}
+
 /// Vero dalla domanda di conferma fino a quando sessione e copie sono chiuse.
 static ASKING: AtomicBool = AtomicBool::new(false);
 
@@ -271,7 +276,8 @@ fn main() {
             open_last,
             session_chart,
             close_session,
-            reveal_session
+            reveal_session,
+            reveal_sessions_folder
         ]);
     // Il menu predefinito di macOS ha voci (Modifica, Aiuto) che qui non farebbero nulla.
     // "Esci" è una voce propria: quella predefinita chiude senza chiedere.
