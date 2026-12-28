@@ -9,8 +9,12 @@ use polarpap::night::Night;
 use polarpap::session::{number, utc, SessionWriter, Stream};
 use polarpap::sessions::scan;
 use polarpap::view::{bounds, chart, detail, Metric};
-use std::fs;
+use std::fs::{self, File};
+use std::io;
+use std::path::Path;
 use std::time::{Duration, Instant};
+use zip::write::SimpleFileOptions;
+use zip::ZipWriter;
 
 const SECOND: i64 = 1_000_000_000;
 const START: i64 = 1_790_000_000 * SECOND;
@@ -128,4 +132,56 @@ fn notte_di_nove_ore_entro_due_secondi() {
     let list = scan(&many, None).unwrap();
     println!("elenco di 30 sessioni: {:?}", clock.elapsed());
     assert_eq!(list.len(), 30);
+
+    // Misure su ZIP: stessa notte di 9 ore e stesso elenco di 30 sessioni.
+    let night_zip = temp.0.join("notte.zip");
+    {
+        let mut zip = ZipWriter::new(File::create(&night_zip).unwrap());
+        add_folder_to_zip(&mut zip, w.directory(), "notte/");
+        zip.finish().unwrap();
+    }
+    println!(
+        "notte ZIP: {} MB",
+        fs::metadata(&night_zip).unwrap().len() / 1_000_000
+    );
+    let clock = Instant::now();
+    let summary = scan(&night_zip, None).unwrap().remove(0);
+    let night = Night::load(summary).unwrap();
+    let loaded = clock.elapsed();
+    let (from, to) = bounds(&night);
+    let page = detail(&night);
+    let full = chart(&night, from, to, 4000, Metric::Rmssd, true);
+    let elapsed = clock.elapsed();
+    println!("elenco e caricamento da ZIP: {loaded:?}; con la vista completa: {elapsed:?}");
+    assert_eq!(page.battito_medio, Some(60));
+    assert_eq!(full.ecg.tratti.iter().map(Vec::len).sum::<usize>(), 4000);
+    assert!(night.unreadable.is_empty());
+    assert_eq!(night.hr.len(), SECONDS as usize);
+    assert_eq!(night.ecg.len(), SECONDS as usize * 10);
+
+    let many_zip = temp.0.join("elenco.zip");
+    {
+        let mut zip = ZipWriter::new(File::create(&many_zip).unwrap());
+        for entry in fs::read_dir(&many).unwrap() {
+            let entry = entry.unwrap();
+            let prefix = format!("{}/", entry.file_name().to_string_lossy());
+            add_folder_to_zip(&mut zip, &entry.path(), &prefix);
+        }
+        zip.finish().unwrap();
+    }
+    let clock = Instant::now();
+    let list = scan(&many_zip, None).unwrap();
+    println!("elenco di 30 sessioni da ZIP: {:?}", clock.elapsed());
+    assert_eq!(list.len(), 30);
+}
+
+fn add_folder_to_zip(zip: &mut ZipWriter<File>, folder: &Path, prefix: &str) {
+    let options = SimpleFileOptions::default();
+    for entry in fs::read_dir(folder).unwrap() {
+        let entry = entry.unwrap();
+        let name = format!("{prefix}{}", entry.file_name().to_string_lossy());
+        zip.start_file(name, options).unwrap();
+        let mut file = File::open(entry.path()).unwrap();
+        io::copy(&mut file, zip).unwrap();
+    }
 }

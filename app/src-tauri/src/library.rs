@@ -2,7 +2,7 @@
 //! mai mentre si legge o si calcola, e non conosce la registrazione.
 
 use crate::night::Night;
-use crate::sessions::{scan, State, Summary};
+use crate::sessions::{is_zip, scan, State, Summary};
 use crate::source::Source;
 use crate::view::{self, Chart, Detail, Listing, Metric};
 use std::path::{Path, PathBuf};
@@ -166,13 +166,25 @@ impl Library {
         inner.night = None;
     }
 
-    /// La cartella della sessione aperta.
+    /// La cartella o l'archivio ZIP della sessione aperta.
     pub fn reveal_path(&self) -> Option<PathBuf> {
-        let Source::Folder(path) = self.night()?.summary.source.clone();
-        Some(path)
+        match &self.night()?.summary.source {
+            Source::Folder(path) => Some(path.clone()),
+            Source::Zip { archive, .. } => Some(archive.clone()),
+        }
     }
 }
 
 fn sessions(path: &Path, recording: Option<&Path>) -> Result<Vec<Summary>, String> {
-    scan(path, recording).map_err(|_| "Non riesco a leggere la cartella.".into())
+    scan(path, recording).map_err(|err| {
+        if is_zip(path) {
+            if err.kind() == std::io::ErrorKind::InvalidData {
+                err.to_string()
+            } else {
+                "Non riesco a leggere l'archivio ZIP.".into()
+            }
+        } else {
+            "Non riesco a leggere la cartella.".into()
+        }
+    })
 }

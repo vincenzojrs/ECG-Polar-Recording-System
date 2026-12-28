@@ -3,7 +3,7 @@
 
 use crate::csv;
 use crate::session::{Stream, ANNOTATIONS_HEADER, STREAMS};
-use crate::source::Source;
+use crate::source::{open_zip, zip_error, Source};
 use jiff::tz::{Offset, TimeZone};
 use serde_json::Value;
 use std::collections::BTreeSet;
@@ -43,9 +43,21 @@ pub struct Summary {
     pub unreadable: Vec<String>,
 }
 
-/// Le sessioni di `path` (una sessione, o una cartella che ne contiene), dalla più
-/// recente. `recording` è la cartella della registrazione in corso.
+const MAX_SESSION_JSON: usize = 1024 * 1024;
+
+pub fn is_zip(path: &Path) -> bool {
+    !path.is_dir()
+        && path
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("zip"))
+}
+
+/// Le sessioni di `path` (una sessione, una cartella che ne contiene o un file `.zip`),
+/// dalla più recente. `recording` è la cartella della registrazione in corso.
 pub fn scan(path: &Path, recording: Option<&Path>) -> io::Result<Vec<Summary>> {
+    if is_zip(path) {
+        return scan_zip(path);
+    }
     let mut folders = Vec::new();
     if path.join("session.json").is_file() {
         folders.push(path.to_path_buf());
@@ -70,12 +82,70 @@ pub fn scan(path: &Path, recording: Option<&Path>) -> io::Result<Vec<Summary>> {
             summary(source.clone(), name.clone(), live).unwrap_or_else(|_| unreadable(source, name))
         })
         .collect();
+    sort_summaries(&mut list);
+    Ok(list)
+}
+
+fn scan_zip(archive: &Path) -> io::Result<Vec<Summary>> {
+    let mut zip = open_zip(archive)?;
+    let mut prefixes = BTreeSet::new();
+    for i in 0..zip.len() {
+        let file = zip.by_index_raw(i).map_err(zip_error)?;
+        let encrypted = file.encrypted();
+        let entry = file.name().map_err(zip_error)?;
+        if entry
+            .split('/')
+            .any(|part| part == "__MACOSX" || part.starts_with('.'))
+        {
+            continue;
+        }
+        if encrypted {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "L'archivio ZIP è protetto da password.",
+            ));
+        }
+        if entry == "session.json" {
+            prefixes.insert(String::new());
+        } else if let Some(dir) = entry.strip_suffix("/session.json") {
+            prefixes.insert(format!("{dir}/"));
+        }
+    }
+    drop(zip);
+    let archive_buf = archive.to_path_buf();
+    let archive_name = archive
+        .file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned();
+    let mut list: Vec<Summary> = prefixes
+        .into_iter()
+        .map(|prefix| {
+            let name = prefix
+                .trim_end_matches('/')
+                .rsplit('/')
+                .next()
+                .filter(|s| !s.is_empty())
+                .map(str::to_string)
+                .unwrap_or_else(|| archive_name.clone());
+            let source = Source::Zip {
+                archive: archive_buf.clone(),
+                prefix,
+            };
+            summary(source.clone(), name.clone(), false)
+                .unwrap_or_else(|_| unreadable(source, name))
+        })
+        .collect();
+    sort_summaries(&mut list);
+    Ok(list)
+}
+
+fn sort_summaries(list: &mut [Summary]) {
     list.sort_by(|a, b| {
         b.start_ns
             .cmp(&a.start_ns)
             .then_with(|| a.name.cmp(&b.name))
     });
-    Ok(list)
 }
 
 fn unreadable(source: Source, name: String) -> Summary {
@@ -104,8 +174,14 @@ fn invalid() -> io::Error {
 fn summary(source: Source, name: String, live: bool) -> io::Result<Summary> {
     let mut json = Vec::new();
     source.read("session.json", &mut |input| {
-        input.read_to_end(&mut json).map(drop)
+        input
+            .take((MAX_SESSION_JSON + 1) as u64)
+            .read_to_end(&mut json)
+            .map(drop)
     })?;
+    if json.len() > MAX_SESSION_JSON {
+        return Err(invalid());
+    }
     let json: Value = serde_json::from_slice(&json)?;
     if json["schema_version"] != 1 {
         return Err(invalid());

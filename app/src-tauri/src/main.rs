@@ -128,19 +128,26 @@ fn list_sessions(app: State<Arc<App>>, library: State<Library>) -> Result<Option
     path.map(|path| list(&app, &library, &path)).transpose()
 }
 
-/// Apre la finestra di sistema; `None` se si annulla.
+/// Apre la finestra di sistema (cartella o archivio ZIP); `None` se si annulla.
 #[tauri::command(async)]
 fn choose_sessions(
     handle: AppHandle,
     app: State<Arc<App>>,
     library: State<Library>,
+    zip: Option<bool>,
 ) -> Result<Option<Listing>, String> {
-    let picked = handle
-        .dialog()
-        .file()
-        .set_title("Scegli una sessione o la cartella che le contiene")
-        .blocking_pick_folder()
-        .and_then(|folder| folder.into_path().ok());
+    let dialog = handle.dialog().file();
+    let picked = if zip.unwrap_or(false) {
+        dialog
+            .set_title("Scegli un archivio ZIP")
+            .add_filter("Archivio ZIP", &["zip"])
+            .blocking_pick_file()
+    } else {
+        dialog
+            .set_title("Scegli una sessione o la cartella che le contiene")
+            .blocking_pick_folder()
+    }
+    .and_then(|file| file.into_path().ok());
     let Some(path) = picked else {
         return Ok(None);
     };
