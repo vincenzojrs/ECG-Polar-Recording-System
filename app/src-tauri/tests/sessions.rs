@@ -193,3 +193,27 @@ fn fuso_sconosciuto_usa_lo_scarto_del_file() {
     let time = jiff::Timestamp::from_nanosecond(START.into()).unwrap();
     assert_eq!(zone.to_offset(time).seconds(), 3600);
 }
+
+#[test]
+fn eventi_mancanti_senza_totale() {
+    let temp = TempDir::new();
+    let folder = session(&temp.0, START, &[], Some((60, "completed")));
+    fs::remove_file(folder.join("000_events.csv")).unwrap();
+    let summary = one(&folder);
+    assert_eq!(summary.unreadable, ["000_events.csv"]);
+    assert_eq!(summary.interruptions.total_ns, None);
+}
+
+#[test]
+fn intestazione_delle_annotazioni_controllata() {
+    let temp = TempDir::new();
+    let mut writer = SessionWriter::new(&temp.0, START, "Polar H10 finta", &info()).unwrap();
+    writer.save_annotations(&[]).unwrap();
+    writer.finish(START + SECOND, "completed").unwrap();
+    let folder = writer.directory();
+    assert!(one(folder).unreadable.is_empty());
+    fs::write(folder.join("annotations.csv"), "a,b\n").unwrap();
+    let summary = one(folder);
+    assert_eq!(summary.unreadable, ["annotations.csv"]);
+    assert_eq!(summary.interruptions.total_ns, Some(0));
+}

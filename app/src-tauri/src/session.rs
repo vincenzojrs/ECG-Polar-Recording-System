@@ -32,6 +32,8 @@ pub(crate) const STREAMS: [(&str, &str); 6] = [
     ("clock", "timestamp_unix_ns,timestamp_utc,wall_clock_unix_ns,uptime_ns,polar_frame_timestamp_ns,ecg_mapping_offset_ns,connection_segment"),
 ];
 
+pub(crate) const ANNOTATIONS_HEADER: &str = "start_unix_ns,type,end_unix_ns,value,quality,segment";
+
 /// Ciò che la sessione sa del computer e della fascia.
 #[derive(Clone)]
 pub struct SessionInfo {
@@ -175,7 +177,7 @@ impl SessionWriter {
 
     /// Riscrive `annotations.csv` per intero: note dal vivo, istanti senza fine.
     pub fn save_annotations(&self, annotations: &[Annotation]) -> io::Result<()> {
-        let mut content = String::from("start_unix_ns,type,end_unix_ns,value,quality,segment\n");
+        let mut content = format!("{ANNOTATIONS_HEADER}\n");
         for a in annotations {
             let (start, name, segment) = (a.start_ns, csv(&a.name), a.segment);
             content += &format!("{start},manual,,{name},manual,{segment}\n");

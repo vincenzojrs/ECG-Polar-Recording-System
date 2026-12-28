@@ -2,7 +2,7 @@
 //! i file eventi e l'intestazione degli altri CSV. Nessun file viene scritto.
 
 use crate::csv;
-use crate::session::STREAMS;
+use crate::session::{Stream, ANNOTATIONS_HEADER, STREAMS};
 use crate::source::Source;
 use jiff::tz::{Offset, TimeZone};
 use serde_json::Value;
@@ -130,11 +130,18 @@ fn summary(source: Source, name: String, live: bool) -> io::Result<Summary> {
     let mut open = None;
     let mut total = 0_i64;
     let mut events_lost = false;
-    for file in summary.source.names()? {
+    let names = summary.source.names()?;
+    // Il registratore lo crea sempre: senza, le interruzioni non si conoscono.
+    let first_events = "000_events.csv";
+    if !names.iter().any(|n| n == first_events) {
+        events_lost = true;
+        summary.unreadable.push(first_events.into());
+    }
+    for file in names {
         let Some(header) = header(&file) else {
             continue;
         };
-        let events = header == STREAMS[4].1;
+        let events = header == STREAMS[Stream::Events as usize].1;
         let read = if events {
             read_events(&summary.source, &file, &mut |ns, event| match event {
                 "disconnected" if open.is_none() => {
@@ -181,8 +188,11 @@ fn zone(json: &Value) -> TimeZone {
     })
 }
 
-/// L'intestazione attesa per un file `NNN_tipo.csv`; `None` per gli altri file.
+/// L'intestazione attesa per `annotations.csv` o `NNN_tipo.csv`; `None` per gli altri file.
 fn header(file: &str) -> Option<&'static str> {
+    if file == "annotations.csv" {
+        return Some(ANNOTATIONS_HEADER);
+    }
     let (hour, kind) = file.strip_suffix(".csv")?.split_once('_')?;
     let hour_ok = !hour.is_empty() && hour.bytes().all(|b| b.is_ascii_digit());
     let stream = STREAMS.iter().find(|(name, _)| *name == kind)?;
@@ -204,7 +214,7 @@ fn check_header(source: &Source, file: &str, header: &str) -> io::Result<()> {
 
 /// Passa a `row` ora e nome di ogni evento.
 fn read_events(source: &Source, file: &str, row: &mut dyn FnMut(i64, &str)) -> io::Result<()> {
-    let header = STREAMS[4].1;
+    let header = STREAMS[Stream::Events as usize].1;
     source.read(file, &mut |input| {
         let mut text = Vec::new();
         input.read_to_end(&mut text)?;
