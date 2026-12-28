@@ -32,7 +32,7 @@ Prima di iniziare chiudi PolarPAP e le altre app che usano la fascia. Indossa la
 
 ## Prova della registrazione
 
-1. Con la fascia "Pronta" premi "Avvia registrazione": la prima volta chiede la cartella. "Scollega" si disattiva.
+1. Senza una cartella scelta "Avvia registrazione" è spento: premi "Scegli cartella..." (diventa la predefinita), poi avvia. "Scollega" si disattiva.
 2. Registra almeno 10 minuti e premi "Ferma registrazione". Dalla cartella principale: `python3 Tests/validate_session.py <cartella della sessione>` non deve dare errori.
 3. Durante una registrazione allontanati per poco e torna: si ricollega e la sessione resta una sola. Poi allontanati per almeno 5 minuti e torna: stesso risultato.
 4. Durante una registrazione spegni e riaccendi il Bluetooth: stesso risultato.
@@ -40,8 +40,18 @@ Prima di iniziare chiudi PolarPAP e le altre app che usano la fascia. Indossa la
 6. Durante una registrazione chiudi la finestra, o premi Cmd+Q: chiede conferma. Poi forza l'uscita: le righe già scritte restano.
 7. Durante una registrazione tieni la fascia indossata per 5 minuti: non devono comparire avvisi "Dati non validi".
 8. Stacca la fascia: dopo pochi secondi compare l'avviso; rimettila e l'avviso sparisce.
-9. Staccala di nuovo e aspetta 16 minuti: la sessione si chiude da sola, il messaggio "Registrazione chiusa da sola" resta, l'app non si ricollega e il Mac può andare in stop.
+9. Staccala di nuovo e aspetta 16 minuti: la sessione si chiude da sola, compare "Registrazione chiusa automaticamente", l'app non si ricollega e il Mac può andare in stop.
 10. In `000_events.csv` (o nel file dell'ora corrispondente) devono esserci `invalid_data_start`, `invalid_data_end` e `auto_stop`.
+
+## Prova della cartella e del conteggio
+
+1. Scegli la cartella, chiudi l'app e riaprila: la cartella è la stessa.
+2. "Cambia cartella", "Sfoglia..." senza la spunta: dopo una registrazione torna la predefinita. Con "Rendila predefinita" resta anche dopo la riapertura.
+3. Rinomina la cartella predefinita dal Finder: compare "Nessuna cartella scelta" e "Avvia" si spegne.
+4. "Mostra nella cartella" apre il Finder sulla cartella, sull'originale e sulla copia.
+5. In registrazione stacca la fascia: il conteggio sale. Rimettila per meno di un minuto: "Segnale buono, conteggio non ancora azzerato". Oltre il minuto il conteggio sparisce.
+
+La cartella predefinita si salva in `preferenze.json`, nella cartella di configurazione dell'app.
 
 ## Prova dello scarto
 

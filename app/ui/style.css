@@ -93,3 +93,7 @@ tbody td { font-weight: 400; }
 canvas { display: block; width: 100%; height: 180px; color: var(--dato-rosa); border: 0 solid var(--filetto); }
 .chart p { position: absolute; inset: 0; display: grid; place-content: center; margin: 0; background: var(--superficie-quieta); color: var(--testo-secondario); }
 .axis { display: flex; justify-content: space-between; margin-top: var(--spazio-1); }
+dialog { width: min(480px, calc(100vw - 32px)); color: var(--testo); background: var(--superficie); border: 1px solid var(--bordo-scheda); border-radius: var(--raggio-scheda); box-shadow: var(--ombra-scheda); padding: var(--spazio-5); }
+dialog dd { margin-bottom: var(--spazio-3); }
+.spunta { display: flex; align-items: center; gap: var(--spazio-2); min-height: var(--spazio-8); margin-top: var(--spazio-3); }
+.spunta input { width: auto; min-height: 0; margin: 0; }
