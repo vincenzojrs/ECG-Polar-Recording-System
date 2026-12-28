@@ -310,7 +310,7 @@ function recording(r) {
   events(r);
   $("scegli").disabled = r.attiva;
   $("registra").hidden = r.attiva;
-  $("registra").disabled = !r.pronta;
+  $("registra").disabled = !r.pronta || !r.cartella;
   $("stop").hidden = !r.attiva;
   const counts = `${r.campioni} campioni ECG, ${r.battiti} battiti`;
   text($("conteggi"), counts);
@@ -412,7 +412,8 @@ function command(button, name, args, next) {
       failed = "";
       try {
         await saving;
-        await invoke(name, args?.());
+        if (typeof name === "function") await name();
+        else await invoke(name, args?.());
       } catch (error) {
         failed = String(error);
       }
@@ -428,7 +429,11 @@ command("cerca", "scan", null, "ferma");
 command("ferma", "stop_scan", null, "cerca");
 command("collega", "connect", () => ({ id: $("fasce").value }), "scollega");
 command("scollega", "disconnect", null, "cerca");
-command("scegli", "choose_folder", null, "registra");
+// La prima scelta, o quella che sostituisce una cartella sparita, diventa la predefinita.
+async function chooseDefault() {
+  if (await invoke("choose_folder")) await invoke("change_folder", { predefinita: true });
+}
+command("scegli", chooseDefault, null, "registra");
 command("registra", "start_recording", () => ({ scartoS: offset() }), "stop");
 // Prima si ritenta di salvare i nomi: questo ascolto precede quello del comando.
 $("stop").addEventListener("click", () => rows.forEach(({ input }, id) => saveName(input, id)));

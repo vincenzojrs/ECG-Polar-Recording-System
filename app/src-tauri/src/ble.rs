@@ -9,6 +9,7 @@ use btleplug::api::{
 use btleplug::platform::{Adapter, Manager, Peripheral, PeripheralId};
 use futures::StreamExt;
 use polarpap::arrivals::Arrivals;
+use polarpap::folder;
 use polarpap::pmd::{Pmd, STOP_ECG};
 use polarpap::quality::Reason;
 use polarpap::recorder::{Action, Recorder};
@@ -126,7 +127,15 @@ struct Inner {
     /// Il motore chiede di rifare il collegamento (ECG o battito fermi).
     reconnect: bool,
     device_id: String,
-    folder: Option<PathBuf>,
+    /// Dove sta `preferenze.json`; senza, la scelta non si salva.
+    config_dir: Option<PathBuf>,
+    default_folder: Option<PathBuf>,
+    /// Scelta valida solo per la prossima registrazione.
+    next_folder: Option<PathBuf>,
+    /// Scelta nella finestra di sistema, non ancora confermata.
+    picked: Option<PathBuf>,
+    /// La cartella della registrazione in corso o dell'ultima.
+    used_folder: Option<PathBuf>,
     /// Perché l'ultima registrazione si è chiusa da sola; fino alla successiva.
     notice: Option<String>,
     /// Scarto dell'orologio PAP dell'ultima registrazione avviata.
@@ -136,6 +145,21 @@ struct Inner {
 }
 
 impl Inner {
+    /// Dove andrà la prossima registrazione; `None` se non scelta o non più raggiungibile.
+    fn folder(&self) -> Option<PathBuf> {
+        let chosen = self.next_folder.as_ref().or(self.default_folder.as_ref());
+        chosen.filter(|folder| folder.is_dir()).cloned()
+    }
+
+    /// Durante la registrazione quella in uso, altrimenti la scelta.
+    fn shown_folder(&self) -> Option<PathBuf> {
+        if self.recorder.recording() {
+            self.used_folder.clone()
+        } else {
+            self.folder()
+        }
+    }
+
     fn begin(&mut self) -> (u64, Receiver<()>) {
         let (sender, receiver) = channel(1);
         self.stop = Some(sender);
@@ -162,7 +186,11 @@ impl Default for App {
                 recorder: Recorder::default(),
                 reconnect: false,
                 device_id: String::new(),
-                folder: None,
+                config_dir: None,
+                default_folder: None,
+                next_folder: None,
+                picked: None,
+                used_folder: None,
                 notice: None,
                 offset_ns: 0,
                 closed: None,
@@ -178,6 +206,8 @@ pub struct Registration {
     attiva: bool,
     pronta: bool,
     cartella: Option<String>,
+    /// La cartella vale solo per la prossima registrazione (o per quella in corso).
+    solo_prossima: bool,
     durata: Option<i64>,
     campioni: u64,
     battiti: u64,
@@ -314,7 +344,12 @@ impl App {
             registrazione: Registration {
                 attiva: recorder.recording(),
                 pronta: recorder.can_start(),
-                cartella: inner.folder.as_ref().map(|f| f.display().to_string()),
+                cartella: inner.shown_folder().map(|f| f.display().to_string()),
+                solo_prossima: if recorder.recording() {
+                    inner.used_folder != inner.default_folder
+                } else {
+                    inner.next_folder.is_some()
+                },
                 durata: recorder
                     .elapsed_s(self.clock.now())
                     .or(session.map(|s| s.1)),
@@ -359,14 +394,57 @@ impl App {
         }
     }
 
-    pub fn has_folder(&self) -> bool {
-        self.lock().folder.is_some()
+    /// All'avvio dell'app: rilegge la cartella predefinita.
+    pub fn load_folder(&self, config_dir: PathBuf) {
+        let mut inner = self.lock();
+        inner.default_folder = folder::load(&config_dir);
+        inner.config_dir = Some(config_dir);
     }
 
-    pub fn set_folder(&self, folder: PathBuf) {
+    pub fn pick(&self, folder: PathBuf) {
+        self.lock().picked = Some(folder);
+    }
+
+    /// Conferma la cartella scelta nella finestra di sistema.
+    pub fn use_picked(&self, predefinita: bool) -> Result<(), String> {
+        let picked = self.lock().picked.take();
+        match picked {
+            Some(folder) => self.set_folder(folder, predefinita),
+            None => Ok(()),
+        }
+    }
+
+    /// Durante la registrazione la cartella non si cambia.
+    pub fn set_folder(&self, folder: PathBuf, predefinita: bool) -> Result<(), String> {
         let mut inner = self.lock();
-        if !inner.recorder.recording() {
-            inner.folder = Some(folder);
+        if inner.recorder.recording() {
+            return Ok(());
+        }
+        if !predefinita {
+            inner.next_folder = Some(folder);
+            return Ok(());
+        }
+        inner.next_folder = None;
+        inner.default_folder = Some(folder.clone());
+        match &inner.config_dir {
+            Some(config_dir) => folder::save(config_dir, &folder).map_err(|error| {
+                format!("Cartella scelta, ma non salvata come predefinita: {error}.")
+            }),
+            None => Ok(()),
+        }
+    }
+
+    /// Le sole cartelle che si possono mostrare: nessun percorso arriva dalla pagina.
+    pub fn reveal_path(&self, che: &str) -> Option<PathBuf> {
+        let inner = self.lock();
+        match che {
+            "cartella" => inner.shown_folder(),
+            "originale" => inner.closed.as_ref().map(|c| c.0.clone()),
+            "copia" => match (&inner.closed, self.copies.state()) {
+                (Some((_, true)), CopyState::Done(folder)) => Some(folder),
+                _ => None,
+            },
+            _ => None,
         }
     }
 
@@ -380,7 +458,7 @@ impl App {
             return Err("Scarto fuori dai limiti.".into());
         };
         let mut inner = self.lock();
-        let Some(parent) = inner.folder.clone() else {
+        let Some(parent) = inner.folder() else {
             return Err("Scegli prima la cartella.".into());
         };
         let info = SessionInfo::current(inner.device_id.clone(), &self.clock);
@@ -392,6 +470,8 @@ impl App {
         inner
             .recorder
             .start(now, wall_ns(), uptime, &parent, &info)?;
+        inner.used_folder = Some(parent);
+        inner.next_folder = None;
         inner.notice = None;
         inner.view.stato = recording_status();
         Ok(())
@@ -1117,7 +1197,7 @@ mod tests {
     /// App con cartella scelta e fascia sintetica pronta, senza Tauri né Bluetooth.
     fn ready_app(temp: &TempDir) -> App {
         let app = App::default();
-        app.set_folder(temp.0.clone());
+        app.set_folder(temp.0.clone(), true).unwrap();
         connect_synthetic(&app);
         app
     }
@@ -1157,6 +1237,67 @@ mod tests {
         let copy = app.snapshot().registrazione.copia.unwrap();
         assert_eq!(copy.esito, "creata", "{}", copy.dettaglio);
         PathBuf::from(copy.dettaglio)
+    }
+
+    fn shown(app: &App) -> (Option<String>, bool) {
+        let r = app.snapshot().registrazione;
+        (r.cartella, r.solo_prossima)
+    }
+
+    fn folder_text(folder: &Path) -> Option<String> {
+        Some(folder.display().to_string())
+    }
+
+    #[test]
+    fn solo_la_prossima_torna_alla_predefinita() {
+        let (config, default, other) = (TempDir::new(), TempDir::new(), TempDir::new());
+        let app = App::default();
+        app.load_folder(config.0.clone());
+        app.set_folder(default.0.clone(), true).unwrap();
+        app.set_folder(other.0.clone(), false).unwrap();
+        assert_eq!(shown(&app), (folder_text(&other.0), true));
+        connect_synthetic(&app);
+        app.start_recording(0).unwrap();
+        // Durante la registrazione la cartella è quella in uso e non si cambia.
+        app.set_folder(default.0.clone(), true).unwrap();
+        assert_eq!(shown(&app).0, folder_text(&other.0));
+        app.stop_recording();
+        assert_eq!(shown(&app), (folder_text(&default.0), false));
+    }
+
+    #[test]
+    fn la_predefinita_resta_dopo_la_riapertura_e_se_sparisce_si_sceglie() {
+        let (config, default) = (TempDir::new(), TempDir::new());
+        let app = App::default();
+        app.load_folder(config.0.clone());
+        app.set_folder(default.0.clone(), true).unwrap();
+
+        let app = App::default();
+        app.load_folder(config.0.clone());
+        assert_eq!(shown(&app).0, folder_text(&default.0));
+        std::fs::remove_dir_all(&default.0).unwrap();
+        connect_synthetic(&app);
+        assert_eq!(shown(&app).0, None);
+        assert!(app.start_recording(0).is_err());
+        assert!(!app.recording());
+    }
+
+    #[test]
+    fn si_mostrano_solo_cartelle_note_all_app() {
+        let temp = TempDir::new();
+        let app = App::default();
+        assert_eq!(app.reveal_path("cartella"), None);
+        app.set_folder(temp.0.clone(), false).unwrap();
+        connect_synthetic(&app);
+        assert_eq!(app.reveal_path("cartella"), Some(temp.0.clone()));
+        assert_eq!(app.reveal_path("originale"), None);
+        app.start_recording(60).unwrap();
+        let session = open_session(&temp.0);
+        app.stop_recording();
+        let copy = created(&app);
+        assert_eq!(app.reveal_path("originale"), Some(session));
+        assert_eq!(app.reveal_path("copia"), Some(copy));
+        assert_eq!(app.reveal_path("/etc"), None);
     }
 
     #[test]
