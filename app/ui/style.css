@@ -123,6 +123,8 @@ dialog dd { margin-bottom: var(--spazio-3); }
 .vuoto h2 { font-size: 24px; line-height: 32px; margin: 0; }
 #cons-intervallo-attivo { display: flex; flex-direction: column; gap: var(--spazio-3); }
 #cons-intervallo-attivo p { margin: 0; }
+/* Trascinare sul grafico sceglie un intervallo: non deve scorrere né selezionare testo. */
+#cons-vista-grafici canvas { cursor: crosshair; touch-action: none; user-select: none; }
 .intervallo-campi { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr); gap: var(--spazio-2); }
 .intervallo-campi label, .hrv-controlli label { display: flex; flex-direction: column; gap: var(--spazio-1); font-size: 14px; color: var(--testo-secondario); min-width: 0; }
 .intervallo-campi select, .intervallo-campi input, .hrv-controlli select { width: 100%; min-width: 0; margin: 0; }

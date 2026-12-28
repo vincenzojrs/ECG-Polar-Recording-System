@@ -78,6 +78,9 @@ La copia sposta tutti gli orari e non filtra gli R-R. Se la copia fallisce (per 
 5. Forza l'uscita durante una registrazione, riapri l'app e apri quella sessione: "Sessione interrotta", con l'ora dell'ultimo dato scritto.
 6. Durante una registrazione apri "Consultazione": in alto compaiono stato, durata, scarto e "Vai alla registrazione"; la sessione in corso non si apre.
 7. Dopo "Ferma registrazione" premi "Apri in Consultazione": si apre la sessione appena chiusa.
+8. Nei grafici trascina su un tratto per ingrandirlo (sotto i 5 minuti si allarga a 5). Prova "Ampiezza", "Precedente", "Successivo" e, da tastiera, "Da" e "A" con "Mostra" o Invio.
+9. Nella scheda HRV cambia "Valore" e "Calcolata su": l'intervallo mostrato resta quello.
+10. Ripeti l'apertura con una notte intera e controlla che i grafici compaiano entro 2 secondi.
 
 ## Limiti
 
@@ -93,4 +96,6 @@ Solo di questa app:
 - Se la copia è in corso, l'uscita aspetta che finisca: senza conferma (nessuna registrazione, o "Esci" dal Dock) la finestra può non rispondere per qualche secondo e un fallimento non viene mostrato. Un'uscita forzata può lasciare una cartella nascosta `.PolarPAP-shift-*` incompleta; l'originale resta intatto.
 - Una copia non riuscita non si può ripetere da questa app: si crea con l'area Shift di PolarPAP, senza le annotazioni.
 - Se dei battiti si perdono con il collegamento attivo, quelli successivi hanno un orario stimato in anticipo di quanto è lungo il vuoto. Se il ritardo supera 1,5 secondi per almeno 5 secondi, l'orario viene riancorato all'arrivo; uno scarto più piccolo (per esempio un solo battito perso) può restare fino alla riconnessione. Una differenza tra battiti successivi può scavalcare il vuoto ed entrare nell'HRV.
+- In Consultazione l'ECG è sempre una panoramica ridotta e l'intervallo minimo è 5 minuti: 30 e 10 secondi con i campioni originali non ci sono ancora.
+- Nella notte del ritorno all'ora solare un'ora si ripete: "Da" e "A" scelgono la prima volta.
 - Una registrazione avviata da PolarPAP nella stessa cartella non è riconosciuta come in corso: Consultazione la mostra "Interrotta" (la legge soltanto).
