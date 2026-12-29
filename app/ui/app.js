@@ -90,13 +90,8 @@ const signed = (s) => (s > 0 ? "+" : s < 0 ? "-" : "") + duration(Math.abs(s));
 const time = (ms) => new Date(ms).toLocaleTimeString("it-IT");
 const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
-// Scarto in secondi con il segno; `null` se un campo è vuoto, negativo o con decimali.
 function typedOffset() {
-  const parts = ["ore", "minuti", "secondi"].map((id) => $(id).value);
-  const valid = parts.every((part) => /^\d{1,4}$/.test(part)) && parts[1] <= 59 && parts[2] <= 59;
-  if (!valid) return null;
-  const [hours, minutes, seconds] = parts.map(Number);
-  return ($("verso").value === "-" ? -1 : 1) * (hours * 3600 + minutes * 60 + seconds);
+  return window.vista.offsetSeconds(...["verso", "ore", "minuti", "secondi"].map((id) => $(id).value));
 }
 
 // Uno scarto non valido ferma l'avvio: non diventa zero né un altro numero.
@@ -410,7 +405,6 @@ function render(view) {
   value("batteria", view.batteria, " %");
   draw(view.ecg);
   // Consultazione mostra anche gli errori scritti solo in questa pagina.
-  window.areaShift.tick(view);
   window.consultazione.tick(view, [$("errore-annotazione").textContent, failed].filter(Boolean).join(" "));
 }
 

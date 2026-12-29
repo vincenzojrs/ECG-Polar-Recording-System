@@ -701,35 +701,6 @@ fn campioni_identici_byte_per_byte() {
 }
 
 #[test]
-fn grafico_con_mediana_rumore_e_solo_rr_accettati() {
-    let temp = TempDir::new();
-    let folder = session(&temp.0, 600, |w| {
-        for second in 0..600 {
-            let accepted = second != 300;
-            rr(w, second, if accepted { 1000.0 } else { 1900.0 }, accepted);
-        }
-        w.event(
-            at(400),
-            "invalid_data_start",
-            &format!("reason=noise; since_unix_ns={}", at(395)),
-        )
-        .unwrap();
-        w.event(at(500), "invalid_data_end", "").unwrap();
-    });
-    let (library, detail) = open(&folder);
-    library.anomalies(&detail.chiave).unwrap();
-    let chart = library.anomaly_chart(Signal::Rr, 600).unwrap();
-    assert_eq!((chart.rr.basso, chart.rr.alto), (1000.0, 1000.0));
-    let median = &chart.media.unwrap().rr;
-    assert_eq!((median.basso, median.alto), (1000.0, 1000.0));
-    // La mediana non attraversa il tratto di rumore.
-    assert_eq!(median.tratti.len(), 2);
-    let marks: Vec<_> = chart.segni.iter().map(|s| (s.tipo, &*s.testo)).collect();
-    // La riga di rumore scritta in annotations.csv non si disegna due volte.
-    assert_eq!(marks, [("non_valido", "Rumore (automatico)")]);
-}
-
-#[test]
 fn il_cerchio_sta_sul_valore_piu_lontano() {
     let temp = TempDir::new();
     let folder = peaks(&temp.0);
@@ -856,16 +827,8 @@ fn nel_rumore_vero_non_si_propone_nulla() {
     let (library, detail) = open(&folder);
     let found = library.anomalies(&detail.chiave).unwrap();
     assert_eq!(found.rumore_totale.as_deref(), Some("1 min 40 s"));
-    let chart = library.anomaly_chart(Signal::Hr, 600).unwrap();
-    let marks: Vec<_> = chart
-        .segni
-        .iter()
-        .map(|s| (s.da_ms, s.a_ms, &*s.testo))
-        .collect();
-    let ms = |second| at(second) / 1_000_000;
-    assert_eq!(marks, [(ms(395), Some(ms(495)), "Rumore (automatico)")]);
-    assert_eq!(chart.media.unwrap().battito.tratti.len(), 2);
     // Consultazione resta agli orari degli eventi.
+    let ms = |second| at(second) / 1_000_000;
     let night = load(&folder);
     let (from, to) = polarpap::view::bounds(&night);
     let metric = polarpap::view::Metric::Rmssd;
@@ -894,14 +857,6 @@ fn ogni_dato_non_valido_vale_agli_orari_veri() {
         library.anomalies(&detail.chiave).unwrap();
         // Si salva solo il rumore.
         assert!(!folder.join("annotations.csv").exists(), "{reason}");
-        let chart = library.anomaly_chart(Signal::Hr, 600).unwrap();
-        let marks: Vec<_> = chart
-            .segni
-            .iter()
-            .map(|s| (s.da_ms, s.a_ms, &*s.testo))
-            .collect();
-        let ms = |second| at(second) / 1_000_000;
-        assert_eq!(marks, [(ms(395), Some(ms(495)), "Dati non validi")]);
     }
 }
 
@@ -920,10 +875,4 @@ fn in_un_originale_l_inizio_vero_vale_anche_dopo_una_lunga_sospensione() {
         find(&load(&folder)),
         [proposal(Signal::Hr, at(600), None, 90.0, 60.0)]
     );
-    let (library, detail) = open(&folder);
-    library.anomalies(&detail.chiave).unwrap();
-    let chart = library.anomaly_chart(Signal::Hr, 600).unwrap();
-    let marks: Vec<_> = chart.segni.iter().map(|s| (s.da_ms, s.a_ms)).collect();
-    let ms = |second| at(second) / 1_000_000;
-    assert_eq!(marks, [(ms(395), Some(ms(499)))]);
 }

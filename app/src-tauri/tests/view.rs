@@ -8,7 +8,9 @@ use polarpap::session::SessionWriter;
 use polarpap::sessions::scan;
 use polarpap::sessions::{Interruptions, State, Summary};
 use polarpap::source::Source;
-use polarpap::view::{average, bounds, chart, detail, range, Curva, Metric};
+use polarpap::view::{
+    bounds, chart, detail, draw, values as at_cursor, window, Averages, Chart, Curva, Metric,
+};
 use std::io::Write;
 use std::process::{Command, Stdio};
 
@@ -24,6 +26,7 @@ fn at(local: &str) -> i64 {
 /// Sessione completata e senza dati.
 fn night(start: i64, end: i64) -> Night {
     Night {
+        stamps: Default::default(),
         summary: Summary {
             source: Source::Folder("sintetica".into()),
             name: "sintetica".into(),
@@ -83,6 +86,24 @@ fn values(curve: &polarpap::view::Curva) -> Vec<Vec<f64>> {
     curve.tratti.iter().map(lows).collect()
 }
 
+/// Tutta la notte con le medie mobili: battito e R-R su `seconds`, HRV su `windows` finestre.
+fn average(
+    night: &Night,
+    columns: usize,
+    hrv: Metric,
+    screened: bool,
+    seconds: u32,
+    windows: usize,
+) -> Chart {
+    let (from, to) = bounds(night);
+    let averages = Averages {
+        hr: Some(seconds),
+        rr: Some(seconds),
+        hrv: Some(windows),
+    };
+    draw(night, from, to, columns, hrv, screened, averages)
+}
+
 #[test]
 fn un_buco_spezza_la_curva() {
     let mut night = evening();
@@ -139,69 +160,95 @@ fn nessun_dato_curva_vuota() {
     }
 }
 
+fn ms(ns: i64) -> i64 {
+    ns / 1_000_000
+}
+
 #[test]
-fn da_a_oltre_mezzanotte() {
+fn finestra_corta_si_allarga_a_dieci_secondi() {
     let night = evening();
+    let t = at("2026-01-15T23:00:00");
+    let wide = (t - 3 * SECOND, t + 7 * SECOND);
+    assert_eq!(window(&night, ms(t), ms(t + 4 * SECOND)), wide);
+    // Gli estremi si ordinano.
+    assert_eq!(window(&night, ms(t + 4 * SECOND), ms(t)), wide);
+    // Una notte più corta di 10 secondi resta intera.
+    let short = self::night(t, t + 6 * SECOND);
     assert_eq!(
-        range(&night, "23:30:00", "00:30:00"),
-        Ok((at("2026-01-15T23:30:00"), at("2026-01-16T00:30:00")))
-    );
-    // L'inizio e la fine mostrati si possono riscrivere.
-    assert_eq!(
-        range(&night, "22:15:00", "05:56:20"),
-        Ok((at("2026-01-15T22:15:00"), at("2026-01-16T05:56:20")))
+        window(&short, ms(t + SECOND), ms(t + 2 * SECOND)),
+        (t, t + 6 * SECOND)
     );
 }
 
 #[test]
-fn ora_ripetuta_al_cambio_dell_ora() {
+fn finestra_fuori_notte_rientra() {
+    let night = evening();
+    let (start, end) = bounds(&night);
+    let minute = 60 * SECOND;
+    assert_eq!(
+        window(&night, ms(start - minute), ms(start)),
+        (start, start + minute)
+    );
+    assert_eq!(
+        window(&night, ms(end), ms(end + minute)),
+        (end - minute, end)
+    );
+    assert_eq!(window(&night, i64::MIN, i64::MAX), (start, end));
+}
+
+#[test]
+fn valori_nel_buco_mancano() {
+    let mut night = evening();
+    night.hr = vec![point(&night, 0, 60.0, 1), point(&night, 20, 70.0, 1)];
+    night.rr = vec![point(&night, 0, 1000.0, 1), point(&night, 2, 900.0, 1)];
+    night.hrv = vec![hrv_row(&night, 0, true), hrv_row(&night, 2, false)];
+    let start = night.summary.start_ns.unwrap();
+    let cursor = |second, screened| {
+        at_cursor(
+            &night,
+            ms(start + second * SECOND),
+            Metric::Rmssd,
+            screened,
+            false,
+        )
+    };
+
+    // Il punto più vicino entro 4 s.
+    let near = cursor(3, true);
+    assert_eq!(near.ora, "22:15:03");
+    assert_eq!((near.battito, near.rr), (Some(60.0), Some(900.0)));
+    assert_eq!((near.hrv, near.ecg_mv), (Some(41.0), None));
+    assert_eq!(cursor(16, true).battito, Some(70.0));
+
+    let gap = cursor(10, true);
+    assert_eq!((gap.battito, gap.rr), (None, None));
+    // Tra due finestre, e in una finestra non usabile, l'HRV manca.
+    assert_eq!(cursor(400, true).hrv, None);
+    assert_eq!(cursor(700, true).hrv, None);
+    assert_eq!(cursor(700, false).hrv, Some(50.0));
+}
+
+#[test]
+fn valori_nell_ora_ripetuta_sono_del_secondo_passaggio() {
     // Il 25 ottobre 2026 a Roma le 02:00-03:00 passano due volte.
-    let night = night(at("2026-10-25T01:00:00"), at("2026-10-25T05:00:00"));
-    // 01:00 di Roma (+02:00) sono le 23:00 UTC: le prime 02:30 sono 90 minuti dopo.
-    let first = night.summary.start_ns.unwrap() + 90 * 60 * SECOND;
-    let (from, to) = range(&night, "02:30:00", "02:45:00").unwrap();
-    assert_eq!((from, to), (first, first + 15 * 60 * SECOND));
-}
+    let mut night = night(at("2026-10-25T01:00:00"), at("2026-10-25T05:00:00"));
+    // Le prime 02:30 sono 90 minuti dopo l'inizio, le seconde 150.
+    let (first, second) = (90 * 60, 150 * 60);
+    night.hr = vec![
+        point(&night, first, 60.0, 1),
+        point(&night, second, 70.0, 1),
+    ];
+    let start = night.summary.start_ns.unwrap();
 
-#[test]
-fn ora_inesistente_al_cambio_dell_ora_rifiutata() {
-    // Il 29 marzo 2026 a Roma si salta da 01:59:59 a 03:00:00.
-    let night = night(at("2026-03-28T23:00:00"), at("2026-03-29T06:00:00"));
-    let outside = Err("L'intervallo è fuori dalla notte registrata.".to_string());
-    assert_eq!(range(&night, "02:30:00", "03:30:00"), outside);
-    assert_eq!(range(&night, "01:30:00", "02:30:00"), outside);
-    // Un intervallo a cavallo del salto usa il tempo reale trascorso (20 minuti).
-    assert_eq!(
-        range(&night, "01:50:00", "03:10:00"),
-        Ok((at("2026-03-29T01:50:00"), at("2026-03-29T03:10:00")))
+    let found = at_cursor(
+        &night,
+        ms(start + second * SECOND),
+        Metric::Rmssd,
+        true,
+        false,
     );
-}
 
-#[test]
-fn intervallo_troppo_corto_rifiutato() {
-    let night = evening();
-    let short = Err("L'intervallo minimo è 10 secondi.".to_string());
-    assert_eq!(range(&night, "23:00:00", "23:00:09"), short);
-    assert_eq!(range(&night, "23:00:00", "23:00:00"), short);
-    assert!(range(&night, "23:00:00", "23:00:10").is_ok());
-}
-
-#[test]
-fn fuori_dalla_notte_o_formato_errato() {
-    let night = evening();
-    let outside = Err("L'intervallo è fuori dalla notte registrata.".to_string());
-    // Prima dell'inizio e dopo la fine; "A" prima di "Da" finisce oltre la notte.
-    for (da, a) in [
-        ("21:00:00", "23:00:00"),
-        ("23:00:00", "06:00:00"),
-        ("23:00:00", "22:30:00"),
-    ] {
-        assert_eq!(range(&night, da, a), outside, "{da} {a}");
-    }
-    for da in ["", "23:00", "2:00:00", "25:00:00", "ab:cd:ef"] {
-        let error = range(&night, da, "23:30:00").unwrap_err();
-        assert_eq!(error, "Scrivi le ore nel formato hh:mm:ss.", "{da}");
-    }
+    assert_eq!((&*found.ora, found.battito), ("02:30:00", Some(70.0)));
 }
 
 #[test]
@@ -256,10 +303,6 @@ fn lost(file: &str, chart: &'static str, hour: u64, kept_ns: Option<i64>) -> Los
         hour,
         kept_ns,
     }
-}
-
-fn ms(ns: i64) -> i64 {
-    ns / 1_000_000
 }
 
 #[test]
@@ -466,7 +509,7 @@ fn eventi_illeggibili_interruzioni_non_disponibili() {
 }
 
 /// La finestra di 5 minuti numero `index` dall'inizio della notte.
-fn window(night: &Night, index: i64, usable: bool) -> HrvRow {
+fn hrv_row(night: &Night, index: i64, usable: bool) -> HrvRow {
     let start = night.summary.start_ns.unwrap() + index * 300 * SECOND;
     HrvRow {
         window_start_ns: start,
@@ -496,7 +539,7 @@ fn window(night: &Night, index: i64, usable: bool) -> HrvRow {
 fn filtrati_non_usabili_con_motivo() {
     let mut night = evening();
     let start = night.summary.start_ns.unwrap();
-    let mut rows: Vec<HrvRow> = (0..5).map(|i| window(&night, i, i == 0)).collect();
+    let mut rows: Vec<HrvRow> = (0..5).map(|i| hrv_row(&night, i, i == 0)).collect();
     rows[2].complete_window = false;
     rows[3].coverage_fraction = Some(0.5);
     rows[4].accepted_count = 200;
@@ -562,7 +605,7 @@ fn filtrati_non_usabili_con_motivo() {
 fn r_r_medio_dichiarato_grezzo() {
     let mut night = evening();
     let start = night.summary.start_ns.unwrap();
-    night.hrv = vec![window(&night, 0, false), window(&night, 1, false)];
+    night.hrv = vec![hrv_row(&night, 0, false), hrv_row(&night, 1, false)];
     let view = |screened| {
         chart(
             &night,
@@ -763,8 +806,9 @@ fn orario_assurdo_resta_limitato() {
     let chart = chart(&night, start, end, usize::MAX, Metric::Rmssd, true);
     assert!(chart.tacche.len() <= 9, "{}", chart.tacche.len());
     assert_eq!(chart.battito.tratti.len(), 1);
-    // Le ore scritte valgono ancora per i primi giorni.
-    assert!(range(&night, "23:00:00", "23:30:00").is_ok());
+    // Un intervallo dentro la notte resta quello chiesto.
+    let (from, to) = (at("2026-01-15T23:00:00"), at("2026-01-15T23:30:00"));
+    assert_eq!(window(&night, ms(from), ms(to)), (from, to));
 }
 
 /// Tipo e fine dei segni di un intervallo ingrandito, in secondi dall'inizio.
@@ -806,7 +850,7 @@ fn con_eventi_persi_un_tratto_mai_chiuso_non_si_allunga() {
         event(start + 100 * SECOND, "invalid_data_start", "reason=noise"),
         event(start + 100 * SECOND, "disconnected", "Disconnected"),
     ];
-    night.hrv = (0..3).map(|i| window(&night, i, true)).collect();
+    night.hrv = (0..3).map(|i| hrv_row(&night, i, true)).collect();
 
     // Il tratto è solo l'istante in cui è iniziato.
     assert_eq!(
@@ -834,7 +878,7 @@ fn copertura_arrotondata_per_difetto() {
         .zip(0..)
         .map(|(coverage, i)| HrvRow {
             coverage_fraction: Some(coverage),
-            ..window(&night, i, false)
+            ..hrv_row(&night, i, false)
         })
         .collect();
     let chart = chart(
@@ -859,7 +903,7 @@ fn curva_hrv_senza_l_arrotondamento_della_tabella() {
     let start = night.summary.start_ns.unwrap();
     night.hrv = vec![HrvRow {
         pnn50_candidate_pct: Some(0.4),
-        ..window(&night, 0, true)
+        ..hrv_row(&night, 0, true)
     }];
     let chart = chart(
         &night,
@@ -947,7 +991,7 @@ fn con_eventi_persi_una_nuova_apertura_non_prolunga_la_precedente() {
         at_second(10_060, "connected"),
         at_second(10_060, "invalid_data_end"),
     ];
-    night.hrv = vec![window(&night, 20, true)]; // da 6000 a 6300 s
+    night.hrv = vec![hrv_row(&night, 20, true)]; // da 6000 a 6300 s
 
     assert_eq!(
         zoomed(&night, 0, 11_000),
@@ -997,9 +1041,9 @@ fn hrv_sotto_i_cinque_minuti_una_linea_per_finestra() {
     let mut night = evening();
     let start = night.summary.start_ns.unwrap();
     night.hrv = vec![
-        window(&night, 0, true),
-        window(&night, 1, true),
-        window(&night, 2, false),
+        hrv_row(&night, 0, true),
+        hrv_row(&night, 1, true),
+        hrv_row(&night, 2, false),
     ];
     let lines = |from: i64, to: i64| {
         let (from, to) = (start + from * SECOND, start + to * SECOND);
@@ -1141,8 +1185,8 @@ fn un_tratto_non_valido_mai_chiuso_resta_senza_media() {
     assert_eq!(media.battito.tratti[0][0][0], ms(start) as f64);
 }
 
-#[test]
-fn media_dell_hrv_come_il_calcolo_indipendente() {
+/// Venti finestre HRV, con un'interruzione e un tratto non valido.
+fn hrv_night() -> Night {
     let start = at("2026-01-15T22:15:00");
     // L'ultima delle 20 finestre ha il punto oltre la fine: non si disegna.
     let mut night = night(start, start + 5800 * SECOND);
@@ -1153,7 +1197,7 @@ fn media_dell_hrv_come_il_calcolo_indipendente() {
             HrvRow {
                 rmssd_candidate_ms: (i != 4).then_some(value),
                 mean_rr_ms: Some(1000.0 + value),
-                ..window(&night, i, true)
+                ..hrv_row(&night, i, true)
             }
         })
         .collect();
@@ -1164,35 +1208,162 @@ fn media_dell_hrv_come_il_calcolo_indipendente() {
         event(second(4000), "invalid_data_start", "reason=noise"),
         event(second(4010), "invalid_data_end", "reason=noise"),
     ];
+    night
+}
+
+/// La media HRV di `hrv_night` secondo il calcolo indipendente.
+fn hrv_reference(night: &Night, screened: bool, windows: usize) -> Vec<Vec<(f64, f64)>> {
+    let (start, end) = bounds(night);
+    let second = |s: i64| start + s * SECOND;
+    let rows: Vec<_> = night
+        .hrv
+        .iter()
+        .map(|w| {
+            let value = if screened {
+                w.rmssd_candidate_ms
+            } else {
+                w.mean_rr_ms
+            };
+            serde_json::json!([w.window_start_ns, w.window_end_ns, value])
+        })
+        .collect();
+    reference(serde_json::json!({
+        "finestre": rows,
+        "interruzioni": [[second(2390), second(2410)]],
+        "non_validi": [[second(4000), second(4010)]],
+        "inizio": start,
+        "fine": end,
+        "lato": windows / 2,
+    }))
+}
+
+#[test]
+fn media_dell_hrv_come_il_calcolo_indipendente() {
+    let night = hrv_night();
+    let (start, end) = bounds(&night);
     for (metric, screened) in [(Metric::Rmssd, true), (Metric::MeanRr, false)] {
-        let rows: Vec<_> = night
-            .hrv
-            .iter()
-            .map(|w| {
-                let value = if screened {
-                    w.rmssd_candidate_ms
-                } else {
-                    w.mean_rr_ms
-                };
-                serde_json::json!([w.window_start_ns, w.window_end_ns, value])
-            })
-            .collect();
         for windows in [3, 5] {
-            let expected = reference(serde_json::json!({
-                "finestre": rows,
-                "interruzioni": [[second(2390), second(2410)]],
-                "non_validi": [[second(4000), second(4010)]],
-                "inizio": start,
-                "fine": second(5800),
-                "lato": windows / 2,
-            }));
+            let expected = hrv_reference(&night, screened, windows);
             assert_eq!(expected.len(), if screened { 4 } else { 3 });
             let page = average(&night, 4000, metric, screened, 60, windows);
             assert_means(&page.media.unwrap().hrv, &expected);
-            let original = chart(&night, start, second(5800), 4000, metric, screened);
+            let original = chart(&night, start, end, 4000, metric, screened);
             assert_eq!(page.hrv.tratti, original.hrv.tratti);
         }
     }
+}
+
+#[test]
+fn media_hrv_a_9_finestre_uguale_al_riferimento() {
+    let night = hrv_night();
+    let (start, end) = bounds(&night);
+    let averages = Averages {
+        hrv: Some(9),
+        ..Default::default()
+    };
+    let media = draw(&night, start, end, 4000, Metric::Rmssd, true, averages)
+        .media
+        .unwrap();
+    assert_means(&media.hrv, &hrv_reference(&night, true, 9));
+    // Le medie spente restano senza curva.
+    assert!(media.battito.tratti.is_empty() && media.rr.tratti.is_empty());
+}
+
+#[test]
+fn media_a_10_e_300_secondi_uguale_al_riferimento() {
+    let night = broken_night();
+    let (start, end) = bounds(&night);
+    let invalid: Vec<_> = night.events.chunks(2).map(|p| [p[0].ns, p[1].ns]).collect();
+    for (hr, rr) in [(10, 300), (300, 10)] {
+        let averages = Averages {
+            hr: Some(hr),
+            rr: Some(rr),
+            hrv: None,
+        };
+        let media = draw(&night, start, end, 4000, Metric::Rmssd, true, averages)
+            .media
+            .unwrap();
+        for (curve, points, seconds) in
+            [(&media.battito, &night.hr, hr), (&media.rr, &night.rr, rr)]
+        {
+            let points: Vec<_> = points
+                .iter()
+                .map(|p| serde_json::json!([p.ns, p.value, p.segment]))
+                .collect();
+            let expected = reference(serde_json::json!({
+                "punti": points,
+                "non_validi": invalid,
+                "meta_ns": i64::from(seconds) * SECOND / 2,
+            }));
+            assert_means(curve, &expected);
+        }
+        assert!(media.hrv.tratti.is_empty());
+    }
+}
+
+#[test]
+fn media_ingrandita_uguale_alla_notte_intera_ai_bordi() {
+    let averages = Averages {
+        hr: Some(300),
+        rr: Some(60),
+        hrv: Some(9),
+    };
+    let media = |night: &Night, from: i64, to: i64| {
+        let page = draw(night, from, to, 4000, Metric::Rmssd, true, averages);
+        page.media.unwrap()
+    };
+    let points = |curve: &Curva| -> Vec<(f64, f64)> {
+        let points = curve.tratti.iter().flatten();
+        points.map(|p| (p[0], p[1])).collect()
+    };
+    let same = |got: &[(f64, f64)], want: &[(f64, f64)]| {
+        assert_eq!(got.len(), want.len(), "{got:?} {want:?}");
+        for (got, want) in got.iter().zip(want) {
+            assert_eq!(got.0, want.0);
+            assert!((got.1 - want.1).abs() < 1e-9, "{got:?} {want:?}");
+        }
+    };
+
+    let night = broken_night();
+    let (start, end) = bounds(&night);
+    let whole = media(&night, start, end);
+    for (a, b) in [(350, 450), (550, 720), (60, 70)] {
+        let (from, to) = (start + a * SECOND, start + b * SECOND);
+        let zoomed = media(&night, from, to);
+        for (got, all) in [(&zoomed.battito, &whole.battito), (&zoomed.rr, &whole.rr)] {
+            let mut want = points(all);
+            want.retain(|p| (ms(from) as f64..=ms(to) as f64).contains(&p.0));
+            assert!(!want.is_empty());
+            same(&points(got), &want);
+        }
+    }
+
+    let night = hrv_night();
+    let (start, end) = bounds(&night);
+    let whole = points(&media(&night, start, end).hrv);
+    // Cinque minuti o più: gli stessi punti della notte intera.
+    let (from, to) = (start + 1000 * SECOND, start + 2000 * SECOND);
+    let mut want = whole.clone();
+    want.retain(|p| (ms(from) as f64..=ms(to) as f64).contains(&p.0));
+    assert_eq!(want.len(), 3);
+    same(&points(&media(&night, from, to).hrv), &want);
+    // Sotto i cinque minuti: una linea per finestra, al valore della notte intera.
+    let (from, to) = (start + 800 * SECOND, start + 1000 * SECOND);
+    let value = |middle: i64| {
+        let at = ms(start + middle * SECOND) as f64;
+        whole.iter().find(|p| p.0 == at).unwrap().1
+    };
+    let (first, second) = (value(750), value(1050));
+    let at = |s: i64| ms(start + s * SECOND) as f64;
+    same(
+        &points(&media(&night, from, to).hrv),
+        &[
+            (at(800), first),
+            (at(900), first),
+            (at(900), second),
+            (at(1000), second),
+        ],
+    );
 }
 
 #[test]
@@ -1201,7 +1372,7 @@ fn media_dell_hrv_su_una_notte_piu_corta_di_una_finestra() {
     let start = night.summary.start_ns.unwrap();
     night.summary.end_ns = Some(start + 200 * SECOND);
     night.last_ns = night.summary.end_ns;
-    night.hrv = vec![window(&night, 0, true)];
+    night.hrv = vec![hrv_row(&night, 0, true)];
     let page = average(&night, 600, Metric::Rmssd, true, 60, 3);
     // La finestra è una linea, e da sola è la sua media.
     assert_eq!(page.media.unwrap().hrv.tratti, page.hrv.tratti);

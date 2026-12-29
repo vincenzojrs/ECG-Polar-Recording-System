@@ -184,10 +184,11 @@ fn notte_di_nove_ore_entro_due_secondi() {
 fn last_thirty_seconds(path: &Path, what: &str) {
     let library = Library::default();
     library.open_path(path).unwrap();
-    // La notte va dalle 16:13:20 alle 01:13:20, ora di Roma.
+    let end = (START + SECONDS * SECOND) / 1_000_000;
+    let last = (end - 30_000, end);
     let clock = Instant::now();
     let page = library
-        .chart(Some("01:12:50"), Some("01:13:20"), 800, Metric::Rmssd, true)
+        .chart(Some(last), 800, Metric::Rmssd, true, Default::default())
         .unwrap();
     let elapsed = clock.elapsed();
     println!("ultimi 30 secondi da {what}: {elapsed:?}");

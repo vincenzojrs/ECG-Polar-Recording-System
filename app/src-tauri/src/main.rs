@@ -5,10 +5,10 @@ mod ble;
 
 use ble::{App, Snapshot};
 use polarpap::anomalies::Signal;
-use polarpap::library::{Decision, Library};
-use polarpap::shift::Progress;
-use polarpap::shift_view::{self, Anteprima};
-use polarpap::view::{Annotazione, Anomalie, Chart, Detail, Listing, Metric};
+use polarpap::library::{Decision, Library, Request};
+use polarpap::log::Registro;
+use polarpap::shift_view::{self, OffsetPreview};
+use polarpap::view::{Annotazione, Anomalie, Averages, Chart, Detail, Listing, Metric, Values};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -177,25 +177,26 @@ fn open_last(app: State<Arc<App>>, library: State<Library>) -> Result<Detail, St
 #[tauri::command(async)]
 fn session_chart(
     library: State<Library>,
-    da: Option<String>,
-    a: Option<String>,
+    da: Option<i64>,
+    a: Option<i64>,
     colonne: usize,
     valore: Metric,
     filtrati: bool,
+    medie: Option<Averages>,
 ) -> Result<Chart, String> {
-    library.chart(da.as_deref(), a.as_deref(), colonne, valore, filtrati)
+    let averages = medie.unwrap_or_default();
+    library.chart(da.zip(a), colonne, valore, filtrati, averages)
 }
 
 #[tauri::command(async)]
-fn session_average(
+fn session_values(
     library: State<Library>,
-    colonne: usize,
+    ms: i64,
     valore: Metric,
     filtrati: bool,
-    secondi: u32,
-    finestre: usize,
-) -> Result<Chart, String> {
-    library.average(colonne, valore, filtrati, secondi, finestre)
+    ecg: bool,
+) -> Result<Values, String> {
+    library.values(ms, valore, filtrati, ecg)
 }
 
 #[tauri::command(async)]
@@ -213,10 +214,11 @@ fn reveal_sessions_folder(app: State<Arc<App>>, library: State<Library>) -> Resu
     show(library.folder().or_else(|| app.folder()))
 }
 
-// Postprocessing: le annotazioni della sessione aperta, non quelle dal vivo.
+// Consultazione: le annotazioni della sessione aperta, non quelle dal vivo.
 
 /// Senza `id` ne crea una.
 #[tauri::command(async)]
+#[allow(clippy::too_many_arguments)]
 fn save_session_annotation(
     library: State<Library>,
     chiave: String,
@@ -225,8 +227,11 @@ fn save_session_annotation(
     fine: String,
     tipo: String,
     nota: String,
+    inizio_ms: Option<i64>,
+    fine_ms: Option<i64>,
 ) -> Result<Vec<Annotazione>, String> {
-    library.save_annotation(&chiave, id, &inizio, &fine, &tipo, &nota)
+    let chosen = (inizio_ms, fine_ms);
+    library.save_annotation_at(&chiave, id, &inizio, &fine, &tipo, &nota, chosen)
 }
 
 #[tauri::command(async)]
@@ -238,19 +243,9 @@ fn remove_session_annotation(
     library.remove_annotation(&chiave, id)
 }
 
-/// Aprendole, il rumore mancante si scrive in `annotations.csv`.
 #[tauri::command(async)]
-fn session_anomalies(library: State<Library>, chiave: String) -> Result<Anomalie, String> {
-    library.anomalies(&chiave)
-}
-
-#[tauri::command(async)]
-fn session_anomaly_chart(
-    library: State<Library>,
-    segnale: Signal,
-    colonne: usize,
-) -> Result<Chart, String> {
-    library.anomaly_chart(segnale, colonne)
+fn session_log(library: State<Library>, chiave: String) -> Result<Registro, String> {
+    library.log(&chiave)
 }
 
 #[tauri::command(async)]
@@ -266,66 +261,37 @@ fn decide_anomaly(
     library.decide(&chiave, segnale, start_ns, decisione)
 }
 
-// Esportazione EDF+ della sessione aperta.
+// Esporta: il pacchetto ZIP della sessione aperta, con lo scarto del riquadro Shift.
 
-/// Torna i nomi dei file creati; la percentuale arriva su `avanzamento`.
+/// `None` se non c'è una sessione aperta.
 #[tauri::command(async)]
-fn export_edf(
+fn shift_offset(library: State<Library>, scarto_s: i64) -> Option<OffsetPreview> {
+    let summary = library.opened()?;
+    Some(shift_view::offset_preview(&summary, scarto_s))
+}
+
+/// Torna il nome del file creato; la percentuale arriva su `avanzamento`.
+#[tauri::command(async)]
+fn export_package(
+    app: State<Arc<App>>,
     library: State<Library>,
     chiave: String,
+    opzioni: Request,
     avanzamento: Channel<u8>,
-) -> Result<Vec<String>, String> {
-    library.export(&chiave, &|percent| {
+) -> Result<String, String> {
+    library.export_package(&chiave, opzioni, app.recording(), &|percent| {
         let _ = avanzamento.send(percent);
     })
 }
 
-#[tauri::command(async)]
-fn reveal_export(library: State<Library>, chiave: String) -> Result<(), String> {
-    show(library.exported_path(&chiave))
-}
-
-// Shift: la copia della sessione aperta.
-
-/// `None` se non c'è una sessione aperta.
-#[tauri::command(async)]
-fn shift_preview(
-    library: State<Library>,
-    nuovo_inizio: Option<String>,
-    filtro: bool,
-) -> Option<Anteprima> {
-    let summary = library.opened()?;
-    Some(shift_view::preview(
-        &summary,
-        nuovo_inizio.as_deref(),
-        filtro,
-    ))
-}
-
-/// `chiave` è la sessione mostrata al clic.
-#[tauri::command(async)]
-fn shift_create(
-    app: State<Arc<App>>,
-    library: State<Library>,
-    chiave: String,
-    nuovo_inizio: String,
-    filtro: bool,
-) -> Result<(), String> {
-    let Some(summary) = library.opened() else {
-        return Err("Nessuna sessione aperta.".into());
-    };
-    let (source, offset_ns) = shift_view::request(&summary, &chiave, &nuovo_inizio, filtro)?;
-    app.create_shift_copy(source, offset_ns, filtro)
+#[tauri::command]
+fn cancel_export(library: State<Library>) {
+    library.cancel_export();
 }
 
 #[tauri::command(async)]
-fn shift_progress(app: State<Arc<App>>) -> Option<Progress> {
-    app.shift_progress()
-}
-
-#[tauri::command(async)]
-fn shift_reveal(app: State<Arc<App>>) -> Result<(), String> {
-    show(app.shift_folder())
+fn reveal_package(library: State<Library>, chiave: String) -> Result<(), String> {
+    show(library.package_path(&chiave))
 }
 
 /// Vero dalla domanda di conferma fino a quando sessione e copie sono chiuse.
@@ -406,21 +372,18 @@ fn main() {
             open_session,
             open_last,
             session_chart,
-            session_average,
+            session_values,
             close_session,
             reveal_session,
             reveal_sessions_folder,
             save_session_annotation,
             remove_session_annotation,
-            session_anomalies,
-            session_anomaly_chart,
+            session_log,
             decide_anomaly,
-            export_edf,
-            reveal_export,
-            shift_preview,
-            shift_create,
-            shift_progress,
-            shift_reveal
+            shift_offset,
+            export_package,
+            cancel_export,
+            reveal_package
         ]);
     // Il menu predefinito di macOS ha voci (Modifica, Aiuto) che qui non farebbero nulla.
     // "Esci" è una voce propria: quella predefinita chiude senza chiedere.
@@ -476,7 +439,10 @@ fn main() {
             }
             // Spegnimento o uscita dal sistema: la sessione si chiude comunque,
             // e le copie in corso finiscono prima di uscire.
+            // Un'esportazione si annulla: non resta il suo file provvisorio.
             RunEvent::Exit => {
+                let library = handle.state::<Library>();
+                let _no_more = library.stop_export();
                 handle.state::<Arc<App>>().quit();
             }
             _ => {}

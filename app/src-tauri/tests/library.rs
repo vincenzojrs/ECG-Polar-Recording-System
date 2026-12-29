@@ -5,11 +5,11 @@
 mod common;
 
 use common::{info, TempDir};
-use polarpap::library::{Library, SUPERSEDED};
+use polarpap::library::{Library, Request, SUPERSEDED};
 use polarpap::recorder::Recorder;
 use polarpap::session::{utc, SessionWriter, Stream};
 use polarpap::signal::{EcgFrame, HrPacket};
-use polarpap::view::Metric;
+use polarpap::view::{Averages, Metric};
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -293,24 +293,21 @@ fn apertura_da_percorso_e_grafico_di_tutta_la_notte() {
     let temp = TempDir::new();
     let folder = session(&temp.0, START);
     let library = Library::default();
-    let chart = |da, a| library.chart(da, a, 800, Metric::Rmssd, false);
+    let chart = |range| library.chart(range, 800, Metric::Rmssd, false, Averages::default());
     let span = |c: polarpap::view::Chart| (c.da_ms, c.a_ms);
     assert_eq!(
-        chart(None, None).map(span),
+        chart(None).map(span),
         Err("Nessuna sessione aperta.".into())
     );
 
     assert_eq!(library.open_path(&folder).unwrap().nome, name(&folder));
 
     let start = START / 1_000_000;
-    assert_eq!(chart(None, None).map(span), Ok((start, start + 3_600_000)));
+    assert_eq!(chart(None).map(span), Ok((start, start + 3_600_000)));
     assert_eq!(
-        chart(Some("16:13:20"), Some("16:18:20")).map(span),
+        chart(Some((start, start + 300_000))).map(span),
         Ok((start, start + 300_000))
     );
-    let format = Err("Scrivi le ore nel formato hh:mm:ss.".to_string());
-    assert_eq!(chart(Some("16:13:20"), None).map(span), format);
-    assert_eq!(chart(None, Some("16:18:20")).map(span), format);
     library.close();
     assert_eq!(library.reveal_path(), None);
 }
@@ -404,9 +401,11 @@ fn opened(parent: &Path, samples: &[(i64, i64, u32)]) -> (Library, PathBuf) {
     (library, folder)
 }
 
-/// Da 16:13:20, l'inizio, a `a`.
-fn until(library: &Library, a: &str) -> Result<polarpap::view::Chart, String> {
-    library.chart(Some("16:13:20"), Some(a), 100, Metric::Rmssd, true)
+/// Dall'inizio della notte per `seconds` secondi.
+fn until(library: &Library, seconds: i64) -> Result<polarpap::view::Chart, String> {
+    let start = START / 1_000_000;
+    let range = Some((start, start + seconds * 1000));
+    library.chart(range, 100, Metric::Rmssd, true, Averages::default())
 }
 
 #[test]
@@ -414,7 +413,7 @@ fn fino_a_30_secondi_i_campioni_originali() {
     let temp = TempDir::new();
     let (library, _) = opened(&temp.0, &minute());
 
-    let chart = until(&library, "16:13:50").unwrap();
+    let chart = until(&library, 30).unwrap();
     assert!(chart.ecg_originale);
     let points = chart.ecg.tratti.concat();
     assert_eq!(chart.ecg.tratti.len(), 1);
@@ -425,7 +424,7 @@ fn fino_a_30_secondi_i_campioni_originali() {
     }
     assert_eq!((chart.ecg.basso, chart.ecg.alto), (-0.15, 0.15));
 
-    let chart = until(&library, "16:13:51").unwrap();
+    let chart = until(&library, 31).unwrap();
     assert!(!chart.ecg_originale);
     assert!(chart.ecg.tratti.concat().len() <= 100);
 }
@@ -438,7 +437,7 @@ fn i_vuoti_spezzano_la_curva_originale() {
     let samples = [at(1, 1), at(10, 1), at(60, 1), at(180, 1), at(188, 2)];
     let (library, _) = opened(&temp.0, &samples);
 
-    let chart = until(&library, "16:13:30").unwrap();
+    let chart = until(&library, 10).unwrap();
 
     let lengths: Vec<usize> = chart.ecg.tratti.iter().map(Vec::len).collect();
     assert_eq!(lengths, [3, 1, 1]);
@@ -450,31 +449,195 @@ fn campioni_illeggibili_danno_un_errore() {
     let (library, folder) = opened(&temp.0, &minute());
     fs::remove_file(folder.join("000_ecg.csv")).unwrap();
 
-    let error = until(&library, "16:13:30").map(|c| c.da_ms);
+    let error = until(&library, 10).map(|c| c.da_ms);
     assert_eq!(
         error,
         Err("Non riesco a leggere i campioni originali di questo intervallo.".into())
     );
     // La panoramica è già in memoria.
-    assert!(until(&library, "16:14:00").is_ok());
+    assert!(until(&library, 40).is_ok());
 }
 
 #[test]
-fn media_della_sessione_aperta() {
+fn valori_al_cursore_con_il_campione_ecg_vicino() {
+    let temp = TempDir::new();
+    let start = START / 1_000_000;
+    let at = |library: &Library, ms| library.values(start + ms, Metric::Rmssd, true, true);
+    assert_eq!(
+        at(&Library::default(), 0).map(|v| v.ecg_mv),
+        Err("Nessuna sessione aperta.".into())
+    );
+    // Campioni a 1 ms (-0,15 mV) e a 9 ms (-0,149 mV), poi più nulla.
+    let samples = [(1, -150), (9, -149)].map(|(ms, uv)| (START + ms * 1_000_000, uv, 1));
+    let (library, folder) = opened(&temp.0, &samples);
+
+    let ecg = |ms| at(&library, ms).map(|v| v.ecg_mv);
+    assert_eq!(ecg(4), Ok(Some(-0.15)));
+    assert_eq!(ecg(6), Ok(Some(-0.149)));
+    // Senza richiesta il campione c'è ma non si legge.
+    let unasked = library.values(start + 4, Metric::Rmssd, true, false);
+    assert_eq!(unasked.map(|v| v.ecg_mv), Ok(None));
+    // Oltre 1/130 di secondo non c'è campione.
+    assert_eq!(ecg(17), Ok(None));
+    fs::remove_file(folder.join("000_ecg.csv")).unwrap();
+    assert_eq!(ecg(4), Ok(None));
+}
+
+#[test]
+fn media_ammette_solo_le_ampiezze_del_brief() {
     let temp = TempDir::new();
     let folder = session(&temp.0, START);
     let library = Library::default();
-    let average = |seconds, windows| {
-        let page = library.average(800, Metric::Rmssd, true, seconds, windows);
+    library.open_path(&folder).unwrap();
+    let media = |averages| {
+        let page = library.chart(None, 800, Metric::Rmssd, true, averages);
         page.map(|page| page.media.is_some())
     };
-    assert_eq!(average(60, 3), Err("Nessuna sessione aperta.".into()));
-    library.open_path(&folder).unwrap();
-    assert_eq!(average(60, 3), Ok(true));
-    for (seconds, windows) in [(0, 3), (61, 3), (60, 0), (60, 4)] {
-        assert_eq!(
-            average(seconds, windows),
-            Err("Ampiezza non valida.".into())
-        );
+    let hr = |s| Averages {
+        hr: Some(s),
+        ..Default::default()
+    };
+    let rr = |s| Averages {
+        rr: Some(s),
+        ..Default::default()
+    };
+    let hrv = |n| Averages {
+        hrv: Some(n),
+        ..Default::default()
+    };
+    assert_eq!(media(Averages::default()), Ok(false));
+    for good in [
+        hr(10),
+        hr(300),
+        rr(10),
+        rr(300),
+        hrv(3),
+        hrv(5),
+        hrv(7),
+        hrv(9),
+    ] {
+        assert_eq!(media(good), Ok(true));
     }
+    let seconds = [0, 5, 15, 310].into_iter().flat_map(|s| [hr(s), rr(s)]);
+    for bad in seconds.chain([0, 4, 11].map(hrv)) {
+        assert_eq!(media(bad), Err("Ampiezza non valida.".into()));
+    }
+}
+
+/// Una sessione completata di un'ora, aperta; torna anche la chiave per esportarla.
+fn open_one(parent: &Path) -> (Library, String) {
+    session(parent, START);
+    let library = Library::default();
+    let id = library.list(parent, None).unwrap().sessioni[0].id;
+    let key = library.open(id).unwrap().chiave;
+    (library, key)
+}
+
+fn request() -> Request {
+    Request {
+        note: false,
+        medie: None,
+        scarto_s: 0,
+        filtro: false,
+    }
+}
+
+/// Tutto ciò che sta nella cartella delle sessioni, file nascosti compresi.
+fn entries(parent: &Path) -> Vec<String> {
+    let mut names: Vec<String> = fs::read_dir(parent)
+        .unwrap()
+        .map(|e| name(&e.unwrap().path()))
+        .collect();
+    names.sort();
+    names
+}
+
+#[test]
+fn non_si_esporta_durante_una_registrazione() {
+    let temp = TempDir::new();
+    let (library, key) = open_one(&temp.0);
+    let before = entries(&temp.0);
+
+    let refused = library.export_package(&key, request(), true, &|_| {});
+
+    assert_eq!(
+        refused,
+        Err("Durante una registrazione non si esporta.".into())
+    );
+    assert_eq!(entries(&temp.0), before);
+    assert_eq!(library.package_path(&key), None);
+}
+
+#[test]
+fn il_pacchetto_e_della_sessione_confermata() {
+    let temp = TempDir::new();
+    let (library, key) = open_one(&temp.0);
+
+    // Chiusa a metà: si finisce quella che era aperta alla conferma.
+    let made = library
+        .export_package(&key, request(), false, &|_| library.close())
+        .unwrap();
+
+    assert!(made.ends_with("_export.zip"), "{made}");
+    assert_eq!(library.package_path(&key), Some(temp.0.join(&made)));
+    assert_eq!(library.package_path("altra"), None);
+    assert!(library
+        .export_package(&key, request(), false, &|_| {})
+        .is_err());
+}
+
+#[test]
+fn ampiezze_e_scarti_assurdi_non_passano() {
+    let temp = TempDir::new();
+    let (library, key) = open_one(&temp.0);
+    let before = entries(&temp.0);
+    let export = |request| library.export_package(&key, request, false, &|_| {});
+    let averages = |hr, rr, hrv| Request {
+        medie: Some(Averages { hr, rr, hrv }),
+        ..request()
+    };
+
+    for wrong in [
+        averages(Some(5), None, None),
+        averages(None, Some(310), None),
+        averages(None, Some(15), None),
+        averages(None, None, Some(4)),
+    ] {
+        assert_eq!(export(wrong), Err("Ampiezza non valida.".into()));
+    }
+    for scarto_s in [i64::MAX, i64::MIN, i64::MAX / 1_000_000_000] {
+        assert!(export(Request {
+            scarto_s,
+            ..request()
+        })
+        .is_err());
+    }
+    assert_eq!(entries(&temp.0), before);
+}
+
+#[test]
+fn annullata_o_interrotta_dalla_chiusura_non_lascia_file() {
+    let temp = TempDir::new();
+    let (library, key) = open_one(&temp.0);
+    let before = entries(&temp.0);
+
+    let cancelled = library.export_package(&key, request(), false, &|_| library.cancel_export());
+    assert_eq!(cancelled, Err("Esportazione annullata.".into()));
+    assert_eq!(entries(&temp.0), before);
+
+    // All'uscita dall'app: `stop_export` torna solo a esportazione finita.
+    let (started, wait) = std::sync::mpsc::channel();
+    std::thread::scope(|scope| {
+        let library = &library;
+        scope.spawn(move || {
+            let slow = |_| {
+                let _ = started.send(());
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            };
+            let _ = library.export_package(&key, request(), false, &slow);
+        });
+        wait.recv().unwrap();
+        let _stopped = library.stop_export();
+        assert_eq!(entries(&temp.0), before);
+    });
 }

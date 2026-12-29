@@ -4,14 +4,9 @@
   const { invoke } = window.__TAURI__.core;
   const $ = (id) => document.getElementById(id);
 
+  const { METRIC_LABELS } = window.grafici;
   const SUPERSEDED = "Richiesta superata da un comando successivo.";
   const COPY_FAILED = "Sessione salvata, copia con scarto non riuscita";
-  const METRIC_LABELS = {
-    rmssd: "HRV - RMSSD (ms)",
-    sdrr: "HRV - SDRR (ms)",
-    mean_rr: "HRV - R-R medio (ms)",
-    pnn50: "HRV - pNN50 (%)",
-  };
   const WARN_TITLES = new Set([
     "File illeggibile",
     "Sessione interrotta",
@@ -28,17 +23,9 @@
   let hrvMetric = "rmssd";
   let hrvFiltered = true;
   let hrvTableVisible = true;
-  // Margini del disegno, uguali nei quattro grafici: così la scala dei tempi coincide.
   const CHARTS = ["battito", "rr", "hrv", "ecg"];
-  const LEFT = 48;
-  const RIGHT = 30;
-  const PLOT = 130;
-  const AXIS = 22;
-  const LINE = 16;
-  let selection = null;
   let listSeq = 0;
   let openSeq = 0;
-  let chartSeq = 0;
   let choosing = false;
   // Un elenco chiesto durante la scelta si rilegge alla fine.
   let refreshLater = false;
@@ -74,35 +61,11 @@
 
   const sessionStatusLabel = (detail) => (fromZip(detail) ? `${detail.stato}, da ZIP` : detail.stato);
 
-  function formatSessionTime(ms, fuso) {
-    const utcMatch = /^UTC([+-])(\d{2}):(\d{2})$/.exec(fuso || "");
-    if (utcMatch) {
-      const sign = utcMatch[1] === "-" ? -1 : 1;
-      const offsetMs = sign * (Number(utcMatch[2]) * 3600 + Number(utcMatch[3]) * 60) * 1000;
-      const d = new Date(ms + offsetMs);
-      const hh = String(d.getUTCHours()).padStart(2, "0");
-      const mm = String(d.getUTCMinutes()).padStart(2, "0");
-      const ss = String(d.getUTCSeconds()).padStart(2, "0");
-      return `${hh}:${mm}:${ss}`;
-    }
-    try {
-      const out = new Intl.DateTimeFormat("en-GB", {
-        timeZone: fuso,
-        hour: "2-digit",
-        minute: "2-digit",
-        second: "2-digit",
-        hourCycle: "h23",
-      }).format(new Date(ms));
-      return out.startsWith("24:") ? `00:${out.slice(3)}` : out;
-    } catch {
-      return new Date(ms).toLocaleTimeString("it-IT", { hour12: false });
-    }
-  }
-
   function renderSidebar() {
-    // Le aree Postprocessing e Shift lavorano sulla stessa sessione.
-    window.areaPost?.session(sessionState);
-    window.areaShift?.session(sessionState);
+    // Tabella e modulo valgono per la sessione caricata.
+    window.areaAnnotazioni.session(loaded()?.detail ?? null);
+    window.registro.session(loaded()?.detail ?? null);
+    window.areaEsporta.session(loaded()?.detail ?? null);
     if (!sessionState) {
       $("sessione-nessuna").hidden = false;
       $("sessione-info").hidden = true;
@@ -135,7 +98,7 @@
   const liveText = () => (liveDuration() ? `${liveDuration()}, in corso` : "in corso");
 
   function showArea(name) {
-    for (const area of ["registrazione", "consultazione", "postprocessing", "shift"]) {
+    for (const area of ["registrazione", "consultazione"]) {
       $(`area-${area}`).hidden = area !== name;
       if (area === name) $(`nav-${area}`).setAttribute("aria-current", "page");
       else $(`nav-${area}`).removeAttribute("aria-current");
@@ -145,8 +108,8 @@
 
   function updateVisibility() {
     const inSession = !showingList();
-    $("cons-viste").hidden = !inSession;
     $("cons-dettaglio").hidden = !inSession;
+    $("cons-esporta-box").hidden = !inSession;
     $("cons-nessuna").hidden = inSession || !listingLoaded || listing !== null;
     $("cons-elenco-vuoto").hidden = inSession || !listingLoaded || !listing || listing.sessioni.length > 0;
     $("cons-elenco").hidden = inSession || !listingLoaded || !listing || listing.sessioni.length === 0;
@@ -241,14 +204,6 @@
     }
   }
 
-  function setActiveView(view) {
-    const isCharts = view === "grafici";
-    $("vista-grafici").setAttribute("aria-pressed", String(isCharts));
-    $("vista-eventi").setAttribute("aria-pressed", String(!isCharts));
-    $("cons-vista-grafici").hidden = !isCharts;
-    $("cons-vista-eventi").hidden = isCharts;
-  }
-
   function renderHrvTable(chart) {
     const card = $("cons-hrv-scheda");
     if (!chart) {
@@ -286,238 +241,67 @@
     $("cons-hrv-righe").replaceChildren(...rows);
   }
 
+  const AVERAGED = ["battito", "rr", "hrv"];
+  const amplitude = (name) => Number($(`cons-ampiezza-${name}`).value);
+  const chosenAverage = (name) => ($(`cons-media-${name}`).checked ? amplitude(name) : null);
+
+  // Le medie accese, come le vuole il motore.
+  const averages = () => ({ hr: chosenAverage("battito"), rr: chosenAverage("rr"), hrv: chosenAverage("hrv") });
+
+  // Slider e legenda tengono il loro spazio anche a media spenta: nulla si sposta.
+  function renderAverage(name) {
+    const visibility = $(`cons-media-${name}`).checked ? "visible" : "hidden";
+    const label = window.vista[name === "hrv" ? "windows" : "seconds"](amplitude(name));
+    $(`cons-ampiezza-${name}`).setAttribute("aria-valuetext", label);
+    text($(`cons-ampiezza-${name}-testo`), label);
+    $(`cons-ampiezza-${name}-box`).style.visibility = visibility;
+    $(`cons-legenda-${name}`).style.visibility = visibility;
+  }
+
   const loaded = () => (sessionState && !sessionState.loading ? sessionState : null);
   const chartCanvas = (name) => $(`cons-grafico-${name}`);
   // Larghezza in pixel della parte disegnata: Rust riduce le curve a queste colonne.
   // Con i grafici nascosti la larghezza è 0: vale l'ultima vista, o 800 colonne.
   let lastColumns = 800;
   function columns() {
-    const width = Math.round(chartCanvas("battito").clientWidth - LEFT - RIGHT);
+    const width = window.grafici.columns(chartCanvas("battito"));
     if (width > 0) lastColumns = width;
     return lastColumns;
   }
 
-  function placeholder(canvas, status, message) {
-    status.hidden = false;
-    text(status, message);
-    canvas.style.height = "";
-    canvas.setAttribute("aria-label", message);
-  }
-
   function drawChart(name) {
     const state = loaded();
-    paint(chartCanvas(name), $(`cons-stato-${name}`), name, state?.chart, {
+    window.grafici.paint(chartCanvas(name), $(`cons-stato-${name}`), name, state?.chart, {
       failed: state?.failed,
       fuso: state?.detail.fuso,
-      selection,
+      points: state?.chart ? window.registro.points(name, state.chart) : [],
       note: name === "ecg" && state?.chart
         ? $(state.chart.ecg_originale ? "cons-ecg-originale" : "cons-ecg-ridotta").textContent
         : "",
     });
   }
 
-  // Il grafico `name` di `chart`; con una media, l'originale resta sottile sotto di lei.
-  // `points` sono le proposte di anomalia, cerchi vuoti o pieni; `meanName` dice che
-  // cos'è la linea spessa.
-  function paint(canvas, status, name, chart, options) {
-    const { failed, fuso, selection = null, note = "", points = [], meanName = "media mobile" } = options;
-    if (!chart) return placeholder(canvas, status, failed ? "Non disponibile" : "Caricamento...");
-    const curve = chart[name];
-    const mean = chart.media?.[name];
-    const marks = chart.segni.filter((m) => m.grafico === null || m.grafico === name);
-    if (curve.tratti.length === 0) {
-      const lost = marks.filter((m) => m.tipo === "non_disponibile").map((m) => m.testo);
-      return placeholder(canvas, status, ["Nessun dato", ...lost].join(". "));
-    }
-    status.hidden = true;
-    const width = canvas.clientWidth;
-    // Nascosto: si ridisegna quando torna visibile.
-    if (!width) return;
-
-    // I colori vengono dal foglio di stile a ogni disegno, così seguono il tema.
-    const css = getComputedStyle(canvas);
-    const color = (token) => css.getPropertyValue(token).trim();
-    const g = canvas.getContext("2d");
-    const font = `13px ${css.fontFamily}`;
-    g.font = font;
-    const plotWidth = width - LEFT - RIGHT;
-    const x = (ms) => LEFT + ((ms - chart.da_ms) / (chart.a_ms - chart.da_ms)) * plotWidth;
-    const inside = (ms) => Math.max(LEFT, Math.min(LEFT + plotWidth, x(ms)));
-
-    // Ogni scritta nella prima riga in cui non ne copre un'altra.
-    // Una scritta che ne coprirebbe una uguale non si ripete: il segno resta disegnato.
-    const ends = [];
-    const written_to = new Map();
-    const labels = [...marks]
-      .sort((a, b) => a.da_ms - b.da_ms)
-      .flatMap((mark) => {
-        // Una nota lunghissima si taglia prima di misurarla.
-        let label = mark.testo.slice(0, 200);
-        if (g.measureText(label).width > width - 4) {
-          while (label && g.measureText(`${label}...`).width > width - 4) label = label.slice(0, -1);
-          label += "...";
-        }
-        const size = g.measureText(label).width;
-        const left = Math.max(0, Math.min(inside(mark.da_ms), width - size - 2));
-        if (written_to.get(label) + 8 > left) return [];
-        written_to.set(label, left + size);
-        let row = ends.findIndex((end) => end + 8 <= left);
-        if (row < 0) row = ends.push(0) - 1;
-        ends[row] = left + size;
-        return { label, left, row, type: mark.tipo };
-      });
-    const top = ends.length * LINE + 6;
-    const height = top + PLOT + AXIS;
-    const ratio = window.devicePixelRatio || 1;
-    canvas.style.height = `${height}px`;
-    canvas.width = width * ratio;
-    canvas.height = height * ratio;
-    g.scale(ratio, ratio);
-    g.clearRect(0, 0, width, height);
-    g.font = font;
-
-    // Con un solo valore la curva sta a metà.
-    const flat = curve.alto - curve.basso < (name === "ecg" ? 0.1 : 1);
-    // Solo l'ECG scende sotto zero.
-    const low = !flat ? curve.basso : name === "ecg" ? curve.basso - 1 : Math.max(curve.basso - 1, 0);
-    const high = flat ? curve.alto + 1 : curve.alto;
-    const y = (v) => top + PLOT - 6 - ((v - low) / (high - low)) * (PLOT - 12);
-
-    g.fillStyle = color("--superficie-quieta");
-    g.fillRect(LEFT, top, plotWidth, PLOT);
-    g.strokeStyle = color("--bordo-comando");
-    g.fillStyle = color("--testo-secondario");
-    g.lineWidth = 1;
-    const line = (x1, y1, x2, y2) => {
-      g.beginPath();
-      g.moveTo(x1, y1);
-      g.lineTo(x2, y2);
-      g.stroke();
-    };
-    // Su una scala stretta senza decimali due tacche avrebbero lo stesso numero.
-    const digits = { ecg: 2, hrv: 1 }[name] ?? (high - low < 3 ? 1 : 0);
-    g.textAlign = "right";
-    g.textBaseline = "middle";
-    for (const v of [high, (high + low) / 2, low]) {
-      line(LEFT, y(v), LEFT + plotWidth, y(v));
-      g.fillText(v.toLocaleString("it-IT", { maximumFractionDigits: digits, useGrouping: false }), LEFT - 6, y(v));
-    }
-    g.textAlign = "center";
-    let free = 0;
-    for (const tick of chart.tacche) {
-      const at = x(tick.ms);
-      line(at, top, at, top + PLOT);
-      const half = g.measureText(tick.testo).width / 2;
-      if (at - half < free) continue;
-      g.fillText(tick.testo, at, top + PLOT + AXIS / 2);
-      free = at + half + 6;
-    }
-
-    // Fondi dei segni, sotto la curva.
-    for (const mark of marks) {
-      const from = inside(mark.da_ms);
-      const span = Math.max(mark.a_ms === null ? 0 : inside(mark.a_ms) - from, 0);
-      if (mark.tipo === "interruzione") {
-        g.fillStyle = color("--superficie");
-        g.fillRect(from, top, span, PLOT);
-      } else if (mark.tipo === "annotazione" && mark.a_ms !== null) {
-        g.fillStyle = color("--accento-tenue");
-        g.fillRect(from, top, Math.max(span, 2), PLOT);
-        g.fillStyle = color("--accento");
-        g.fillRect(from, top, Math.max(span, 2), 4);
-      } else if (mark.tipo === "non_disponibile") {
-        g.fillStyle = color("--avviso-fondo");
-        g.fillRect(from, top, span, PLOT);
-        g.strokeStyle = color("--avviso-bordo");
-        g.setLineDash([2, 3]);
-        g.strokeRect(from, top + 0.5, span, PLOT - 1);
-        g.setLineDash([]);
-      } else if (mark.tipo === "non_valido") {
-        const wide = Math.max(span, 4);
-        g.save();
-        g.beginPath();
-        g.rect(from, top, wide, PLOT);
-        g.clip();
-        g.strokeStyle = color("--bordo-campo");
-        for (let at = from - PLOT; at < from + wide; at += 8) line(at, top + PLOT, at + PLOT, top);
-        g.restore();
-      }
-    }
-
-    // La curva: di ogni colonna il minimo e il massimo; i tratti restano separati.
-    const trace = ({ tratti }, stroke, thickness) => {
-      g.strokeStyle = g.fillStyle = stroke;
-      g.lineWidth = thickness;
-      g.lineJoin = "round";
-      for (const part of tratti) {
-        g.beginPath();
-        part.forEach(([ms, min, max], i) => {
-          if (i === 0) g.moveTo(x(ms), y(min));
-          else g.lineTo(x(ms), y(min));
-          if (max !== min) g.lineTo(x(ms), y(max));
-        });
-        g.stroke();
-        // Un punto isolato non ha una linea: si disegna un quadratino.
-        const side = thickness * 2.5;
-        if (part.length === 1) {
-          for (const v of [part[0][1], part[0][2]]) g.fillRect(x(part[0][0]) - side / 2, y(v) - side / 2, side, side);
-        }
-      }
-    };
-    trace(curve, css.color, mean ? 1 : 1.2);
-    if (mean) trace(mean, color("--testo"), 2.5);
-
-    g.lineWidth = 2;
-    for (const point of points) {
-      g.fillStyle = color(point.full ? "--testo" : "--superficie");
-      g.strokeStyle = color("--testo");
-      g.beginPath();
-      g.arc(x(point.ms), y(point.value), 5, 0, 2 * Math.PI);
-      g.fill();
-      g.stroke();
-    }
-
-    // Bordi di interruzioni e annotazioni di un istante, sopra la curva.
-    for (const mark of marks) {
-      if (mark.tipo === "interruzione") {
-        g.strokeStyle = color("--testo-secondario");
-        g.lineWidth = 1;
-        g.setLineDash([4, 3]);
-        for (const at of [mark.da_ms, mark.a_ms]) {
-          if (at !== null && at >= chart.da_ms && at <= chart.a_ms) line(x(at), top, x(at), top + PLOT);
-        }
-        g.setLineDash([]);
-      } else if (mark.tipo === "annotazione" && mark.a_ms === null) {
-        g.strokeStyle = color("--accento");
-        g.lineWidth = 2;
-        line(x(mark.da_ms), top, x(mark.da_ms), top + PLOT);
-      }
-    }
-
-    g.textAlign = "left";
-    for (const { label, left, row, type } of labels) {
-      g.fillStyle = color(type === "annotazione" ? "--accento-forte" : "--testo-secondario");
-      g.fillText(label, left, row * LINE + LINE / 2);
-    }
-
-    if (selection && selection.to !== null) {
-      g.globalAlpha = 0.35;
-      g.fillStyle = color("--accento");
-      g.fillRect(inside(selection.from), top, inside(selection.to) - inside(selection.from), PLOT);
-      g.globalAlpha = 1;
-    }
-    const title = name === "hrv" ? METRIC_LABELS[chart.metric] : { battito: "Battito, bpm", rr: "R-R, ms", ecg: "ECG, mV" }[name];
-    const written = marks.length ? `. Segni: ${[...new Set(marks.map((m) => m.testo))].join(", ")}` : "";
-    const source = note ? `. ${note}` : "";
-    const averaged = mean ? `, originale e ${meanName}` : "";
-    const full = points.filter((point) => point.full).length;
-    const circled = points.length ? `. Proposte: ${points.length - full} da decidere, ${full} confermate` : "";
-    const range = `da ${formatSessionTime(chart.da_ms, fuso)} a ${formatSessionTime(chart.a_ms, fuso)}`;
-    canvas.setAttribute("aria-label", `Grafico ${title}${averaged}, ${range}${written}${circled}${source}`);
+  const clockTime = (ms) => window.grafici.clock(ms, sessionState.detail.fuso);
+  function drawCharts() {
+    CHARTS.forEach(drawChart);
+    cursor.refresh();
   }
 
-  const clockTime = (ms) => formatSessionTime(ms, sessionState.detail.fuso);
-  const drawCharts = () => CHARTS.forEach(drawChart);
+  const cursor = window.grafici.interactive({
+    names: CHARTS,
+    canvas: chartCanvas,
+    chart: () => loaded()?.chart,
+    view: () => loaded()?.view,
+    setView,
+    point: () => loaded()?.point ?? null,
+    setPoint,
+    query: () => ({ session: loaded(), fuso: loaded()?.detail.fuso, valore: hrvMetric, filtrati: hrvFiltered }),
+    values: ({ fuso, ...args }) => invoke("session_values", args),
+    announce: (message) => text($("cons-punto"), message),
+    pick: (from, to, end) => window.areaAnnotazioni.pick(from, to, end),
+    draft: () => window.areaAnnotazioni.draft(),
+    open: (ms) => window.areaAnnotazioni.open(ms),
+  });
 
   function renderCharts() {
     const state = loaded();
@@ -537,51 +321,40 @@
     renderHrvTable(chart);
   }
 
-  function renderEventsAndNotes(detail) {
-    hide($("cons-modifica"), detail.non_annotabile !== null);
+  const durations = () => [...$("cons-durate").children];
+  const isWhole = (view) => view.start === view.origin && view.stop === view.end;
+  // La durata scelta, o "Notte intera": è lì che va il focus di un comando che sparisce.
+  const chosenDuration = () =>
+    durations().find((button) => button.getAttribute("aria-pressed") === "true") ?? durations()[0];
 
-    const hasEvents = detail.eventi.length > 0;
-    $("cons-eventi-vuoto").hidden = hasEvents;
-    $("cons-eventi-box").hidden = !hasEvents;
-    if (hasEvents) {
-      const rows = detail.eventi.map((e) => {
-        const tr = document.createElement("tr");
-        const th = document.createElement("th");
-        th.scope = "row";
-        th.textContent = e.ora;
-        tr.append(th);
-        tr.insertCell().textContent = e.evento;
-        tr.insertCell().textContent = e.dettaglio;
-        return tr;
-      });
-      $("cons-eventi-righe").replaceChildren(...rows);
+  // Il riquadro Zoom: si attiva quando è arrivata la notte intera.
+  function renderZoom() {
+    const view = loaded()?.view;
+    const focused = document.activeElement;
+    const whole = !view || isWhole(view);
+    durations().forEach((button, i) => {
+      const span = window.vista.SPANS[i];
+      button.disabled = !view;
+      const pressed = view && (whole ? span === "all" : view.stop - view.start === span);
+      button.setAttribute("aria-pressed", String(Boolean(pressed)));
+    });
+    $("cons-zoom-comandi").hidden = whole;
+    if (!whole) {
+      text($("cons-intervallo-mostrato"), `Dalle ${clockTime(view.start)} alle ${clockTime(view.stop)}`);
+      $("cons-prev").disabled = view.start <= view.origin;
+      $("cons-next").disabled = view.stop >= view.end;
+      $("cons-annulla-zoom").disabled = !view.history.length;
     }
-
-    const hasNotes = detail.annotazioni.length > 0;
-    $("cons-annotazioni-vuoto").hidden = hasNotes;
-    $("cons-annotazioni-box").hidden = !hasNotes;
-    if (hasNotes) {
-      const rows = detail.annotazioni.map((a) => {
-        const tr = document.createElement("tr");
-        const th = document.createElement("th");
-        th.scope = "row";
-        th.textContent = a.inizio;
-        tr.append(th);
-        for (const cell of [a.fine ?? "-", a.tipo, a.nota ?? "-", a.origine]) {
-          tr.insertCell().textContent = cell;
-        }
-        return tr;
-      });
-      $("cons-annotazioni-righe").replaceChildren(...rows);
+    // Un pulsante che sparisce o si spegne lascia il focus a quello accanto.
+    if ($("cons-zoom-comandi").contains(focused) && (whole || focused.disabled)) {
+      const other = [$("cons-prev"), $("cons-next")].find((button) => !button.disabled);
+      (!whole && other ? other : chosenDuration()).focus();
     }
   }
 
-  // L'intervallo serve la notte intera: si attiva quando è arrivata.
-  function renderIntervalCard() {
-    const ready = Boolean(loaded()?.fullRange);
-    $("cons-intervallo").classList.toggle("spento", !ready);
-    $("cons-intervallo-spento").hidden = ready;
-    $("cons-intervallo-attivo").hidden = !ready;
+  function zoomError(message) {
+    $("cons-errore-zoom").hidden = !message;
+    text($("cons-errore-zoom"), message);
   }
 
   function renderDetail() {
@@ -606,8 +379,8 @@
       $("cons-dettaglio-extra").hidden = true;
       $("cons-dettaglio-extra").replaceChildren();
 
-      renderIntervalCard();
-      $("cons-errore-intervallo").hidden = true;
+      renderZoom();
+      zoomError("");
 
       text($("cons-info-data"), h?.data ?? "In caricamento");
       $("cons-info-fascia-box").hidden = true;
@@ -622,14 +395,12 @@
       text($("cons-interruzioni"), "In caricamento");
       $("cons-in-totale-box").hidden = true;
 
-      for (const id of ["vista-grafici", "vista-eventi"]) $(id).disabled = true;
-      setActiveView("grafici");
+      renderAnnotate();
       renderCharts();
       return;
     }
 
     const d = sessionState.detail;
-    for (const id of ["vista-grafici", "vista-eventi"]) $(id).disabled = false;
     $("cons-stato").className =
       d.livello === "warn" ? "msg stato-pannello warn" : "msg stato-pannello";
     $("cons-giorno").hidden = !d.giorno;
@@ -664,8 +435,6 @@
     extra.replaceChildren(...items);
     extra.hidden = items.length === 0;
 
-    renderIntervalCard();
-
     text($("cons-info-data"), d.data);
     $("cons-info-fascia-box").hidden = false;
     text($("cons-info-fascia"), d.fascia);
@@ -689,175 +458,143 @@
     $("cons-in-totale-box").hidden = d.in_totale === null;
     text($("cons-in-totale"), d.in_totale ?? "");
 
-    renderEventsAndNotes(d);
-    if (sessionState.chart) {
-      updateIntervalControls();
-    } else {
-      $("cons-errore-intervallo").hidden = true;
-      $("cons-da").value = d.inizio;
-      $("cons-a").value = d.fine;
-    }
+    renderAnnotate();
+    renderZoom();
+    if (!sessionState.chart) zoomError("");
     renderCharts();
   }
 
-  const atFull = (chart, full) => chart.da_ms - full.da_ms < 1000 && full.a_ms - chart.a_ms < 1000;
-
-  // La scelta di "Ampiezza" che corrisponde a ciò che è disegnato.
-  function widthOf(chart, full) {
-    const near = (seconds) => Math.abs(chart.a_ms - chart.da_ms - seconds * 1000) < 1000;
-    const width = ["3600", "300", "30", "10"].find((s) => near(Number(s)));
-    return full && atFull(chart, full) ? "all" : (width ?? "altro");
+  // "Annota", con il motivo se non si può, e "Annota alle" sul punto fissato.
+  function renderAnnotate() {
+    const state = loaded();
+    const blocked = state?.detail.non_annotabile ?? "";
+    $("cons-annota").disabled = !state || Boolean(blocked);
+    hide($("cons-annota-bloccata"), !blocked);
+    text($("cons-annota-bloccata"), blocked);
+    const point = state?.point ?? null;
+    const at = $("cons-annota-alle");
+    const focused = document.activeElement === at;
+    hide(at, point === null || Boolean(blocked) || window.areaAnnotazioni.isOpen());
+    if (point !== null) text(at, `Annota alle ${clockTime(point)}`);
+    if (focused && at.hidden && !window.areaAnnotazioni.isOpen()) $("cons-annota").focus({ preventScroll: true });
   }
 
-  function updateIntervalControls() {
-    const { detail, chart, fullRange: full, range } = sessionState;
-    const whole = range.da === null;
-    $("cons-da").value = whole ? detail.inizio : clockTime(chart.da_ms);
-    $("cons-a").value = whole ? detail.fine : clockTime(chart.a_ms);
-
-    $("cons-ampiezza").value = widthOf(chart, full);
-
-    const focused = document.activeElement;
-    $("cons-prev").disabled = !full || chart.da_ms - full.da_ms < 1000;
-    $("cons-next").disabled = !full || full.a_ms - chart.a_ms < 1000;
-    // Un pulsante che si spegne lascia il focus a quello accanto.
-    if ((focused === $("cons-prev") || focused === $("cons-next")) && focused.disabled) {
-      const other = focused === $("cons-prev") ? $("cons-next") : $("cons-prev");
-      (other.disabled ? $("cons-mostra") : other).focus();
-    }
+  // Il modulo si è aperto, chiuso o ha cambiato tratto.
+  function formChanged() {
+    renderAnnotate();
+    cursor.refresh();
   }
 
-  async function loadChart(da, a) {
+  // Un clic sull'ora di una riga: i due minuti attorno, senza fissare il punto.
+  function goTo(ms) {
+    zoom((view) => window.vista.around(view, ms));
+  }
+
+  // Una richiesta per volta; se intanto cambia la vista o il valore HRV, poi l'ultima.
+  async function loadChart() {
     const state = loaded();
     if (!state) return;
-    const oSeq = openSeq;
-    const cSeq = ++chartSeq;
-    const metric = hrvMetric;
-    state.wanted = { da, a };
-    try {
-      const chart = await invoke("session_chart", {
-        da,
-        a,
-        colonne: columns(),
-        valore: metric,
-        filtrati: hrvFiltered,
-      });
-      if (oSeq !== openSeq || cSeq !== chartSeq) return;
-      $("cons-errore-intervallo").hidden = true;
-      text($("cons-errore-intervallo"), "");
-      state.chart = { ...chart, metric };
-      state.range = { da, a };
-      state.failed = false;
-      if (da === null && a === null) state.fullRange = { da_ms: chart.da_ms, a_ms: chart.a_ms };
-      renderIntervalCard();
-      updateIntervalControls();
-      renderCharts();
-    } catch (err) {
-      if (oSeq !== openSeq || cSeq !== chartSeq) return;
-      state.wanted = state.range;
-      if (state.chart === null) {
-        state.failed = true;
+    state.stale = true;
+    if (state.busy) return;
+    state.busy = true;
+    while (state.stale && loaded() === state) {
+      state.stale = false;
+      const view = state.view;
+      const metric = hrvMetric;
+      const filtered = hrvFiltered;
+      // La notte intera si chiede senza istanti.
+      const all = !view || isWhole(view);
+      try {
+        const chart = await invoke("session_chart", {
+          da: all ? null : view.start,
+          a: all ? null : view.stop,
+          colonne: columns(),
+          valore: metric,
+          filtrati: filtered,
+          medie: averages(),
+        });
+        if (loaded() !== state) {
+          state.stale = true;
+          break;
+        }
+        zoomError("");
+        state.chart = { ...chart, metric, filtrati: filtered };
+        state.failed = false;
+        state.view ??= window.vista.night(chart.da_ms, chart.a_ms);
+        state.shown = view ?? state.view;
+        renderZoom();
         renderCharts();
-        showError(err);
-      } else {
-        $("cons-ampiezza").value = widthOf(state.chart, state.fullRange);
-        $("cons-errore-intervallo").hidden = false;
-        text($("cons-errore-intervallo"), String(err));
+      } catch (err) {
+        // Un'altra sessione si sta aprendo: se si torna a questa, si richiede.
+        if (loaded() !== state) state.stale = true;
+        if (loaded() !== state || state.stale || String(err) === SUPERSEDED) continue;
+        if (state.chart === null) {
+          state.failed = true;
+          renderCharts();
+          showError(err);
+        } else {
+          state.view = state.shown;
+          renderZoom();
+          zoomError(String(err));
+        }
       }
     }
+    state.busy = false;
   }
 
-  // Da e A in millisecondi: si scrivono al secondo, dentro la notte.
-  function showRange(from, to) {
+  function setView(view) {
     const state = loaded();
-    const full = state?.fullRange;
-    if (!full) return;
-    const first = Math.floor(full.da_ms / 1000);
-    const last = Math.floor(full.a_ms / 1000);
-    // Sotto i 10 secondi non si scende.
-    if (last - first < 10) return loadChart(null, null);
-    let start = Math.floor(from / 1000);
-    let end = Math.ceil(to / 1000);
-    if (end - start < 10) {
-      start = Math.floor((start + end) / 2) - 5;
-      end = start + 10;
+    if (!state?.view || view === state.view) return;
+    state.view = view;
+    renderZoom();
+    loadChart();
+  }
+
+  // `change` riceve la vista di adesso; prima della notte intera non si fa nulla.
+  function zoom(change) {
+    const view = loaded()?.view;
+    if (view) setView(change(view));
+  }
+
+  function setPoint(ms) {
+    const state = loaded();
+    if (!state) return;
+    state.point = ms;
+    renderAnnotate();
+    cursor.refresh();
+  }
+
+  // I tasti sui grafici. Nei campi restano del campo.
+  function onKey(e) {
+    const view = loaded()?.view;
+    if (!view || !isActive() || showingList()) return;
+    if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || document.querySelector("dialog[open]")) return;
+    if (e.target.closest?.("input, select, textarea")) return;
+    const point = loaded().point;
+    const center = Math.round((view.start + view.stop) / 2);
+    const direction = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    if (e.key === "Escape") {
+      if (point !== null) setPoint(null);
+      else zoom(window.vista.whole);
+    } else if (e.key === "Enter" && e.target.classList?.contains("chart")) {
+      // Come il clic.
+      if (!window.areaAnnotazioni.pick(center, null, view.stop)) setPoint(center);
+    } else if (direction && e.shiftKey) {
+      setPoint(window.vista.step(view, point ?? center, direction));
+    } else if (direction) {
+      setView(window.vista.shift(view, direction));
+    } else {
+      return;
     }
-    const length = Math.min(end - start, last - first);
-    start = Math.max(first, Math.min(start, last - length));
-    return loadChart(clockTime(start * 1000), clockTime((start + length) * 1000));
+    e.preventDefault();
   }
 
-  function chooseWidth() {
-    const chart = loaded()?.chart;
-    const value = $("cons-ampiezza").value;
-    if (value === "all") return loadChart(null, null);
-    if (chart) showRange(chart.da_ms, chart.da_ms + Number(value) * 1000);
-  }
-
-  function move(direction) {
-    const chart = loaded()?.chart;
-    if (!chart) return;
-    const span = chart.a_ms - chart.da_ms;
-    showRange(chart.da_ms + direction * span, chart.a_ms + direction * span);
-  }
-
-  const showTyped = () => loadChart($("cons-da").value.trim(), $("cons-a").value.trim());
-
-  // Dopo un salvataggio in Postprocessing: tabella e segni nei grafici.
-  function notesChanged(detail) {
-    const state = loaded();
-    if (state?.detail !== detail) return;
-    renderEventsAndNotes(detail);
-    loadChart(state.wanted.da, state.wanted.a);
-  }
-
-  function timeAt(canvas, chart, event) {
-    const box = canvas.getBoundingClientRect();
-    const share = (event.clientX - box.left - LEFT) / (box.width - LEFT - RIGHT);
-    return chart.da_ms + Math.max(0, Math.min(1, share)) * (chart.a_ms - chart.da_ms);
-  }
-
-  // Il trascinamento sul grafico dato da `chartOf`: `select` lo mostra mentre si muove,
-  // `done` riceve i due istanti, con `to` nullo per un clic senza movimento.
-  function draggable(canvas, chartOf, select, done) {
-    let drag = null;
-    canvas.addEventListener("pointerdown", (e) => {
-      const chart = chartOf();
-      if (e.button !== 0 || !chart) return;
-      canvas.setPointerCapture(e.pointerId);
-      drag = { x: e.clientX, from: timeAt(canvas, chart, e), to: null };
-    });
-    canvas.addEventListener("pointermove", (e) => {
-      const chart = chartOf();
-      if (!drag || !chart) return;
-      if (drag.to === null && Math.abs(e.clientX - drag.x) < 4) return;
-      drag.to = timeAt(canvas, chart, e);
-      select(drag);
-    });
-    canvas.addEventListener("pointerup", () => {
-      const ended = drag;
-      drag = null;
-      if (!ended) return;
-      if (ended.to !== null) select(null);
-      done(ended.from, ended.to);
-    });
-    canvas.addEventListener("pointercancel", () => {
-      drag = null;
-      select(null);
-    });
-  }
-
-  // Trascinare ingrandisce; da tastiera ci sono Da, A e Mostra.
-  for (const name of CHARTS) {
-    draggable(
-      chartCanvas(name),
-      () => loaded()?.chart,
-      (next) => {
-        selection = next;
-        drawCharts();
-      },
-      (from, to) => to !== null && showRange(Math.min(from, to), Math.max(from, to)),
-    );
+  // L'elenco nuovo vale per la sessione a cui è stato chiesto, anche se non è più a video.
+  function notesChanged(detail, notes) {
+    if (JSON.stringify(detail.annotazioni) === JSON.stringify(notes)) return;
+    detail.annotazioni = notes;
+    if (loaded()?.detail !== detail) return;
+    loadChart();
   }
 
   // Nuovo disegno quando cambia la larghezza (anche al ritorno sulla vista) o il tema.
@@ -929,18 +666,18 @@
   async function openWith(hint, command, args) {
     clearError();
     const seq = ++openSeq;
-    ++chartSeq;
     sessionState = { loading: true, hint };
     viewingList = false;
     renderSidebar();
     renderDetail();
+    cursor.reset();
     $("cons-titolo").focus();
     let state = null;
     let failure = null;
     try {
       const detail = await invoke(command, args);
-      state = { loading: false, detail, chart: null, range: { da: null, a: null }, fullRange: null };
-      state.wanted = state.range;
+      // `view` è la vista chiesta, `shown` quella disegnata; `point` il punto fissato.
+      state = { loading: false, detail, chart: null, view: null, shown: null, point: null };
       // Il motore l'ha aperta anche se intanto la pagina ha chiesto altro.
       if (seq > stored.seq) stored = { seq, state };
     } catch (err) {
@@ -960,7 +697,8 @@
       if (failure !== SUPERSEDED) showError(failure);
       focusCurrentRoot();
     }
-    if (sessionState && !sessionState.chart) await loadChart(null, null);
+    // Anche la vista rimasta senza risposta mentre si apriva l'altra sessione.
+    if (sessionState && (!sessionState.chart || sessionState.stale)) await loadChart();
   }
 
   async function openSession(riga) {
@@ -985,8 +723,8 @@
     if (!(await mayLeave())) return;
     clearError();
     stored = { seq: ++openSeq, state: null };
-    ++chartSeq;
     sessionState = null;
+    cursor.reset();
     viewingList = false;
     showArea("consultazione");
     render();
@@ -1063,6 +801,7 @@
   // Ogni 200 ms: tocca solo l'avviso e la durata della riga in registrazione.
   function tick(view, pageError) {
     registration = view.registrazione;
+    window.areaEsporta.recording(registration.attiva);
     banner(view, pageError);
     if (liveCell) text(liveCell, liveText());
     // Avvio, stop e copia creata cambiano le cartelle: l'elenco si rilegge.
@@ -1073,23 +812,6 @@
 
   $("nav-consultazione").addEventListener("click", enter);
   $("nav-registrazione").addEventListener("click", () => showArea("registrazione"));
-  $("nav-postprocessing").addEventListener("click", () => {
-    showArea("postprocessing");
-    window.areaPost.enter();
-  });
-  $("cons-modifica").addEventListener("click", () => {
-    showArea("postprocessing");
-    window.areaPost.enter("annotazioni");
-    $("post-titolo-pagina").focus();
-  });
-  $("post-vai-consultazione").addEventListener("click", enter);
-  $("post-consultazione").addEventListener("click", enter);
-  $("nav-shift").addEventListener("click", () => {
-    showArea("shift");
-    window.areaShift.enter();
-  });
-  $("shift-vai-consultazione").addEventListener("click", enter);
-  $("shift-consultazione").addEventListener("click", enter);
   $("vai-registrazione").addEventListener("click", () => {
     showArea("registrazione");
     $("titolo").focus();
@@ -1103,8 +825,8 @@
   }
   $("cons-mostra-cartella-elenco").addEventListener("click", () => reveal("reveal_sessions_folder"));
   $("cons-mostra-sessione").addEventListener("click", () => reveal("reveal_session"));
-  $("vista-grafici").addEventListener("click", () => setActiveView("grafici"));
-  $("vista-eventi").addEventListener("click", () => setActiveView("eventi"));
+  $("cons-annota").addEventListener("click", () => window.areaAnnotazioni.open(null));
+  $("cons-annota-alle").addEventListener("click", () => window.areaAnnotazioni.open(loaded()?.point ?? null));
   $("cons-hrv-toggle").addEventListener("click", () => {
     hrvTableVisible = !hrvTableVisible;
     $("cons-hrv-tabella-box").hidden = !hrvTableVisible;
@@ -1115,27 +837,42 @@
     $(id).addEventListener("change", () => {
       hrvMetric = $("cons-hrv-valore").value;
       hrvFiltered = $("cons-hrv-filtrati").value === "true";
-      // Resta l'intervallo mostrato, o quello appena chiesto.
-      const wanted = loaded()?.wanted;
-      if (wanted) loadChart(wanted.da, wanted.a);
+      // Resta la vista mostrata, o quella appena chiesta.
+      loadChart();
     });
   }
 
-  $("cons-ampiezza").addEventListener("change", chooseWidth);
-  $("cons-prev").addEventListener("click", () => move(-1));
-  $("cons-next").addEventListener("click", () => move(1));
-  $("cons-mostra").addEventListener("click", showTyped);
-  for (const id of ["cons-da", "cons-a"]) {
-    $(id).addEventListener("keydown", (e) => e.key === "Enter" && showTyped());
+  for (const name of AVERAGED) {
+    for (const [id, event] of [[`cons-media-${name}`, "change"], [`cons-ampiezza-${name}`, "input"]]) {
+      $(id).addEventListener(event, () => {
+        renderAverage(name);
+        loadChart();
+      });
+    }
+    renderAverage(name);
   }
 
+  durations().forEach((button, i) => {
+    button.addEventListener("click", () =>
+      zoom((view) => window.vista.go(view, view.start, window.vista.SPANS[i])),
+    );
+  });
+  $("cons-prev").addEventListener("click", () => zoom((view) => window.vista.shift(view, -1)));
+  $("cons-next").addEventListener("click", () => zoom((view) => window.vista.shift(view, 1)));
+  $("cons-annulla-zoom").addEventListener("click", () => zoom(window.vista.undo));
+  document.addEventListener("keydown", onKey);
+
+  const { clock } = window.grafici;
   window.consultazione = {
     tick,
-    paint,
-    draggable,
     notesChanged,
+    formChanged,
+    drawCharts,
+    goTo,
     fromZip,
-    clock: formatSessionTime,
-    columns: (canvas) => Math.round(canvas.clientWidth - LEFT - RIGHT),
+    averages,
+    showsRmssd: () => hrvMetric === "rmssd" && hrvFiltered,
+    showError,
+    clock,
   };
 })();

@@ -1,6 +1,6 @@
 //! Ciò che la pagina disegna di una notte: intervalli, curve ridotte, tabelle e testi.
 
-use crate::anomalies::{find, series, Signal};
+use crate::anomalies::{find, Signal};
 use crate::night::{Bucket, EventRow, Night, Note, Point};
 use crate::sessions::{State, Summary};
 use crate::source::Source;
@@ -33,6 +33,17 @@ pub struct Curva {
     pub alto: f64,
 }
 
+impl Finestra {
+    fn value(&self, metric: Metric) -> Option<f64> {
+        match metric {
+            Metric::Rmssd => self.rmssd,
+            Metric::Sdrr => self.sdrr,
+            Metric::MeanRr => self.rr_medio,
+            Metric::Pnn50 => self.pnn50,
+        }
+    }
+}
+
 #[derive(Serialize)]
 pub struct Chart {
     pub da_ms: i64,
@@ -49,9 +60,17 @@ pub struct Chart {
     pub nota_hrv: &'static str,
     /// Da mostrare accanto all'R-R medio, anche con i filtrati.
     pub nota_rr_medio: &'static str,
-    /// Le medie mobili, solo per Postprocessing.
+    /// Le medie mobili chieste, per l'intervallo disegnato.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub media: Option<Media>,
+}
+
+/// Le ampiezze delle medie mobili accese: secondi per battito e R-R, finestre per l'HRV.
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq)]
+pub struct Averages {
+    pub hr: Option<u32>,
+    pub rr: Option<u32>,
+    pub hrv: Option<usize>,
 }
 
 #[derive(Default, Serialize)]
@@ -150,21 +169,18 @@ pub(crate) fn zoned(zone: &TimeZone, ns: i64) -> ZonedDateTime {
         .to_zoned_datetime(zone.clone())
 }
 
-/// Da `hh:mm:ss` a nanosecondi; `a` prima di `da` vale il giorno dopo.
-pub fn range(night: &Night, da: &str, a: &str) -> Result<(i64, i64), String> {
-    let zone = &night.summary.zone;
+/// Da due istanti in millisecondi, in qualunque ordine, all'intervallo in nanosecondi:
+/// almeno 10 secondi attorno al centro, e sempre dentro la notte.
+pub fn window(night: &Night, da_ms: i64, a_ms: i64) -> (i64, i64) {
     let (start, end) = bounds(night);
-    let outside = || "L'intervallo è fuori dalla notte registrata.".to_string();
-    let from = first_at(zone, start, clock(da)?).ok_or_else(outside)?;
-    let to = first_at(zone, from, clock(a)?).ok_or_else(outside)?;
-    // La fine mostrata è troncata al secondo, quindi si può riscrivere.
-    if to > end {
-        return Err(outside());
-    }
-    if to - from < 10 * SECOND {
-        return Err("L'intervallo minimo è 10 secondi.".into());
-    }
-    Ok((from, to))
+    let ns = |ms: i64| ms.saturating_mul(1_000_000);
+    let (from, to) = (ns(da_ms.min(a_ms)), ns(da_ms.max(a_ms)));
+    let asked = to.saturating_sub(from);
+    let length = asked.max(10 * SECOND);
+    let from = from.saturating_sub((length - asked) / 2);
+    let length = length.min(end - start);
+    let from = from.clamp(start, end - length);
+    (from, from + length)
 }
 
 fn clock(text: &str) -> Result<Time, String> {
@@ -175,6 +191,42 @@ fn clock(text: &str) -> Result<Time, String> {
         });
     let time = if shape { text.parse().ok() } else { None };
     time.ok_or_else(|| "Scrivi le ore nel formato hh:mm:ss.".into())
+}
+
+/// I valori all'istante del cursore. Ciò che non c'è manca.
+#[derive(Serialize)]
+pub struct Values {
+    pub ora: String,
+    pub battito: Option<f64>,
+    pub rr: Option<f64>,
+    pub hrv: Option<f64>,
+    pub ecg_mv: Option<f64>,
+}
+
+/// Battito e R-R: il punto più vicino entro 4 s. HRV: la finestra che contiene
+/// l'istante. ECG: il campione più vicino entro 1/130 s, riletto dai file solo con
+/// `ecg`, che la pagina chiede nelle viste di 30 s o meno.
+pub fn values(night: &Night, ms: i64, hrv: Metric, screened: bool, ecg: bool) -> Values {
+    let ns = ms.saturating_mul(1_000_000);
+    let near = |points: &[Point], within: i64| {
+        let grid = Grid::new(ns.saturating_sub(within), ns.saturating_add(within), 1);
+        let found = grid.inside(points, |p| p.ns).iter();
+        found.min_by_key(|p| p.ns.abs_diff(ns)).map(|p| p.value)
+    };
+    let instant = Grid::new(ns, ns.saturating_add(1), 1);
+    let window = windows(night, &instant, screened, &[]).pop();
+    let step = SECOND / 130;
+    let sample = || night.ecg_samples(ns.saturating_sub(step), ns.saturating_add(step));
+    Values {
+        ora: hms(&night.summary.zone, ns),
+        battito: near(&night.hr, 4 * SECOND),
+        rr: near(&night.rr, 4 * SECOND),
+        hrv: window.and_then(|w| w.value(hrv)),
+        ecg_mv: ecg
+            .then(sample)
+            .and_then(Result::ok)
+            .and_then(|samples| near(&samples, step)),
+    }
 }
 
 #[derive(Serialize)]
@@ -284,7 +336,7 @@ pub struct Detail {
     pub annotazioni: Vec<Annotazione>,
 }
 
-#[derive(Serialize)]
+#[derive(Debug, Serialize)]
 pub struct Annotazione {
     pub id: u64,
     pub inizio: String,
@@ -306,7 +358,7 @@ pub struct Evento {
 }
 
 /// La tabella degli eventi. I dettagli interni, in inglese, non si mostrano.
-fn events(night: &Night) -> Vec<Evento> {
+pub(crate) fn events(night: &Night) -> Vec<Evento> {
     // Nome e ora di apertura dell'ultimo tratto, per dire quanto è durato.
     let mut lost = None;
     let mut invalid = None;
@@ -352,14 +404,7 @@ fn events(night: &Night) -> Vec<Evento> {
                 }
                 "invalid_data_start" => {
                     let reason = reason(e);
-                    detail = match reason {
-                        "noise" => "Rumore",
-                        "no_contact" => "Contatto assente",
-                        "missing_data" => "Nessun ECG",
-                        "flat" => "Segnale piatto",
-                        _ => "",
-                    }
-                    .into();
+                    detail = invalid_reason(e).into();
                     if events_lost {
                         invalid = None;
                     }
@@ -388,6 +433,17 @@ fn events(night: &Night) -> Vec<Evento> {
         .collect()
 }
 
+/// Il motivo a video di un `invalid_data_start`.
+pub(crate) fn invalid_reason(event: &EventRow) -> &'static str {
+    match reason(event) {
+        "noise" => "Rumore",
+        "no_contact" => "Contatto assente",
+        "missing_data" => "Nessun ECG",
+        "flat" => "Segnale piatto",
+        _ => "",
+    }
+}
+
 /// Il motivo di un `invalid_data_start`.
 fn reason(event: &EventRow) -> &str {
     let reason = event.detail.strip_prefix("reason=");
@@ -404,7 +460,7 @@ fn has_events_file(files: &[String]) -> bool {
     files.iter().any(|f| f.ends_with("_events.csv"))
 }
 
-fn events_lost(night: &Night) -> bool {
+pub(crate) fn events_lost(night: &Night) -> bool {
     has_events_file(&night.unreadable) || has_events_file(&night.summary.unreadable)
 }
 
@@ -445,7 +501,11 @@ fn states(night: &Night, unreadable: &BTreeSet<&str>) -> Vec<Avviso> {
     }
     // Ciò che non viene da una cartella viene da uno ZIP.
     if !matches!(summary.source, Source::Folder(_)) {
-        add("Aperta da archivio ZIP", "Si può consultare. Per annotare o creare una copia con scarto, prima estrai l'archivio in una cartella.".into());
+        add(
+            "Aperta da archivio ZIP",
+            "Si può consultare. Per annotare o esportare, prima estrai l'archivio in una cartella."
+                .into(),
+        );
     }
     states
 }
@@ -511,7 +571,7 @@ pub(crate) fn not_decidable(night: &Night) -> Option<&'static str> {
     }
 }
 
-fn anomalies_lost(night: &Night) -> bool {
+pub(crate) fn anomalies_lost(night: &Night) -> bool {
     night.discarded_partial || night.unreadable.iter().any(|f| f == "anomalies.csv")
 }
 
@@ -547,6 +607,9 @@ pub struct Anomalia {
     pub stato: &'static str,
     /// Dove sta sul grafico, `[ms, valore]`; `None` se la regola non la propone.
     pub punto: Option<[f64; 2]>,
+    /// La fine del tratto, se c'è; la usa la tabella unica.
+    #[serde(skip)]
+    pub fine_ns: Option<i64>,
 }
 
 #[derive(Serialize)]
@@ -575,17 +638,49 @@ pub(crate) fn noted_noise(night: &Night, start: i64, end: i64) -> bool {
     })
 }
 
+/// Un'anomalia confermata a mano, tra le annotazioni.
+pub(crate) fn confirmed_anomaly(note: &Note) -> bool {
+    note.quality == "confirmed" && Signal::from_kind(&note.kind).is_some()
+}
+
+/// Quanto dura un tratto, se se ne sa la fine.
+pub(crate) fn lasted(start: i64, end: Option<i64>) -> Option<i64> {
+    end.map(|end| end.saturating_sub(start).max(0))
+}
+
+/// Il rumore: quello scritto e quello degli eventi che manca nel file. Inizio, fine e
+/// origine, in ordine di ora.
+pub(crate) fn noise_tracts(night: &Night) -> Vec<(i64, Option<i64>, String)> {
+    let mut tracts: Vec<(i64, Option<i64>, String)> = night
+        .annotations
+        .iter()
+        .filter(|n| n.kind == "noise")
+        .map(|n| (n.start_ns, n.end_ns, origin(&n.quality)))
+        .collect();
+    for (start, end) in noise(night) {
+        if !noted_noise(night, start, end) {
+            tracts.push((start, Some(end), origin("automatic")));
+        }
+    }
+    tracts.sort_by_key(|t| t.0);
+    tracts
+}
+
 pub(crate) fn anomalies(night: &Night, error: Option<String>) -> Anomalie {
     let zone = &night.summary.zone;
-    let confirmed = |n: &&Note| n.quality == "confirmed" && Signal::from_kind(&n.kind).is_some();
-    let mut confirmed: Vec<&Note> = night.annotations.iter().filter(confirmed).collect();
+    let mut confirmed: Vec<&Note> = night
+        .annotations
+        .iter()
+        .filter(|n| confirmed_anomaly(n))
+        .collect();
     let mut discarded: Vec<(Signal, i64)> = night
         .discarded
         .iter()
         .filter_map(|(kind, start)| Some((Signal::from_kind(kind)?, *start)))
         .collect();
     let unit = |signal| if signal == Signal::Hr { "bpm" } else { "ms" };
-    let item = |signal: Signal, start: i64, valore, mediana, punto| Anomalia {
+    let item = |signal: Signal, start: i64, end, valore, mediana, punto| Anomalia {
+        fine_ns: end,
         segnale: signal,
         inizio: start.to_string(),
         ora: hms(zone, start),
@@ -605,13 +700,14 @@ pub(crate) fn anomalies(night: &Night, error: Option<String>) -> Anomalie {
             Some((valore, mediana)) => (Some(valore.into()), Some(mediana.into())),
             None => (Some(note.text.clone()).filter(|t| !t.is_empty()), None),
         };
-        item(signal, start, valore, mediana, None)
+        item(signal, start, note.end_ns, valore, mediana, None)
     };
     let (mut proposte, mut scartate) = (Vec::new(), Vec::new());
     for p in find(night) {
         let text = |v: f64| Some(format!("{} {}", v.round(), unit(p.signal)));
         let point = Some([(p.at_ns / 1_000_000) as f64, p.value]);
-        let mut found = item(p.signal, p.start_ns, text(p.value), text(p.median), point);
+        let (value, median) = (text(p.value), text(p.median));
+        let mut found = item(p.signal, p.start_ns, p.end_ns, value, median, point);
         let same = |n: &&Note| n.kind == p.signal.kind() && n.start_ns == p.start_ns;
         let kept = confirmed.iter().position(same);
         let gone = discarded.iter().position(|&d| d == (p.signal, p.start_ns));
@@ -638,7 +734,7 @@ pub(crate) fn anomalies(night: &Night, error: Option<String>) -> Anomalie {
         }
     }
     for (signal, start) in discarded {
-        let mut found = item(signal, start, None, None, None);
+        let mut found = item(signal, start, None, None, None, None);
         found.stato = "Scartata";
         scartate.push(found);
     }
@@ -646,26 +742,14 @@ pub(crate) fn anomalies(night: &Night, error: Option<String>) -> Anomalie {
         list.sort_by_key(|a| a.inizio.parse::<i64>().unwrap_or_default());
     }
 
-    let mut tracts: Vec<(i64, Option<i64>, String)> = night
-        .annotations
-        .iter()
-        .filter(|n| n.kind == "noise")
-        .map(|n| (n.start_ns, n.end_ns, origin(&n.quality)))
-        .collect();
-    for (start, end) in noise(night) {
-        if !noted_noise(night, start, end) {
-            tracts.push((start, Some(end), origin("automatic")));
-        }
-    }
-    tracts.sort_by_key(|t| t.0);
-    let lasts = |t: &(i64, Option<i64>, String)| t.1.map(|end| end.saturating_sub(t.0).max(0));
-    let total: i64 = tracts.iter().filter_map(lasts).sum();
+    let tracts = noise_tracts(night);
+    let total: i64 = tracts.iter().filter_map(|t| lasted(t.0, t.1)).sum();
     let rumore: Vec<Rumore> = tracts
         .iter()
         .map(|t| Rumore {
             inizio: hms(zone, t.0),
             fine: t.1.map_or_else(|| "-".into(), |end| hms(zone, end)),
-            durata: lasts(t).map_or_else(|| "-".into(), duration),
+            durata: lasted(t.0, t.1).map_or_else(|| "-".into(), duration),
             origine: t.2.clone(),
         })
         .collect();
@@ -711,13 +795,15 @@ pub(crate) fn notes(night: &Night) -> Vec<Annotazione> {
         .collect()
 }
 
-/// Inizio e fine di un'annotazione scritta nel modulo. Di `old`, un'ora lasciata come
+/// Inizio e fine di un'annotazione scritta nel modulo. `chosen` sono i millisecondi
+/// scelti sui grafici: valgono se segnano l'ora scritta. Di `old`, un'ora lasciata come
 /// è mostrata resta la stessa al nanosecondo.
 pub(crate) fn note_times(
     night: &Night,
     old: Option<&Note>,
     inizio: &str,
     fine: &str,
+    chosen: (Option<i64>, Option<i64>),
 ) -> Result<(i64, Option<i64>), String> {
     let zone = &night.summary.zone;
     let (first, last) = bounds(night);
@@ -728,13 +814,20 @@ pub(crate) fn note_times(
         found.ok_or_else(outside)
     };
     let shown = |ns: &i64, text: &str| hms(zone, *ns) == text;
+    let exact = |ms: Option<i64>, text: &str| {
+        let ns = ms?.checked_mul(1_000_000)?;
+        ((first..=last).contains(&ns) && shown(&ns, text)).then_some(ns)
+    };
     let kept = old.map(|n| n.start_ns).filter(|ns| shown(ns, inizio));
-    let start = match kept {
+    let start = match exact(chosen.0, inizio).or(kept) {
         Some(ns) => ns,
         None => typed(first, inizio)?,
     };
     if fine.is_empty() {
         return Ok((start, None));
+    }
+    if let Some(end) = exact(chosen.1, fine).filter(|&end| end > start) {
+        return Ok((start, Some(end)));
     }
     // Con le stesse due ore scritte, una fine di prima resta solo se l'inizio è quello.
     let same = old
@@ -881,86 +974,19 @@ pub fn chart(
     hrv: Metric,
     screened: bool,
 ) -> Chart {
-    draw(night, from_ns, to_ns, columns, hrv, screened, None)
+    let none = Averages::default();
+    draw(night, from_ns, to_ns, columns, hrv, screened, none)
 }
 
-/// Tutta la notte, con le medie mobili: battito e R-R su `seconds` centrati, HRV
-/// su `windows` finestre, 3 o 5.
-pub fn average(
-    night: &Night,
-    columns: usize,
-    hrv: Metric,
-    screened: bool,
-    seconds: u32,
-    windows: usize,
-) -> Chart {
-    let (from, to) = bounds(night);
-    let average = Some((seconds, windows));
-    draw(night, from, to, columns, hrv, screened, average)
-}
-
-/// Tutta la notte per le anomalie di `signal`: l'originale, la mediana mobile al posto
-/// della media, le interruzioni e i tratti non validi con il rumore. Dell'R-R restano
-/// gli accettati.
-pub fn anomaly_chart(night: &Night, signal: Signal, columns: usize) -> Chart {
-    let (from, to) = bounds(night);
-    let mut chart = draw(night, from, to, columns, Metric::Rmssd, true, None);
-    let grid = Grid::new(from, to, columns);
-    if signal == Signal::Rr {
-        let accepted = grid
-            .inside(&night.rr, |p| p.ns)
-            .iter()
-            .filter(|p| !night.rr_rejected.contains(&p.ns));
-        chart.rr = grid.curve(
-            accepted.map(|p| (p.ns, p.value, p.value, p.segment)),
-            silent,
-        );
-    }
-    let mut medians = Vec::new();
-    let mut id = 0;
-    for tract in series(night, signal) {
-        id += 1;
-        for sample in tract {
-            match sample.median {
-                Some(median) => medians.push((sample.at, median, median, id)),
-                // Dove la mediana manca la linea si spezza.
-                None => id += 1,
-            }
-        }
-    }
-    let curve = grid.curve(medians.into_iter(), |_, _| false);
-    let mut media = Media::default();
-    match signal {
-        Signal::Hr => media.battito = curve,
-        Signal::Rr => media.rr = curve,
-        Signal::Rmssd => media.hrv = curve,
-    }
-    chart.media = Some(media);
-    // Le annotazioni non si disegnano: le proposte hanno i loro cerchi.
-    chart.segni.retain(|s| s.tipo != "annotazione");
-    // I tratti non validi si spostano dagli orari degli eventi a quelli veri.
-    for span in anomaly_invalid(night) {
-        let event = span.open.ns / 1_000_000;
-        let mut marks = chart.segni.iter_mut();
-        if let Some(mark) = marks.find(|m| m.tipo == "non_valido" && m.da_ms == event) {
-            mark.da_ms = span.from / 1_000_000;
-            mark.a_ms = span.end.map(|ns| ns / 1_000_000);
-            if reason(span.open) == "noise" {
-                mark.testo = "Rumore (automatico)".into();
-            }
-        }
-    }
-    chart
-}
-
-fn draw(
+/// Come [`chart`], con le medie mobili di `average`.
+pub fn draw(
     night: &Night,
     from_ns: i64,
     to_ns: i64,
     columns: usize,
     hrv: Metric,
     screened: bool,
-    average: Option<(u32, usize)>,
+    average: Averages,
 ) -> Chart {
     let grid = Grid::new(from_ns, to_ns, columns);
     let point = |p: &Point| (p.ns, p.value, p.value, p.segment);
@@ -970,29 +996,36 @@ fn draw(
     let ecg = grid.inside(&night.ecg, |b| b.ns).iter().map(bucket);
     let gaps = interruptions(night);
     let mut finestre = windows(night, &grid, screened, &gaps);
-    let valued: Vec<(i64, i64, f64)> = finestre
-        .iter()
-        .filter_map(|w| {
-            let value = match hrv {
-                Metric::Rmssd => w.rmssd,
-                Metric::Sdrr => w.sdrr,
-                Metric::MeanRr => w.rr_medio,
-                Metric::Pnn50 => w.pnn50,
-            }?;
-            Some((w.da_ms * 1_000_000, w.a_ms * 1_000_000, value))
-        })
-        .collect();
-    let media = average.map(|(seconds, windows)| {
+    let values = |list: &[Finestra]| -> Vec<(i64, i64, f64)> {
+        list.iter()
+            .filter_map(|w| {
+                let value = w.value(hrv)?;
+                Some((w.da_ms * 1_000_000, w.a_ms * 1_000_000, value))
+            })
+            .collect()
+    };
+    let valued = values(&finestre);
+    let media = (average != Averages::default()).then(|| {
         let invalid = spans(night, "invalid_data_start", "invalid_data_end");
-        let half = i64::from(seconds) * SECOND / 2;
-        let mean = |points| moving_average(&grid, points, half, &invalid);
+        let mean = |points, seconds: Option<u32>| {
+            seconds.map_or_else(Curva::default, |seconds| {
+                let half = i64::from(seconds) * SECOND / 2;
+                moving_average(&grid, points, half, &invalid)
+            })
+        };
         Media {
-            battito: mean(&night.hr),
-            rr: mean(&night.rr),
-            hrv: hrv_curve(&grid, &valued, &gaps, &invalid, windows / 2),
+            battito: mean(&night.hr, average.hr),
+            rr: mean(&night.rr, average.rr),
+            // Anche le finestre fuori dall'intervallo entrano nella media.
+            hrv: average.hrv.map_or_else(Curva::default, |count| {
+                let (from, to) = bounds(night);
+                let all = Grid::new(from, to, columns);
+                let valued = values(&windows(night, &all, screened, &gaps));
+                hrv_curve(&grid, &all, &valued, &gaps, &invalid, count / 2)
+            }),
         }
     });
-    let original_hrv = hrv_curve(&grid, &valued, &gaps, &[], 0);
+    let original_hrv = hrv_curve(&grid, &grid, &valued, &gaps, &[], 0);
     // La tabella mostra numeri interi; la curva no.
     for w in &mut finestre {
         for value in [&mut w.rr_medio, &mut w.sdrr, &mut w.rmssd, &mut w.pnn50] {
@@ -1020,12 +1053,15 @@ fn draw(
     }
 }
 
-/// Per ogni punto la media di quelli del suo tratto a non più di `half`. Un tratto
+/// Per ogni punto di `grid` la media di quelli del suo tratto a non più di `half`,
+/// anche fuori dall'intervallo. Un tratto
 /// finisce dove finisce quello della curva originale e a ogni tratto non valido,
 /// i cui punti non hanno media. Il costo cresce in modo lineare con i punti.
 fn moving_average(grid: &Grid, points: &[Point], half: i64, invalid: &[Span]) -> Curva {
     let mut means = Vec::new();
-    let tracts = tracts(grid.inside(points, |p| p.ns), invalid);
+    let from = grid.from.saturating_sub(half);
+    let wide = Grid::new(from, grid.to.saturating_add(half), 1);
+    let tracts = tracts(wide.inside(points, |p| p.ns), invalid);
     for (tract, id) in tracts.iter().zip(0..) {
         let (mut low, mut high, mut sum) = (0, 0, 0.0);
         for p in tract {
@@ -1038,7 +1074,9 @@ fn moving_average(grid: &Grid, points: &[Point], half: i64, invalid: &[Span]) ->
                 low += 1;
             }
             let mean = sum / (high - low) as f64;
-            means.push((p.ns, mean, mean, id));
+            if (grid.from..=grid.to).contains(&p.ns) {
+                means.push((p.ns, mean, mean, id));
+            }
         }
     }
     grid.curve(means.into_iter(), |_, _| false)
@@ -1077,32 +1115,41 @@ pub(crate) fn tracts<'a>(points: &'a [Point], invalid: &[Span]) -> Vec<Vec<&'a P
 }
 
 /// La curva HRV di finestre `(inizio, fine, valore)`, ognuna mediata con le `side`
-/// prima e dopo del suo tratto: con 0 è la curva originale. Una finestra che tocca un
-/// tratto di `invalid` non ha valore e spezza il tratto.
+/// prima e dopo del suo tratto: con 0 è la curva originale. Si disegna in `grid`, ma
+/// tratti e medie sono quelli di `all`: ingrandendo i valori non cambiano. Una finestra
+/// che tocca un tratto di `invalid` non ha valore e spezza il tratto.
 fn hrv_curve(
     grid: &Grid,
+    all: &Grid,
     windows: &[(i64, i64, f64)],
     gaps: &[Span],
     invalid: &[Span],
     side: usize,
 ) -> Curva {
-    let short = grid.to - grid.from < HRV_WINDOW_NS;
+    let short = |g: &Grid| g.to - g.from < HRV_WINDOW_NS;
+    let inside = |ns: i64| (grid.from..=grid.to).contains(&ns);
     let shown = windows
         .iter()
         .copied()
-        .filter(|&(from, to, _)| short || (grid.from..=grid.to).contains(&middle(from, to)));
-    let tracts = window_tracts(shown, gaps, invalid, short);
+        .filter(|&(from, to, _)| short(all) || (all.from..=all.to).contains(&middle(from, to)));
+    let tracts = window_tracts(shown, gaps, invalid, short(all));
     let mut points = Vec::new();
+    // Ogni linea piatta è un tratto a sé.
+    let mut line = 0;
     for (tract, id) in tracts.iter().zip(0..) {
         for (i, &(from, to, _)) in tract.iter().enumerate() {
             let near = &tract[i.saturating_sub(side)..(i + side + 1).min(tract.len())];
             let mean = near.iter().map(|w| w.2).sum::<f64>() / near.len() as f64;
-            if short {
+            if !short(grid) {
+                let at = middle(from, to);
+                if inside(at) {
+                    points.push((at, mean, mean, id));
+                }
+            } else if to > grid.from && from < grid.to {
                 // Una linea piatta, tagliata ai bordi.
+                line += 1;
                 let ends = [from, to].map(|ns| ns.clamp(grid.from, grid.to));
-                points.extend(ends.map(|ns| (ns, mean, mean, id)));
-            } else {
-                points.push((middle(from, to), mean, mean, id));
+                points.extend(ends.map(|ns| (ns, mean, mean, line)));
             }
         }
     }
@@ -1168,7 +1215,7 @@ pub(crate) struct Span<'a> {
     pub(crate) from: i64,
     /// Senza chiusura, la fine della notte; `None` se con gli eventi persi non si sa.
     pub(crate) end: Option<i64>,
-    close: Option<&'a EventRow>,
+    pub(crate) close: Option<&'a EventRow>,
 }
 
 impl Span<'_> {

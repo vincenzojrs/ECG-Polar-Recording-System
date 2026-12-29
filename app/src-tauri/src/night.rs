@@ -4,7 +4,7 @@ use crate::csv;
 use crate::session::{Stream, ANNOTATIONS_HEADER, ANOMALIES_HEADER, STREAMS};
 use crate::sessions::{read_events, stream, State, Summary};
 use crate::source::Source;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, BufRead, Read as _};
 use std::str::FromStr;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
@@ -143,6 +143,20 @@ pub struct Night {
     /// L'ora più recente scritta in un file qualsiasi.
     pub last_ns: Option<i64>,
     pub lost: Vec<Lost>,
+    /// I file della sessione com'erano quando si è iniziato a leggerli.
+    pub stamps: Stamps,
+}
+
+/// Dimensione e data di modifica, per nome.
+pub type Stamps = BTreeMap<String, (u64, SystemTime)>;
+
+/// Di `session.json` e dei CSV orari tra `names`.
+pub(crate) fn stamps(source: &Source, names: &[String]) -> Stamps {
+    names
+        .iter()
+        .filter(|name| *name == "session.json" || stream(name).is_some())
+        .filter_map(|name| Some((name.clone(), source.stamp(name).ok()?)))
+        .collect()
 }
 
 /// Il contenuto di un file.
@@ -206,9 +220,9 @@ impl Night {
         if summary.state == State::Unreadable {
             return Err(invalid());
         }
-        let mut jobs: Vec<Job> = summary
-            .source
-            .names()?
+        let names = summary.source.names()?;
+        let stamps = stamps(&summary.source, &names);
+        let mut jobs: Vec<Job> = names
             .into_iter()
             .filter_map(|name| {
                 let stream = stream(&name);
@@ -367,29 +381,16 @@ impl Night {
             unreadable,
             last_ns: all.last_ns,
             lost,
+            stamps,
         })
     }
 
     /// I campioni originali in `[from, to]`, in ordine di ora, riletti dai file.
     /// Un file sparito o cambiato dopo il caricamento dà errore, mai un tratto parziale.
     pub fn ecg_samples(&self, from: i64, to: i64) -> io::Result<Vec<Point>> {
-        let mut samples = self.ecg_rows(from, to, &|_, _| {})?;
-        samples.sort_by_key(|p| p.ns);
-        Ok(samples)
-    }
-
-    /// Come `ecg_samples`, ma nell'ordine dei file. `progress` riceve i file passati e
-    /// il loro numero.
-    pub(crate) fn ecg_rows(
-        &self,
-        from: i64,
-        to: i64,
-        progress: &dyn Fn(usize, usize),
-    ) -> io::Result<Vec<Point>> {
         let source = &self.summary.source;
         let mut samples = Vec::new();
-        for (done, file) in self.ecg_files.iter().enumerate() {
-            progress(done, self.ecg_files.len());
+        for file in &self.ecg_files {
             let mut touching = file
                 .blocks
                 .iter()
@@ -417,6 +418,7 @@ impl Night {
                 return Err(invalid());
             }
         }
+        samples.sort_by_key(|p| p.ns);
         Ok(samples)
     }
 }

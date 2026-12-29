@@ -2,14 +2,16 @@
 //! mai mentre si legge o si calcola, e non conosce la registrazione.
 
 use crate::anomalies::{find, Signal};
-use crate::edf;
+use crate::log::{self, Registro};
 use crate::night::{note_id, Night, Note};
+use crate::package;
 use crate::session::{annotation_row, write_annotations, write_anomalies};
 use crate::sessions::{is_zip, scan, State, Summary};
 use crate::source::Source;
-use crate::view::{self, Annotazione, Anomalie, Chart, Detail, Listing, Metric};
+use crate::view::{self, Annotazione, Anomalie, Averages, Chart, Detail, Listing, Metric, Values};
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 /// Un comando successivo ha preso il posto di questo: non c'è nulla da mostrare.
@@ -34,11 +36,21 @@ pub enum Decision {
     Undo,
 }
 
+/// Ciò che si sceglie nella finestra Esporta e nel riquadro Shift.
+#[derive(Clone, Copy, Debug, Deserialize)]
+pub struct Request {
+    pub note: bool,
+    pub medie: Option<Averages>,
+    pub scarto_s: i64,
+    pub filtro: bool,
+}
+
 #[derive(Default)]
 pub struct Library(
     Mutex<Inner>,
     /* le annotazioni si scrivono una alla volta */ Mutex<()>,
     /* e anche le esportazioni */ Mutex<()>,
+    /* il pacchetto in corso va fermato */ AtomicBool,
 );
 
 #[derive(Default)]
@@ -48,8 +60,8 @@ struct Inner {
     path: Option<PathBuf>,
     list: Vec<(u64, Summary)>,
     night: Option<Arc<Night>>,
-    /// Il primo file dell'ultima esportazione, con la sua sessione.
-    exported: Option<(String, PathBuf)>,
+    /// L'ultimo pacchetto ZIP, con la sua sessione.
+    package: Option<(String, PathBuf)>,
     /// Numeri d'ordine di elenchi e aperture: vale solo l'ultimo comando.
     listing: u64,
     opening: u64,
@@ -183,24 +195,24 @@ impl Library {
         self.lock().night.clone()
     }
 
-    /// Senza `da` e `a` si disegna tutta la notte, anche se dura meno di 10 secondi.
+    /// Senza `range`, istanti in millisecondi, si disegna tutta la notte.
     pub fn chart(
         &self,
-        da: Option<&str>,
-        a: Option<&str>,
+        range: Option<(i64, i64)>,
         columns: usize,
         hrv: Metric,
         screened: bool,
+        averages: Averages,
     ) -> Result<Chart, String> {
+        check(averages)?;
         let Some(night) = self.night() else {
             return Err("Nessuna sessione aperta.".into());
         };
-        let (from, to) = match (da, a) {
-            (None, None) => view::bounds(&night),
-            // Un estremo solo è un'ora non scritta.
-            _ => view::range(&night, da.unwrap_or_default(), a.unwrap_or_default())?,
+        let (from, to) = match range {
+            None => view::bounds(&night),
+            Some((da, a)) => view::window(&night, da, a),
         };
-        let mut chart = view::chart(&night, from, to, columns, hrv, screened);
+        let mut chart = view::draw(&night, from, to, columns, hrv, screened, averages);
         if to - from <= view::ORIGINAL_ECG_NS {
             let samples = night.ecg_samples(from, to).map_err(|_| {
                 "Non riesco a leggere i campioni originali di questo intervallo.".to_string()
@@ -210,32 +222,18 @@ impl Library {
         Ok(chart)
     }
 
-    /// Le medie mobili di tutta la notte, nelle sole ampiezze che la pagina offre.
-    pub fn average(
+    /// I valori della sessione aperta all'istante `ms`.
+    pub fn values(
         &self,
-        columns: usize,
+        ms: i64,
         hrv: Metric,
         screened: bool,
-        seconds: u32,
-        windows: usize,
-    ) -> Result<Chart, String> {
-        if !matches!(seconds, 30 | 60 | 300) || !matches!(windows, 3 | 5) {
-            return Err("Ampiezza non valida.".into());
-        }
+        ecg: bool,
+    ) -> Result<Values, String> {
         let Some(night) = self.night() else {
             return Err("Nessuna sessione aperta.".into());
         };
-        Ok(view::average(
-            &night, columns, hrv, screened, seconds, windows,
-        ))
-    }
-
-    /// Il grafico di tutta la notte per le anomalie di `signal`.
-    pub fn anomaly_chart(&self, signal: Signal, columns: usize) -> Result<Chart, String> {
-        let Some(night) = self.night() else {
-            return Err("Nessuna sessione aperta.".into());
-        };
-        Ok(view::anomaly_chart(&night, signal, columns))
+        Ok(view::values(&night, ms, hrv, screened, ecg))
     }
 
     /// Crea (`id` è `None`) o modifica un'annotazione della sessione `chiave`.
@@ -249,6 +247,22 @@ impl Library {
         tipo: &str,
         nota: &str,
     ) -> Result<Vec<Annotazione>, String> {
+        self.save_annotation_at(chiave, id, inizio, fine, tipo, nota, (None, None))
+    }
+
+    /// Come `save_annotation`, con gli istanti in millisecondi di inizio e fine scelti
+    /// sui grafici: nell'ora ripetuta il solo testo non dice quale passaggio.
+    #[allow(clippy::too_many_arguments)]
+    pub fn save_annotation_at(
+        &self,
+        chiave: &str,
+        id: Option<u64>,
+        inizio: &str,
+        fine: &str,
+        tipo: &str,
+        nota: &str,
+        istanti: (Option<i64>, Option<i64>),
+    ) -> Result<Vec<Annotazione>, String> {
         if !matches!(tipo, "awakening" | "movement" | "manual") {
             return Err("Tipo di annotazione non valido.".into());
         }
@@ -258,7 +272,7 @@ impl Library {
             if old.is_some_and(|n| n.quality != "manual") {
                 return Err(READ_ONLY.into());
             }
-            let (start_ns, end_ns) = view::note_times(night, old, inizio, fine)?;
+            let (start_ns, end_ns) = view::note_times(night, old, inizio, fine, istanti)?;
             let segment = match old {
                 Some(old) if old.start_ns == start_ns => old.segment.clone(),
                 _ => view::segment_at(night, start_ns),
@@ -295,38 +309,49 @@ impl Library {
         Ok(view::notes(&night))
     }
 
-    /// Le anomalie della sessione `chiave`. Il rumore degli eventi che manca in
-    /// `annotations.csv` si scrive ora, se la sessione lo permette.
+    /// Le anomalie della sessione `chiave`. Il rumore mancante si scrive prima.
     pub fn anomalies(&self, chiave: &str) -> Result<Anomalie, String> {
-        let mut night = self.current(chiave)?;
-        if night.summary.state == State::Interrupted {
+        if self.current(chiave)?.summary.state == State::Interrupted {
             return Err("Anomalie non disponibili per una sessione interrotta.".into());
         }
-        let mut error = None;
-        if view::not_decidable(&night).is_none() && !missing_noise(&night).is_empty() {
-            let written = self.annotate(chiave, NOISE_NOT_SAVED, true, |night, notes, _| {
-                for (start_ns, end_ns) in missing_noise(night) {
-                    let segment = view::segment_at(night, start_ns);
-                    notes.push(Note {
-                        id: note_id(),
-                        start_ns,
-                        end_ns: Some(end_ns),
-                        kind: "noise".into(),
-                        text: String::new(),
-                        quality: "automatic".into(),
-                        segment,
-                        row: String::new(),
-                    });
-                }
-                notes.sort_by_key(|n| n.start_ns);
-                Ok(())
-            });
-            match written {
-                Ok(next) => night = next,
-                Err(reason) => error = Some(reason),
-            }
-        }
+        let (night, error) = self.write_noise(chiave)?;
         Ok(view::anomalies(&night, error))
+    }
+
+    /// Il rumore degli eventi che manca in `annotations.csv` si scrive ora, se la
+    /// sessione lo permette. Torna la notte e perché non è stato scritto.
+    fn write_noise(&self, chiave: &str) -> Result<(Arc<Night>, Option<String>), String> {
+        let night = self.current(chiave)?;
+        if view::not_decidable(&night).is_some() || missing_noise(&night).is_empty() {
+            return Ok((night, None));
+        }
+        let written = self.annotate(chiave, NOISE_NOT_SAVED, true, |night, notes, _| {
+            for (start_ns, end_ns) in missing_noise(night) {
+                let segment = view::segment_at(night, start_ns);
+                notes.push(Note {
+                    id: note_id(),
+                    start_ns,
+                    end_ns: Some(end_ns),
+                    kind: "noise".into(),
+                    text: String::new(),
+                    quality: "automatic".into(),
+                    segment,
+                    row: String::new(),
+                });
+            }
+            notes.sort_by_key(|n| n.start_ns);
+            Ok(())
+        });
+        Ok(match written {
+            Ok(next) => (next, None),
+            Err(reason) => (night, Some(reason)),
+        })
+    }
+
+    /// La tabella unica della sessione `chiave`, scritto prima il rumore.
+    pub fn log(&self, chiave: &str) -> Result<Registro, String> {
+        let (night, error) = self.write_noise(chiave)?;
+        Ok(log::table(&night, error))
     }
 
     /// Conferma, scarta o rimette da decidere la proposta di `signal` che inizia a
@@ -390,22 +415,56 @@ impl Library {
         Ok(view::anomalies(&night, None))
     }
 
-    /// Esporta in EDF+ la sessione `chiave` e torna i nomi dei file creati.
-    pub fn export(&self, chiave: &str, progress: &dyn Fn(u8)) -> Result<Vec<String>, String> {
+    /// Crea il pacchetto ZIP della sessione `chiave` e ne torna il nome. `recording`:
+    /// è in corso una registrazione.
+    pub fn export_package(
+        &self,
+        chiave: &str,
+        request: Request,
+        recording: bool,
+        progress: &dyn Fn(u8),
+    ) -> Result<String, String> {
+        if recording {
+            return Err("Durante una registrazione non si esporta.".into());
+        }
+        let averages = request.medie.unwrap_or_default();
+        check(averages)?;
+        let offset_ns = request.scarto_s.checked_mul(1_000_000_000);
+        let options = package::Options {
+            notes: request.note,
+            averages,
+            offset_ns: offset_ns.ok_or("Scarto fuori dai limiti.")?,
+            drop_backward_rr: request.filtro,
+        };
         let _one_at_a_time = self.2.lock().unwrap_or_else(|e| e.into_inner());
-        let night = self.current(chiave)?;
-        let made = edf::export(&night, progress)?;
-        let names = made.iter().filter_map(|path| path.file_name());
-        let names = names.map(|n| n.to_string_lossy().into_owned()).collect();
-        let first = made.into_iter().next();
-        self.lock().exported = first.map(|path| (chiave.into(), path));
-        Ok(names)
+        self.3.store(false, Ordering::Relaxed);
+        // Nessuna nota a metà scrittura; poi la sessione resta questa fino alla fine.
+        let night = {
+            let _notes = self.1.lock().unwrap_or_else(|e| e.into_inner());
+            self.current(chiave)?
+        };
+        let made = package::export(&night, &options, progress, &self.3)?;
+        let name = made.file_name().unwrap_or_default().to_string_lossy();
+        let name = name.into_owned();
+        self.lock().package = Some((chiave.into(), made));
+        Ok(name)
     }
 
-    /// Il primo file creato per la sessione `chiave`.
-    pub fn exported_path(&self, chiave: &str) -> Option<PathBuf> {
+    pub fn cancel_export(&self) {
+        self.3.store(true, Ordering::Relaxed);
+    }
+
+    /// Prima di uscire: ferma l'esportazione e aspetta che abbia tolto il suo file
+    /// provvisorio. Finché si tiene ciò che torna, non ne parte un'altra.
+    pub fn stop_export(&self) -> MutexGuard<'_, ()> {
+        self.cancel_export();
+        self.2.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Il pacchetto creato per la sessione `chiave`.
+    pub fn package_path(&self, chiave: &str) -> Option<PathBuf> {
         let inner = self.lock();
-        let found = inner.exported.as_ref().filter(|e| e.0 == chiave);
+        let found = inner.package.as_ref().filter(|e| e.0 == chiave);
         found.map(|e| e.1.clone())
     }
 
@@ -476,7 +535,7 @@ impl Library {
         inner.night = None;
     }
 
-    /// La sessione aperta, per l'area Shift.
+    /// La sessione aperta, per il riquadro Shift.
     pub fn opened(&self) -> Option<Summary> {
         self.night().map(|night| night.summary.clone())
     }
@@ -488,6 +547,17 @@ impl Library {
             Source::Zip { archive, .. } => Some(archive.clone()),
         }
     }
+}
+
+/// Le sole ampiezze che la pagina offre.
+fn check(averages: Averages) -> Result<(), String> {
+    let seconds = |s: u32| (10..=300).contains(&s) && s % 10 == 0;
+    if !averages.hr.into_iter().chain(averages.rr).all(seconds)
+        || !averages.hrv.is_none_or(|n| matches!(n, 3 | 5 | 7 | 9))
+    {
+        return Err("Ampiezza non valida.".into());
+    }
+    Ok(())
 }
 
 /// Mai sopra a ciò che qualcun altro ha scritto nel frattempo.

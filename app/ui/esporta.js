@@ -1,0 +1,281 @@
+"use strict";
+
+// Esporta in Consultazione: il riquadro Shift e la finestra che crea il pacchetto ZIP
+// per SleepGuardian.
+(() => {
+  const { invoke, Channel } = window.__TAURI__.core;
+  const $ = (id) => document.getElementById(id);
+  const CANCELLED = "Esportazione annullata.";
+  const NOT_COMPLETED = "Lo Shift accetta solo sessioni completate.";
+  const SIGNALS = "ECG, battito, R-R e HRV con i valori registrati";
+  const FILTER = "Escludi gli R-R che tornano indietro nel tempo";
+
+  let detail = null;
+  let last = null; // l'ultima sessione mostrata
+  let recording = false;
+  let asked = 0;
+  let opening = false;
+  // La finestra: `phase` è "scelta", "corso", "fallita" o "riuscita"; `job` sono la
+  // sessione e le scelte confermate, che "Riprova" ripete.
+  let phase = "scelta";
+  let job = null;
+
+  function text(element, value) {
+    if (element.textContent !== value) element.textContent = value;
+  }
+
+  function show(id, message) {
+    $(id).hidden = !message;
+    text($(id), message);
+  }
+
+  const typed = () =>
+    window.vista.offsetSeconds(...["verso", "ore", "minuti", "secondi"].map((id) => $(`sh-${id}`).value));
+  const zip = () => Boolean(detail) && window.consultazione.fromZip(detail);
+  const blocked = () => (detail ? window.vista.exportBlock(detail.stato, zip(), recording) : "");
+
+  function renderButton() {
+    const reason = blocked();
+    $("cons-esporta").disabled = !detail || Boolean(reason);
+    show("cons-esporta-motivo", reason);
+  }
+
+  function value(id, content) {
+    $(id).className = content === null ? "soft" : "forte";
+    text($(id), content ?? "non disponibile");
+  }
+
+  // Il riquadro: nuovo inizio e fine con lo scarto scritto, o perché non c'è Shift.
+  async function renderShift() {
+    const order = ++asked;
+    $("cons-shift").hidden = !detail;
+    if (!detail) return;
+    const why = detail.stato !== "Completata"
+      ? NOT_COMPLETED
+      : zip() ? "Per esportare estrai prima l'archivio." : "";
+    show("sh-motivo", why);
+    $("sh-corpo").hidden = Boolean(why);
+    if (why) return text($("sh-sommario"), "Non disponibile");
+    const offset = typed();
+    $("sh-errore").hidden = offset !== null;
+    text($("sh-sommario"), offset === null ? "Non disponibile" : offset ? signed(offset) : "Nessuno scarto");
+    if (offset === null) {
+      value("sh-inizio", null);
+      value("sh-fine", null);
+      // La somma di prima non vale per uno scarto che non si legge.
+      $("sh-somma").hidden = true;
+      return;
+    }
+    const found = await invoke("shift_offset", { scartoS: offset });
+    if (order !== asked || !found) return;
+    value("sh-inizio", found.nuovo_inizio);
+    value("sh-fine", found.nuova_fine);
+    $("sh-somma").hidden = !found.gia_applicato;
+    if (found.gia_applicato) {
+      text($("sh-somma-testo"), `Questa sessione è già una copia con scarto ${found.gia_applicato}. Un nuovo scarto si somma a quello. Sleep Guardian legge lo scarto dalla sessione e non lo applica una seconda volta. In totale ${found.in_totale}.`);
+    }
+  }
+
+  // La voce delle annotazioni, con la tabella già letta o non riuscita.
+  function notesChoice(data) {
+    if (detail.annotazioni_illeggibili) return { any: false, text: "annotations.csv non si può leggere." };
+    return window.vista.exportNotes(data, detail.annotazioni);
+  }
+
+  async function open() {
+    if (opening || !detail || blocked()) return;
+    opening = true;
+    try {
+      const session = detail;
+      // Senza la tabella non si sa quante anomalie restano fuori.
+      const data = await window.registro.settled();
+      const offset = typed();
+      const found = offset === null ? null : await invoke("shift_offset", { scartoS: offset });
+      if (session !== detail || blocked()) return;
+      const notes = notesChoice(data);
+      const averages = window.vista.exportAverages(window.consultazione.averages(), window.consultazione.showsRmssd());
+      job = {
+        chiave: session.chiave,
+        offset,
+        filtro: $("sh-filtro").checked,
+        notes,
+        averages,
+        name: found?.pacchetto ?? null,
+      };
+      for (const [id, on, label] of [
+        ["zip-note", notes.any, notes.text],
+        ["zip-medie", Boolean(averages.medie), [averages.text, averages.left].filter(Boolean).join(". ") || "Nessuna media mobile accesa."],
+      ]) {
+        $(id).checked = on;
+        $(id).disabled = !on;
+        text($(`${id}-testo`), label);
+      }
+      to("scelta");
+    } catch (error) {
+      window.consultazione.showError(error);
+    } finally {
+      opening = false;
+    }
+  }
+
+  const signals = () => `${SIGNALS}${job.offset ? ", agli orari spostati dallo Shift" : ""}.`;
+
+  // Ciò che il pacchetto creato contiene.
+  function contents() {
+    const { opzioni } = job;
+    return [
+      `Segnali originali: ${signals()}`,
+      job.offset && `Shift: ${signed(job.offset)}`,
+      opzioni.filtro && FILTER,
+      opzioni.note && `Annotazioni e anomalie: ${job.notes.text}`,
+      opzioni.medie && `Medie mobili: ${job.averages.text}`,
+    ].filter(Boolean);
+  }
+
+  const TITLES = {
+    scelta: ["Esporta per SleepGuardian", "SleepGuardian riceve un solo file con tutti i dati. Scegli che cosa aggiungere ai segnali originali; la sessione di partenza resta invariata."],
+    corso: ["Esportazione in corso...", "Preparo il pacchetto. La sessione di partenza resta invariata."],
+    fallita: ["Esportazione non riuscita", ""], // il testo dipende dal motivo
+    riuscita: ["Esportazione riuscita", "La sessione di partenza è invariata. Importa questo file in SleepGuardian."],
+  };
+  const BUTTONS = {
+    scelta: ["Annulla", "Esporta"],
+    corso: ["Annulla esportazione", ""],
+    fallita: ["Chiudi", "Riprova"],
+    riuscita: ["Chiudi", "Mostra nella cartella"],
+  };
+
+  function progress(percent) {
+    $("zip-progresso").value = percent;
+    text($("zip-percentuale"), `${percent}%`);
+  }
+
+  function to(next, reason = "") {
+    phase = next;
+    const choosing = next === "scelta";
+    text($("zip-titolo"), TITLES[next][0]);
+    const failure = next === "fallita" ? window.vista.exportFailure(reason) : null;
+    show("zip-testo", failure ? failure.text : TITLES[next][1]);
+    const invalid = choosing && job.offset === null;
+    show("zip-errore", invalid ? "Scarto non valido: correggilo nella box Shift prima di esportare." : reason);
+    $("zip-scelte").hidden = $("zip-orari-box").hidden = !choosing;
+    if (choosing) {
+      text($("zip-segnali"), `Sempre inclusi: ${signals()}`);
+      $("zip-orari-box").hidden = invalid;
+      text($("zip-orari"), job.offset
+        ? `Shift di ${signed(job.offset)}: si applica a tutto il pacchetto.`
+        : "Come registrati: nessuno scarto nella box Shift.");
+    }
+    show("zip-filtro", choosing && job.filtro ? FILTER : "");
+    $("zip-avanzamento").hidden = next !== "corso";
+    $("zip-pacchetto-box").hidden = !job.name;
+    text($("zip-pacchetto-etichetta"), next === "fallita" ? "Pacchetto non creato" : "Pacchetto");
+    text($("zip-pacchetto"), job.name ?? "");
+    $("zip-contenuto-box").hidden = next !== "riuscita";
+    if (next === "riuscita") {
+      $("zip-contenuto").replaceChildren(...contents().map((line) => {
+        const item = document.createElement("li");
+        item.textContent = line;
+        return item;
+      }));
+    }
+    const [left, right] = BUTTONS[next];
+    text($("zip-chiudi"), left);
+    $("zip-chiudi").disabled = false;
+    $("zip-conferma").hidden = !right || failure?.retry === false;
+    $("zip-conferma").disabled = invalid;
+    text($("zip-conferma"), right);
+    if (!$("finestra-esporta").open) $("finestra-esporta").showModal();
+    $("zip-titolo").focus();
+  }
+
+  async function run() {
+    const own = job;
+    own.cancelled = false;
+    progress(0);
+    to("corso");
+    const channel = new Channel();
+    channel.onmessage = (percent) => own === job && progress(percent);
+    try {
+      own.name = await invoke("export_package", { chiave: own.chiave, opzioni: own.opzioni, avanzamento: channel });
+      to("riuscita");
+    } catch (error) {
+      if (own.cancelled && String(error) === CANCELLED) return close();
+      to("fallita", String(error));
+    }
+  }
+
+  function close() {
+    phase = "scelta";
+    $("finestra-esporta").close();
+  }
+
+  async function confirm() {
+    if (phase === "scelta") {
+      job.opzioni = {
+        note: $("zip-note").checked,
+        medie: $("zip-medie").checked ? job.averages.medie : null,
+        scarto_s: job.offset,
+        filtro: job.filtro,
+      };
+      await run();
+    } else if (phase === "fallita") {
+      await run();
+    } else if (phase === "riuscita") {
+      try {
+        await invoke("reveal_package", { chiave: job.chiave });
+        show("zip-errore", "");
+      } catch (error) {
+        show("zip-errore", String(error));
+      }
+    }
+  }
+
+  function leave() {
+    if (phase !== "corso") return close();
+    job.cancelled = true;
+    $("zip-chiudi").disabled = true;
+    invoke("cancel_export");
+  }
+
+  // I due pulsanti cambiano significato sul posto: il secondo clic di un doppio clic
+  // non conta.
+  $("zip-conferma").addEventListener("click", (e) => e.detail <= 1 && confirm());
+  $("zip-chiudi").addEventListener("click", (e) => e.detail <= 1 && leave());
+  // Con l'esportazione in corso Esc non chiude: si annulla con il suo pulsante.
+  $("finestra-esporta").addEventListener("cancel", (e) => phase === "corso" && e.preventDefault());
+  // Anche chiusa con Esc il focus torna al pulsante.
+  $("finestra-esporta").addEventListener("close", () =>
+    phase === "corso" ? $("finestra-esporta").showModal() : $("cons-esporta").focus());
+  $("cons-esporta").addEventListener("click", open);
+  for (const id of ["verso", "ore", "minuti", "secondi"]) $(`sh-${id}`).addEventListener("input", renderShift);
+
+  // Lo scarto riparte da zero per un'altra sessione, non quando torna la stessa dopo
+  // un'apertura non riuscita.
+  function session(next) {
+    if (next === detail) return;
+    detail = next;
+    if (next && next !== last) reset();
+    renderButton();
+    renderShift();
+  }
+
+  function reset() {
+    last = detail;
+    $("sh-verso").value = "+";
+    for (const id of ["ore", "minuti", "secondi"]) $(`sh-${id}`).value = "0";
+    $("sh-filtro").checked = false;
+    $("cons-shift").open = false;
+    $("sh-somma").hidden = true;
+  }
+
+  function setRecording(active) {
+    if (active === recording) return;
+    recording = active;
+    renderButton();
+  }
+
+  renderButton();
+  renderShift();
+  window.areaEsporta = { session, recording: setRecording };
+})();
