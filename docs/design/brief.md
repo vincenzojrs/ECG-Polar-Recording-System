@@ -57,17 +57,19 @@ Scopo: collegare la fascia, controllare il segnale, registrare.
 
 | Elemento | Contenuto |
 |---|---|
-| Fascia | Elenco delle fasce trovate (nome, forza del segnale in dBm), Cerca, Collega, Scollega, batteria in %. Durante la registrazione resta solo la batteria |
+| Fascia | Elenco delle fasce trovate (nome, forza del segnale in dBm), Cerca, Collega, Scollega, batteria in %. Durante la registrazione restano nome, segnale radio e batteria; Cerca e Scollega sono spenti |
 | Stato | Messaggio principale (tabella al capitolo 5) |
 | Comando | Durata, ora di inizio, Avvia / Ferma registrazione. Avvia è attivo solo con fascia pronta e cartella scelta, anche dopo una registrazione terminata o fermata da un errore |
-| Scarto dell'orologio PAP | Verso (+ o -), ore, minuti, secondi. Accanto al campo è scritto: "+ : l'orologio del PAP è avanti rispetto al computer, la copia si sposta in avanti" (proposta da confermare). Si imposta prima, resta visibile e bloccato durante. Con scarto zero non nasce nessuna copia; altrimenti allo stop, anche automatico, nasce una copia con gli orari spostati e l'originale resta intatto |
-| Annotazione | "Segna adesso", attivo solo durante la registrazione: fissa subito l'ora, il nome si scrive dopo. Ogni annotazione si può rinominare o eliminare. Prima dell'avvio il riquadro è spento e dice "Si attiva quando avvii la registrazione" |
+| Scarto dell'orologio PAP | Verso (+ o -), ore, minuti, secondi. Accanto al campo è scritto: "+ : l'orologio del PAP è avanti rispetto al computer, la copia si sposta in avanti" (proposta da confermare). Si imposta prima, resta visibile e bloccato durante. Con scarto zero non nasce nessuna copia; altrimenti allo stop, anche automatico, nasce una copia con gli orari spostati e l'originale resta intatto. La riga "Scarto impostato: ..." è la stessa prima e durante |
+| Annotazione | "Segna adesso", attivo solo durante la registrazione: fissa subito l'ora, il nome si scrive dopo. Ogni annotazione si può rinominare o eliminare. Prima dell'avvio il riquadro è spento e dice "Si attiva quando avvii la registrazione". Sta sempre a destra del messaggio di stato |
 | Valori dal vivo | Battito (bpm) e ultimo R-R (ms). Dall'avvio in poi anche contatto e segnale valido o non valido |
 | ECG dal vivo | Ultimi 10 secondi, mV |
-| Eventi recenti | Ora, evento, dettaglio |
-| Cartella | Percorso scelto, Cambia cartella, Mostra nella cartella. Al primo avvio si sceglie la cartella predefinita. Cambiandola si decide se vale solo per la prossima registrazione o se diventa la nuova predefinita. Durante la registrazione resta solo il percorso |
+| Eventi recenti | Ora, evento, dettaglio, annotazioni comprese. Il riquadro c'è sempre: prima dell'avvio ha solo le intestazioni |
+| Cartella | Percorso scelto, Cambia cartella, Mostra nella cartella. Al primo avvio si sceglie la cartella predefinita. Cambiandola si decide se vale solo per la prossima registrazione o se diventa la nuova predefinita. Durante la registrazione restano percorso, nota e comandi; Cambia cartella è spento, Mostra nella cartella resta attivo. Con la scelta per una sola volta la nota dice "Vale solo per questa registrazione." |
 
 Sono vietati durante la registrazione: cambiare fascia, scollegare, cambiare cartella.
+
+Deciso il 28/12/2026: la schermata ha gli stessi riquadri, nello stesso ordine, prima e durante la registrazione. Dove i wireframe `Reg-*.html` mostrano riquadri ridotti a una riga, nascosti o disposti in altro modo, sono superati.
 
 ### 4.2 Consultazione (sola lettura)
 
