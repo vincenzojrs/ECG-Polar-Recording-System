@@ -66,12 +66,21 @@ fn anteprima_dallo_scarto() {
     let temp = TempDir::new();
     let summary = night(&temp);
     let shown = offset_preview_in(&rome(), &summary, 150);
-    assert_eq!(show(&shown.nuovo_inizio), "22:17:30");
-    assert_eq!(show(&shown.nuova_fine), "05:58:50");
+    assert_eq!(show(&shown.inizio), "15/01/2026 22:15:00");
+    assert_eq!(show(&shown.fine), "16/01/2026 05:56:20");
+    assert_eq!(show(&shown.nuovo_inizio), "15/01/2026 22:17:30");
+    assert_eq!(show(&shown.nuova_fine), "16/01/2026 05:58:50");
     assert_eq!(show(&shown.pacchetto), "2026-01-15_221730_export.zip");
     assert_eq!((shown.gia_applicato, shown.in_totale), (None, None));
     let back = offset_preview_in(&rome(), &summary, -900);
-    assert_eq!(show(&back.nuovo_inizio), "22:00:00");
+    assert_eq!(show(&back.nuovo_inizio), "15/01/2026 22:00:00");
+    let day_before = offset_preview_in(&rome(), &summary, -86400);
+    assert_eq!(show(&day_before.nuovo_inizio), "14/01/2026 22:15:00");
+
+    let open = temp.0.join("interrotta");
+    write(&open, "recording", at("2026-01-15T22:15:00"), 0, "");
+    let shown = offset_preview_in(&rome(), &one(&open), 150);
+    assert_eq!((shown.fine, shown.nuova_fine), (None, None));
 
     let folder = temp.0.join("copia");
     let extra = "\"time_shift_offset_ns\":\"150000000000\",";

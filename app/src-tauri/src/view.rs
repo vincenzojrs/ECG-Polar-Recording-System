@@ -971,6 +971,11 @@ pub(crate) fn duration(ns: i64) -> String {
     text
 }
 
+/// Data e ora, `gg/mm/aaaa hh:mm:ss`.
+pub(crate) fn date_time(zone: &TimeZone, ns: i64) -> String {
+    zoned(zone, ns).strftime("%d/%m/%Y %H:%M:%S").to_string()
+}
+
 /// L'ora del giorno, `hh:mm:ss`.
 pub(crate) fn hms(zone: &TimeZone, ns: i64) -> String {
     zoned(zone, ns).strftime("%H:%M:%S").to_string()
