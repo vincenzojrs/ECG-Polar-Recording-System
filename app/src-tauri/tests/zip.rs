@@ -7,8 +7,8 @@ use polarpap::library::Library;
 use polarpap::night::Night;
 use polarpap::sessions::{scan, State};
 use polarpap::view::{bounds, chart, detail, Metric};
-use std::fs::{self, File};
-use std::path::{Path, PathBuf};
+use std::fs;
+use std::path::Path;
 
 /// I grafici di tutta la notte.
 fn whole(path: &Path) -> serde_json::Value {
