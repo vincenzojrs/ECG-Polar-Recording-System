@@ -144,14 +144,19 @@ fn data_non_valida() {
 }
 
 #[test]
-fn ora_doppia_vale_la_prima() {
+fn ora_doppia_vale_la_seconda() {
     let temp = TempDir::new();
-    let summary = night(&temp);
-    let shown = view(&summary, "25/10/2026, 02:30:00");
-    // 02:30 con l'ora legale ancora in vigore, cioè 00:30 UTC.
-    let first: jiff::Timestamp = "2026-10-25T00:30:00Z".parse().unwrap();
-    let want = i64::try_from(first.as_nanosecond()).unwrap() - summary.start_ns.unwrap();
-    assert_eq!(shown.offset_ns, Some(want));
+    let folder = temp.0.join("notte");
+    // Le 02:28:00 della seconda volta, con l'ora solare: 01:28:00 UTC.
+    let utc = |text: &str| {
+        let time: jiff::Timestamp = text.parse().unwrap();
+        i64::try_from(time.as_nanosecond()).unwrap()
+    };
+    let start = utc("2026-10-25T01:28:00Z");
+    write(&folder, "completed", start, at("2026-10-25T06:00:00"), "");
+    let shown = view(&one(&folder), "25/10/2026, 02:30:30");
+    assert_eq!(shown.offset_ns, Some(150_000_000_000));
+    assert_eq!(show(&shown.scarto), "+2 min 30 s");
 }
 
 #[test]

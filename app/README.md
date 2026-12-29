@@ -106,7 +106,7 @@ Solo di questa app:
 
 - Se la copia è in corso, l'uscita aspetta che finisca. Con "Ferma e chiudi", se fallisce una copia chiesta dall'area Shift l'app resta aperta e il motivo compare in Registrazione, come per la copia allo stop: senza conferma (nessuna registrazione, o "Esci" dal Dock) la finestra può non rispondere per qualche secondo e un fallimento non viene mostrato. Un'uscita forzata può lasciare una cartella nascosta `.PolarPAP-shift-*` incompleta; l'originale resta intatto.
 - In Shift il nuovo inizio si scrive al secondo intero: rifare da lì una copia fallita allo stop può dare orari diversi di meno di 1 s da quelli che avrebbe avuto.
-- In Shift un'ora che si ripete (ritorno all'ora solare) vale la prima delle due.
+- In Shift un'ora che si ripete (ritorno all'ora solare) vale la seconda delle due, come in PolarPAP; la prima si può avere solo lasciando l'inizio com'è.
 - Lo "scarto già applicato" è quello scritto in `session.json`, cioè dell'ultima copia: dopo più copie una dall'altra non è la somma di tutte.
 - Una sessione aperta da ZIP va estratta a mano prima dello Shift.
 - Se dei battiti si perdono con il collegamento attivo, quelli successivi hanno un orario stimato in anticipo di quanto è lungo il vuoto. Se il ritardo supera 1,5 secondi per almeno 5 secondi, l'orario viene riancorato all'arrivo; uno scarto più piccolo (per esempio un solo battito perso) può restare fino alla riconnessione. Una differenza tra battiti successivi può scavalcare il vuoto ed entrare nell'HRV.

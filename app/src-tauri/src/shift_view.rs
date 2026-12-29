@@ -172,8 +172,8 @@ pub fn request_in(
     Ok((path.clone(), offset))
 }
 
-/// L'istante di `gg/mm/aaaa, hh:mm:ss`; un'ora doppia vale la prima, una che non esiste
-/// non vale.
+/// L'istante di `gg/mm/aaaa, hh:mm:ss`; un'ora doppia vale la seconda, come nell'app
+/// Swift, e una che non esiste non vale.
 fn parse(zone: &TimeZone, text: &str) -> Option<i64> {
     let shape = text.len() == 20
         && text.bytes().enumerate().all(|(i, b)| match i {
@@ -201,7 +201,7 @@ fn parse(zone: &TimeZone, text: &str) -> Option<i64> {
     if matches!(instant.offset(), AmbiguousOffset::Gap { .. }) {
         return None;
     }
-    i64::try_from(instant.earlier().ok()?.as_nanosecond()).ok()
+    i64::try_from(instant.later().ok()?.as_nanosecond()).ok()
 }
 
 /// Lo scarto già scritto in `session.json`, quello dell'ultima copia.
