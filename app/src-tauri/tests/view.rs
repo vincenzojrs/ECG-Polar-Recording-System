@@ -171,10 +171,10 @@ fn ora_inesistente_al_cambio_dell_ora_rifiutata() {
 #[test]
 fn intervallo_troppo_corto_rifiutato() {
     let night = evening();
-    let short = Err("L'intervallo minimo è 5 minuti.".to_string());
-    assert_eq!(range(&night, "23:00:00", "23:04:59"), short);
+    let short = Err("L'intervallo minimo è 10 secondi.".to_string());
+    assert_eq!(range(&night, "23:00:00", "23:00:09"), short);
     assert_eq!(range(&night, "23:00:00", "23:00:00"), short);
-    assert!(range(&night, "23:00:00", "23:05:00").is_ok());
+    assert!(range(&night, "23:00:00", "23:00:10").is_ok());
 }
 
 #[test]
@@ -955,4 +955,48 @@ fn con_eventi_persi_una_nuova_apertura_non_prolunga_la_precedente() {
         details,
         ["Interruzione di 1 min 0 s", "Rumore finito dopo 1 min 0 s"]
     );
+}
+
+#[test]
+fn tacche_in_secondi_sotto_i_cinque_minuti() {
+    let night = evening();
+    let start = night.summary.start_ns.unwrap();
+    let ticks = |seconds| {
+        let end = start + seconds * SECOND;
+        let page = chart(&night, start, end, 600, Metric::Rmssd, true);
+        let texts: Vec<String> = page.tacche.into_iter().map(|t| t.testo).collect();
+        texts
+    };
+    let ten = ticks(10);
+    assert_eq!(ten.len(), 6);
+    assert_eq!(&ten[..2], ["22:15:00", "22:15:02"]);
+    assert_eq!(&ticks(30)[..2], ["22:15:00", "22:15:05"]);
+    assert_eq!(&ticks(300)[..2], ["22:15:00", "22:16:00"]);
+}
+
+#[test]
+fn hrv_sotto_i_cinque_minuti_una_linea_per_finestra() {
+    let mut night = evening();
+    let start = night.summary.start_ns.unwrap();
+    night.hrv = vec![
+        window(&night, 0, true),
+        window(&night, 1, true),
+        window(&night, 2, false),
+    ];
+    let lines = |from: i64, to: i64| {
+        let (from, to) = (start + from * SECOND, start + to * SECOND);
+        let page = chart(&night, from, to, 600, Metric::Rmssd, true);
+        let seconds = |p: &[f64; 3]| ((p[0] as i64 - ms(start)) / 1000, p[1], p[2]);
+        let line = |t: &Vec<[f64; 3]>| t.iter().map(seconds).collect::<Vec<_>>();
+        page.hrv.tratti.iter().map(line).collect::<Vec<_>>()
+    };
+    assert_eq!(lines(100, 110), [[(100, 41.0, 41.0), (110, 41.0, 41.0)]]);
+    assert_eq!(
+        lines(295, 305),
+        [
+            [(295, 41.0, 41.0), (300, 41.0, 41.0)],
+            [(300, 41.0, 41.0), (305, 41.0, 41.0)],
+        ]
+    );
+    assert!(lines(700, 710).is_empty());
 }

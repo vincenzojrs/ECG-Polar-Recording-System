@@ -7,7 +7,7 @@ mod common;
 use common::{info, TempDir};
 use polarpap::library::{Library, SUPERSEDED};
 use polarpap::recorder::Recorder;
-use polarpap::session::SessionWriter;
+use polarpap::session::{utc, SessionWriter, Stream};
 use polarpap::signal::{EcgFrame, HrPacket};
 use polarpap::view::Metric;
 use std::fs::{self, File};
@@ -378,4 +378,83 @@ fn elencare_non_ferma_la_registrazione() {
     let rows = common::read(&written, "000_ecg.csv").lines().count() - 1;
     assert_eq!(recorder.samples() - before, frames as u64 * 36);
     assert_eq!(rows as u64, recorder.samples());
+}
+
+/// Un minuto di ECG a 130 Hz, spostato di 1 ms: `(ns, microvolt, collegamento)`.
+fn minute() -> Vec<(i64, i64, u32)> {
+    (0..60 * 130)
+        .map(|i| (START + 1_000_000 + i * SECOND / 130, i % 301 - 150, 1))
+        .collect()
+}
+
+/// La sessione con quei campioni, aperta.
+fn opened(parent: &Path, samples: &[(i64, i64, u32)]) -> (Library, PathBuf) {
+    let mut writer = SessionWriter::new(parent, START, "Polar H10 finta", &info()).unwrap();
+    for &(ns, uv, segment) in samples {
+        let at = ns.to_string();
+        let mv = format!("{:.6}", uv as f64 / 1000.0);
+        let segment = segment.to_string();
+        let fields = [&at, &utc(ns), "0", "0", &mv, "0", &segment, "prova"];
+        writer.row(Stream::Ecg, START, &fields).unwrap();
+    }
+    writer.finish(START + 3600 * SECOND, "completed").unwrap();
+    let folder = writer.directory().to_path_buf();
+    let library = Library::default();
+    library.open_path(&folder).unwrap();
+    (library, folder)
+}
+
+/// Da 16:13:20, l'inizio, a `a`.
+fn until(library: &Library, a: &str) -> Result<polarpap::view::Chart, String> {
+    library.chart(Some("16:13:20"), Some(a), 100, Metric::Rmssd, true)
+}
+
+#[test]
+fn fino_a_30_secondi_i_campioni_originali() {
+    let temp = TempDir::new();
+    let (library, _) = opened(&temp.0, &minute());
+
+    let chart = until(&library, "16:13:50").unwrap();
+    assert!(chart.ecg_originale);
+    let points = chart.ecg.tratti.concat();
+    assert_eq!(chart.ecg.tratti.len(), 1);
+    assert_eq!(points.len(), 3900);
+    for (point, (ns, uv, _)) in points.iter().zip(minute()) {
+        let mv = uv as f64 / 1000.0;
+        assert_eq!(*point, [(ns / 1_000_000) as f64, mv, mv]);
+    }
+    assert_eq!((chart.ecg.basso, chart.ecg.alto), (-0.15, 0.15));
+
+    let chart = until(&library, "16:13:51").unwrap();
+    assert!(!chart.ecg_originale);
+    assert!(chart.ecg.tratti.concat().len() <= 100);
+}
+
+#[test]
+fn i_vuoti_spezzano_la_curva_originale() {
+    let temp = TempDir::new();
+    let at = |ms: i64, segment| (START + ms * 1_000_000, 5, segment);
+    // 9 ms uniti, 50 ms ancora uniti, 120 ms spezzati; poi cambia il collegamento.
+    let samples = [at(1, 1), at(10, 1), at(60, 1), at(180, 1), at(188, 2)];
+    let (library, _) = opened(&temp.0, &samples);
+
+    let chart = until(&library, "16:13:30").unwrap();
+
+    let lengths: Vec<usize> = chart.ecg.tratti.iter().map(Vec::len).collect();
+    assert_eq!(lengths, [3, 1, 1]);
+}
+
+#[test]
+fn campioni_illeggibili_danno_un_errore() {
+    let temp = TempDir::new();
+    let (library, folder) = opened(&temp.0, &minute());
+    fs::remove_file(folder.join("000_ecg.csv")).unwrap();
+
+    let error = until(&library, "16:13:30").map(|c| c.da_ms);
+    assert_eq!(
+        error,
+        Err("Non riesco a leggere i campioni originali di questo intervallo.".into())
+    );
+    // La panoramica è già in memoria.
+    assert!(until(&library, "16:14:00").is_ok());
 }
