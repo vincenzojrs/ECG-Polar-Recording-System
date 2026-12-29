@@ -1,13 +1,14 @@
 //! Copia di una sessione completata con tutti gli orari spostati di uno scarto costante,
-//! come Sources/TimeShift.swift senza il filtro R-R. L'originale non viene toccato; i CSV
-//! si leggono a flusso, perché una notte arriva a centinaia di MB.
+//! come Sources/TimeShift.swift, con il suo filtro facoltativo degli R-R che tornano
+//! indietro. L'originale non viene toccato; i CSV si leggono a flusso, perché una notte
+//! arriva a centinaia di MB.
 
 use crate::session::utc;
 use jiff::tz::TimeZone;
 use jiff::Timestamp;
 use serde_json::Value;
 use std::fs::{self, File};
-use std::io::{self, BufReader, BufWriter, Write as _};
+use std::io::{self, BufReader, BufWriter, Read, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::thread::JoinHandle;
@@ -22,10 +23,38 @@ fn invalid(message: impl Into<String>) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, message.into())
 }
 
-/// Crea accanto a `source` la copia spostata di `offset_ns` e ne restituisce la cartella.
-/// Se qualcosa va storto non resta nessuna cartella nuova.
+/// Una copia riuscita.
+#[derive(Clone, Debug)]
+pub struct Created {
+    pub folder: PathBuf,
+    /// Righe R-R escluse dal filtro; zero senza filtro.
+    pub dropped_rr: u64,
+}
+
+/// La copia senza filtro, quella dello stop della registrazione.
 pub fn create_shifted_copy(source: &Path, offset_ns: i64) -> io::Result<PathBuf> {
-    if offset_ns == 0 {
+    create_copy(source, offset_ns, false, &|_, _| {}).map(|made| made.folder)
+}
+
+/// Il nome, senza l'eventuale `-2`, di una copia che inizia a `start`.
+pub(crate) fn folder_name(zone: &TimeZone, start: Timestamp) -> String {
+    format!(
+        "{}_shifted",
+        zone.to_datetime(start).strftime("%Y-%m-%d_%H%M%S")
+    )
+}
+
+/// Crea accanto a `source` la copia spostata di `offset_ns`. Con `drop_backward_rr` nei
+/// soli `*_rr.csv` si scarta ogni riga con orario minore dell'ultimo accettato, e lo
+/// scarto può essere zero. `progress` riceve i byte dei CSV letti e il totale.
+/// Se qualcosa va storto non resta nessuna cartella nuova.
+pub fn create_copy(
+    source: &Path,
+    offset_ns: i64,
+    drop_backward_rr: bool,
+    progress: &dyn Fn(u64, u64),
+) -> io::Result<Created> {
+    if offset_ns == 0 && !drop_backward_rr {
         return Err(invalid("Scarto zero: non c'è niente da copiare."));
     }
     let metadata: Value = serde_json::from_slice(&fs::read(source.join("session.json"))?)?;
@@ -42,58 +71,87 @@ pub fn create_shifted_copy(source: &Path, offset_ns: i64) -> io::Result<PathBuf>
     let target_time = Timestamp::from_nanosecond(target.into())
         .map_err(|_| invalid("Scarto fuori dai limiti."))?;
     let zone = TimeZone::system();
-    let base = format!(
-        "{}_shifted",
-        zone.to_datetime(target_time).strftime("%Y-%m-%d_%H%M%S")
-    );
+    let base = folder_name(&zone, target_time);
     let parent = source
         .parent()
         .ok_or_else(|| invalid("Cartella non valida."))?;
     let staging = parent.join(format!(".PolarPAP-shift-{}", uuid::Uuid::new_v4()));
     fs::create_dir(&staging)?;
 
-    let finished = write_copy(
-        source,
-        &staging,
-        &metadata,
-        offset_ns,
-        start,
-        target_time,
-        &zone,
-    )
-    .and_then(|()| publish(&staging, parent, &base));
+    let mut filter = drop_backward_rr.then(RrFilter::default);
+    let finished = copy_csv_files(source, &staging, offset_ns, filter.as_mut(), progress)
+        .and_then(|()| {
+            let mut adjusted = shift_times(&metadata, offset_ns)?;
+            if let Some(filter) = &filter {
+                adjusted["rr_timestamp_filter"] = serde_json::json!({
+                    "method": "drop_before_last_accepted_v1",
+                    "dropped_rows": filter.dropped,
+                    "hrv_source": "original_unfiltered_rr",
+                    "original_files_preserved": true,
+                });
+            }
+            // A scarto zero la copia solo filtrata non è una copia spostata.
+            if offset_ns != 0 {
+                mark_shifted(
+                    &mut adjusted,
+                    &metadata,
+                    offset_ns,
+                    start,
+                    target_time,
+                    &zone,
+                );
+            }
+            let mut file = File::create(staging.join("session.json"))?;
+            file.write_all(&serde_json::to_vec_pretty(&adjusted)?)?;
+            file.sync_all()
+        })
+        .and_then(|()| publish(&staging, parent, &base));
     if finished.is_err() {
         let _ = fs::remove_dir_all(&staging);
     }
-    finished
+    finished.map(|folder| Created {
+        folder,
+        dropped_rr: filter.map_or(0, |f| f.dropped),
+    })
 }
 
-fn write_copy(
-    source: &Path,
-    staging: &Path,
+fn mark_shifted(
+    adjusted: &mut Value,
     metadata: &Value,
     offset_ns: i64,
     start: i64,
     target_time: Timestamp,
     zone: &TimeZone,
-) -> io::Result<()> {
-    copy_csv_files(source, staging, offset_ns)?;
-    let mut adjusted = shift_times(metadata, offset_ns)?;
-    let old_zone = metadata.get("time_zone").and_then(Value::as_str);
+) {
     adjusted["time_shift_applied"] = true.into();
     adjusted["time_shift_tool_version"] = "0.1.4".into();
     adjusted["time_shift_source_start_unix_ns"] = start.to_string().into();
     adjusted["time_shift_target_start_unix_ns"] = target_time.as_nanosecond().to_string().into();
     adjusted["time_shift_offset_ns"] = offset_ns.to_string().into();
     adjusted["time_shift_created_at_unix_ns"] = crate::system::wall_ns().to_string().into();
-    if let Some(old_zone) = old_zone {
+    if let Some(old_zone) = metadata.get("time_zone").and_then(Value::as_str) {
         adjusted["time_shift_source_time_zone"] = old_zone.into();
     }
     adjusted["time_zone"] = zone.iana_name().unwrap_or("Etc/Unknown").into();
     adjusted["utc_offset_at_start_s"] = zone.to_offset(target_time).seconds().into();
-    let mut file = File::create(staging.join("session.json"))?;
-    file.write_all(&serde_json::to_vec_pretty(&adjusted)?)?;
-    file.sync_all()
+}
+
+/// Stato del filtro R-R, che vale attraverso i file in ordine di nome.
+#[derive(Default)]
+struct RrFilter {
+    last: Option<i64>,
+    dropped: u64,
+}
+
+impl RrFilter {
+    fn accepts(&mut self, time: i64) -> bool {
+        if self.last.is_some_and(|last| time < last) {
+            self.dropped += 1;
+            return false;
+        }
+        self.last = Some(time);
+        true
+    }
 }
 
 /// Dà alla cartella finita il primo nome libero: `base`, poi `base-2`, `base-3`.
@@ -108,18 +166,29 @@ fn publish(staging: &Path, parent: &Path, base: &str) -> io::Result<PathBuf> {
     Ok(destination)
 }
 
-fn copy_csv_files(source: &Path, destination: &Path, offset_ns: i64) -> io::Result<()> {
+/// Il tipo di `NNN_tipo.csv`, come lo ricava TimeShift.swift.
+fn csv_kind(name: &str) -> Option<String> {
+    let (stem, extension) = name.rsplit_once('.')?;
+    let kind: Vec<&str> = stem.split('_').filter(|p| !p.is_empty()).skip(1).collect();
+    extension
+        .eq_ignore_ascii_case("csv")
+        .then(|| kind.join("_"))
+}
+
+fn copy_csv_files(
+    source: &Path,
+    destination: &Path,
+    offset_ns: i64,
+    mut filter: Option<&mut RrFilter>,
+    progress: &dyn Fn(u64, u64),
+) -> io::Result<()> {
     let mut names = Vec::new();
     for entry in fs::read_dir(source)? {
         let name = entry?.file_name();
         let Some(text) = name.to_str().filter(|n| !n.starts_with('.')) else {
             continue;
         };
-        let Some((stem, extension)) = text.rsplit_once('.') else {
-            continue;
-        };
-        let kind: Vec<&str> = stem.split('_').filter(|p| !p.is_empty()).skip(1).collect();
-        if extension.eq_ignore_ascii_case("csv") && CSV_KINDS.contains(&kind.join("_").as_str()) {
+        if csv_kind(text).is_some_and(|kind| CSV_KINDS.contains(&kind.as_str())) {
             names.push(name);
         }
     }
@@ -130,16 +199,54 @@ fn copy_csv_files(source: &Path, destination: &Path, offset_ns: i64) -> io::Resu
         names.push(ANNOTATIONS.into());
     }
     names.sort();
+    let mut total = 0;
+    for name in &names {
+        total += fs::metadata(source.join(name))?.len();
+    }
+    let mut done = 0;
     for name in names {
-        copy_csv(&source.join(&name), &destination.join(&name), offset_ns)?;
+        let kind = name.to_str().and_then(csv_kind);
+        let filter = filter
+            .as_deref_mut()
+            .filter(|_| kind.as_deref() == Some("rr"));
+        let mut count = |bytes: usize| {
+            done += bytes as u64;
+            progress(done, total);
+        };
+        let from = source.join(&name);
+        copy_csv(
+            &from,
+            &destination.join(&name),
+            offset_ns,
+            filter,
+            &mut count,
+        )?;
     }
     Ok(())
 }
 
-fn copy_csv(source: &Path, destination: &Path, offset_ns: i64) -> io::Result<()> {
+/// Un file che dice quanti byte ha letto.
+struct Counted<'a>(File, &'a mut dyn FnMut(usize));
+
+impl Read for Counted<'_> {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        let length = self.0.read(buffer)?;
+        (self.1)(length);
+        Ok(length)
+    }
+}
+
+fn copy_csv(
+    source: &Path,
+    destination: &Path,
+    offset_ns: i64,
+    filter: Option<&mut RrFilter>,
+    count: &mut dyn FnMut(usize),
+) -> io::Result<()> {
     let name = source.file_name().unwrap_or_default().to_string_lossy();
-    let mut input = BufReader::with_capacity(BLOCK, File::open(source)?);
+    let mut input = BufReader::with_capacity(BLOCK, Counted(File::open(source)?, count));
     let mut table = Table {
+        filter,
         output: BufWriter::with_capacity(BLOCK, File::create_new(destination)?),
         header: Vec::new(),
         offset_ns,
@@ -154,6 +261,7 @@ struct Table<'a> {
     output: BufWriter<File>,
     header: Vec<String>,
     offset_ns: i64,
+    filter: Option<&'a mut RrFilter>,
     name: &'a str,
 }
 
@@ -167,6 +275,17 @@ impl Table<'_> {
             self.header.clone_from(&fields);
         } else {
             self.shift(&mut fields)?;
+            if let Some(filter) = self.filter.as_deref_mut() {
+                let time = self
+                    .header
+                    .iter()
+                    .position(|h| h == "timestamp_unix_ns")
+                    .and_then(|i| fields[i].parse().ok())
+                    .ok_or_else(|| invalid(format!("Orario R-R non valido in {name}.")))?;
+                if !filter.accepts(time) {
+                    return Ok(());
+                }
+            }
         }
         for (i, field) in fields.iter().enumerate() {
             if i > 0 {

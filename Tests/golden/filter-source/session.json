@@ -1,0 +1,11 @@
+{
+  "device_name": "SYNTHETIC H10",
+  "end_unix_ns": "1790000006000000000",
+  "mac_clock_unix_anchor_ns": "1790000000000000000",
+  "schema_version": 1,
+  "start_unix_ns": "1790000000000000000",
+  "status": "completed",
+  "synthetic": true,
+  "time_zone": "UTC",
+  "utc_offset_at_start_s": 0
+}
