@@ -13,6 +13,9 @@
   let editing = null; // l'identificativo dell'annotazione in modifica
   let pristine = EMPTY; // il modulo com'era prima di scriverci
   let draft = null; // il tratto scelto sui grafici, in millisecondi
+  // Gli istanti scelti sui grafici, finché il campo non è riscritto a mano: nell'ora
+  // ripetuta il solo testo non dice quale passaggio.
+  let chosen = { inizio: null, fine: null };
   let busy = false;
   let pending = null; // la sessione di cui si aspetta la risposta a un salvataggio
   let opener = null; // dove torna il focus alla chiusura
@@ -53,6 +56,7 @@
       ? { inizio: row.ora, fine: row.fine ?? "", tipo: row.codice, nota: row.dettaglio }
       : { ...EMPTY, inizio: start };
     for (const name of FIELDS) $(`ann-${name}`).value = next[name];
+    chosen = { inizio: null, fine: null };
     // Ciò che i campi tengono davvero: un tipo sconosciuto o un a capo non fanno "non salvato".
     pristine = values();
     $("ann-titolo-modulo").textContent = editing === null ? "Nuova annotazione" : "Modifica annotazione";
@@ -90,6 +94,7 @@
     const start = ms === null ? null : Math.floor(ms / 1000) * 1000;
     fill(null, start === null ? "" : clock(start));
     draft = start === null ? null : { from: start, to: null };
+    chosen.inizio = start;
     show();
   }
 
@@ -111,6 +116,7 @@
     // Un trascinamento iniziato prima di "Salva" non scrive.
     if (locked()) return true;
     draft = window.vista.picked(from, to, end);
+    chosen = { inizio: draft.from, fine: draft.to };
     $("ann-inizio").value = clock(draft.from);
     $("ann-fine").value = draft.to === null ? "" : clock(draft.to);
     window.consultazione.formChanged();
@@ -123,12 +129,13 @@
     busy = true;
     const target = detail;
     const sent = values();
+    const exact = { inizioMs: chosen.inizio, fineMs: chosen.fine };
     const id = editing;
     showError("");
     pending = target;
     lock();
     try {
-      const notes = await invoke("save_session_annotation", { chiave: target.chiave, id, ...sent });
+      const notes = await invoke("save_session_annotation", { chiave: target.chiave, id, ...sent, ...exact });
       pending = null;
       window.consultazione.notesChanged(target, notes);
       if (target !== detail) return;
@@ -183,6 +190,7 @@
   for (const name of ["inizio", "fine"]) {
     $(`ann-${name}`).addEventListener("input", () => {
       draft = null;
+      chosen[name] = null;
       window.consultazione.formChanged();
     });
   }

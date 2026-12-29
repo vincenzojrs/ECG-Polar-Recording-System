@@ -231,6 +231,7 @@ fn reveal_sessions_folder(app: State<Arc<App>>, library: State<Library>) -> Resu
 
 /// Senza `id` ne crea una.
 #[tauri::command(async)]
+#[allow(clippy::too_many_arguments)]
 fn save_session_annotation(
     library: State<Library>,
     chiave: String,
@@ -239,8 +240,11 @@ fn save_session_annotation(
     fine: String,
     tipo: String,
     nota: String,
+    inizio_ms: Option<i64>,
+    fine_ms: Option<i64>,
 ) -> Result<Vec<Annotazione>, String> {
-    library.save_annotation(&chiave, id, &inizio, &fine, &tipo, &nota)
+    let chosen = (inizio_ms, fine_ms);
+    library.save_annotation_at(&chiave, id, &inizio, &fine, &tipo, &nota, chosen)
 }
 
 #[tauri::command(async)]

@@ -269,6 +269,22 @@ impl Library {
         tipo: &str,
         nota: &str,
     ) -> Result<Vec<Annotazione>, String> {
+        self.save_annotation_at(chiave, id, inizio, fine, tipo, nota, (None, None))
+    }
+
+    /// Come `save_annotation`, con gli istanti in millisecondi di inizio e fine scelti
+    /// sui grafici: nell'ora ripetuta il solo testo non dice quale passaggio.
+    #[allow(clippy::too_many_arguments)]
+    pub fn save_annotation_at(
+        &self,
+        chiave: &str,
+        id: Option<u64>,
+        inizio: &str,
+        fine: &str,
+        tipo: &str,
+        nota: &str,
+        istanti: (Option<i64>, Option<i64>),
+    ) -> Result<Vec<Annotazione>, String> {
         if !matches!(tipo, "awakening" | "movement" | "manual") {
             return Err("Tipo di annotazione non valido.".into());
         }
@@ -278,7 +294,7 @@ impl Library {
             if old.is_some_and(|n| n.quality != "manual") {
                 return Err(READ_ONLY.into());
             }
-            let (start_ns, end_ns) = view::note_times(night, old, inizio, fine)?;
+            let (start_ns, end_ns) = view::note_times(night, old, inizio, fine, istanti)?;
             let segment = match old {
                 Some(old) if old.start_ns == start_ns => old.segment.clone(),
                 _ => view::segment_at(night, start_ns),

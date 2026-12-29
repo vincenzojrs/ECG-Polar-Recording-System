@@ -791,13 +791,15 @@ pub(crate) fn notes(night: &Night) -> Vec<Annotazione> {
         .collect()
 }
 
-/// Inizio e fine di un'annotazione scritta nel modulo. Di `old`, un'ora lasciata come
+/// Inizio e fine di un'annotazione scritta nel modulo. `chosen` sono i millisecondi
+/// scelti sui grafici: valgono se segnano l'ora scritta. Di `old`, un'ora lasciata come
 /// è mostrata resta la stessa al nanosecondo.
 pub(crate) fn note_times(
     night: &Night,
     old: Option<&Note>,
     inizio: &str,
     fine: &str,
+    chosen: (Option<i64>, Option<i64>),
 ) -> Result<(i64, Option<i64>), String> {
     let zone = &night.summary.zone;
     let (first, last) = bounds(night);
@@ -808,13 +810,20 @@ pub(crate) fn note_times(
         found.ok_or_else(outside)
     };
     let shown = |ns: &i64, text: &str| hms(zone, *ns) == text;
+    let exact = |ms: Option<i64>, text: &str| {
+        let ns = ms?.checked_mul(1_000_000)?;
+        ((first..=last).contains(&ns) && shown(&ns, text)).then_some(ns)
+    };
     let kept = old.map(|n| n.start_ns).filter(|ns| shown(ns, inizio));
-    let start = match kept {
+    let start = match exact(chosen.0, inizio).or(kept) {
         Some(ns) => ns,
         None => typed(first, inizio)?,
     };
     if fine.is_empty() {
         return Ok((start, None));
+    }
+    if let Some(end) = exact(chosen.1, fine).filter(|&end| end > start) {
+        return Ok((start, Some(end)));
     }
     // Con le stesse due ore scritte, una fine di prima resta solo se l'inizio è quello.
     let same = old

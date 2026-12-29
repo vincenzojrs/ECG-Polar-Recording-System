@@ -509,6 +509,39 @@ fn nell_ora_ripetuta_vale_il_primo_passaggio() {
 }
 
 #[test]
+fn l_istante_scelto_sul_grafico_resta_quello() {
+    let temp = TempDir::new();
+    let (folder, library, detail) =
+        empty_night(&temp.0, "2026-10-25T01:00:00", "2026-10-25T05:00:00");
+    let first = at("2026-10-25T01:00:00") + 90 * 60 * SECOND;
+    let second = first + 3600 * SECOND;
+    let save = |inizio, fine, istanti| {
+        library
+            .save_annotation_at(&detail.chiave, None, inizio, fine, "manual", "", istanti)
+            .unwrap();
+    };
+    let written = |row: String| {
+        let file = read(&folder, "annotations.csv");
+        assert!(file.contains(&format!("\n{row}")), "{row}: {file}");
+    };
+    let ms = |ns: i64| Some(ns / 1_000_000);
+
+    // Le seconde 02:30, e un tratto che finisce dieci secondi dopo.
+    save(
+        "02:30:00",
+        "02:30:10",
+        (ms(second), ms(second + 10 * SECOND)),
+    );
+    written(format!("{second},manual,{},", second + 10 * SECOND));
+    // Un istante che non è l'ora scritta non vale: resta la regola del testo.
+    save("02:40:00", "", (ms(second), None));
+    written(format!("{},manual,,", first + 600 * SECOND));
+    // La fine scritta a mano segue l'inizio scelto.
+    save("02:30:00", "02:50:00", (ms(second), None));
+    written(format!("{second},manual,{},", second + 1200 * SECOND));
+}
+
+#[test]
 fn l_ora_inesistente_e_rifiutata() {
     // Il 29 marzo 2026 a Roma si salta da 01:59:59 a 03:00:00.
     let temp = TempDir::new();
