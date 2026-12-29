@@ -107,7 +107,8 @@
       $("shift-esclusi-box").hidden = copy.rr_esclusi === null;
       text($("shift-esclusi"), String(copy.rr_esclusi ?? ""));
     }
-    if (copy && !running()) seen = copy.numero;
+    // Visto solo se l'area è a video: altrimenti l'esito aspetta.
+    if (copy && !running() && !$("area-shift").hidden) seen = copy.numero;
     $("shift-consultazione").hidden = preview.stato !== "interrotta";
 
     const locked = ["interrotta", "non_completata", "zip"].includes(preview.stato) || copy?.stato === "in_corso";

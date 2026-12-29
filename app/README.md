@@ -104,7 +104,7 @@ Uguali a PolarPAP:
 
 Solo di questa app:
 
-- Se la copia è in corso, l'uscita aspetta che finisca. Con "Ferma e chiudi", se fallisce una copia chiesta dall'area Shift l'app resta aperta e il motivo compare in Registrazione, come per la copia allo stop: senza conferma (nessuna registrazione, o "Esci" dal Dock) la finestra può non rispondere per qualche secondo e un fallimento non viene mostrato. Un'uscita forzata può lasciare una cartella nascosta `.PolarPAP-shift-*` incompleta; l'originale resta intatto.
+- Se la copia è in corso, l'uscita aspetta che finisca. Con "Ferma e chiudi", se fallisce una copia chiesta dall'area Shift l'app resta aperta e il motivo compare in Registrazione, come per la copia allo stop. Se però fallisce mentre è ancora aperta la domanda "Fermare la registrazione e chiudere?", l'app esce senza dirlo. Senza conferma (nessuna registrazione, o "Esci" dal Dock) la finestra può non rispondere per qualche secondo e un fallimento non viene mostrato. Un'uscita forzata può lasciare una cartella nascosta `.PolarPAP-shift-*` incompleta; l'originale resta intatto.
 - In Shift il nuovo inizio si scrive al secondo intero: rifare da lì una copia fallita allo stop può dare orari diversi di meno di 1 s da quelli che avrebbe avuto.
 - In Shift un'ora che si ripete (ritorno all'ora solare) vale la seconda delle due, come in PolarPAP; la prima si può avere solo lasciando l'inizio com'è.
 - Lo "scarto già applicato" è quello scritto in `session.json`, cioè dell'ultima copia: dopo più copie una dall'altra non è la somma di tutte.
