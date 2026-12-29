@@ -3,7 +3,7 @@
 
 use crate::anomalies::{find, Signal};
 use crate::edf;
-use crate::log::{self, Voce};
+use crate::log::{self, Registro};
 use crate::night::{note_id, Night, Note};
 use crate::session::{annotation_row, write_annotations, write_anomalies};
 use crate::sessions::{is_zip, scan, State, Summary};
@@ -315,47 +315,49 @@ impl Library {
         Ok(view::notes(&night))
     }
 
-    /// Le anomalie della sessione `chiave`. Il rumore degli eventi che manca in
-    /// `annotations.csv` si scrive ora, se la sessione lo permette.
+    /// Le anomalie della sessione `chiave`. Il rumore mancante si scrive prima.
     pub fn anomalies(&self, chiave: &str) -> Result<Anomalie, String> {
-        let mut night = self.current(chiave)?;
-        if night.summary.state == State::Interrupted {
+        if self.current(chiave)?.summary.state == State::Interrupted {
             return Err("Anomalie non disponibili per una sessione interrotta.".into());
         }
-        let mut error = None;
-        if view::not_decidable(&night).is_none() && !missing_noise(&night).is_empty() {
-            let written = self.annotate(chiave, NOISE_NOT_SAVED, true, |night, notes, _| {
-                for (start_ns, end_ns) in missing_noise(night) {
-                    let segment = view::segment_at(night, start_ns);
-                    notes.push(Note {
-                        id: note_id(),
-                        start_ns,
-                        end_ns: Some(end_ns),
-                        kind: "noise".into(),
-                        text: String::new(),
-                        quality: "automatic".into(),
-                        segment,
-                        row: String::new(),
-                    });
-                }
-                notes.sort_by_key(|n| n.start_ns);
-                Ok(())
-            });
-            match written {
-                Ok(next) => night = next,
-                Err(reason) => error = Some(reason),
-            }
-        }
+        let (night, error) = self.write_noise(chiave)?;
         Ok(view::anomalies(&night, error))
     }
 
-    /// La tabella unica della sessione `chiave`.
-    /// Prima scrive il rumore che manca, come `anomalies`.
-    pub fn log(&self, chiave: &str) -> Result<Vec<Voce>, String> {
-        if self.current(chiave)?.summary.state != State::Interrupted {
-            self.anomalies(chiave)?;
+    /// Il rumore degli eventi che manca in `annotations.csv` si scrive ora, se la
+    /// sessione lo permette. Torna la notte e perché non è stato scritto.
+    fn write_noise(&self, chiave: &str) -> Result<(Arc<Night>, Option<String>), String> {
+        let night = self.current(chiave)?;
+        if view::not_decidable(&night).is_some() || missing_noise(&night).is_empty() {
+            return Ok((night, None));
         }
-        Ok(log::rows(&*self.current(chiave)?))
+        let written = self.annotate(chiave, NOISE_NOT_SAVED, true, |night, notes, _| {
+            for (start_ns, end_ns) in missing_noise(night) {
+                let segment = view::segment_at(night, start_ns);
+                notes.push(Note {
+                    id: note_id(),
+                    start_ns,
+                    end_ns: Some(end_ns),
+                    kind: "noise".into(),
+                    text: String::new(),
+                    quality: "automatic".into(),
+                    segment,
+                    row: String::new(),
+                });
+            }
+            notes.sort_by_key(|n| n.start_ns);
+            Ok(())
+        });
+        Ok(match written {
+            Ok(next) => (next, None),
+            Err(reason) => (night, Some(reason)),
+        })
+    }
+
+    /// La tabella unica della sessione `chiave`, scritto prima il rumore.
+    pub fn log(&self, chiave: &str) -> Result<Registro, String> {
+        let (night, error) = self.write_noise(chiave)?;
+        Ok(log::table(&night, error))
     }
 
     /// Conferma, scarta o rimette da decidere la proposta di `signal` che inizia a

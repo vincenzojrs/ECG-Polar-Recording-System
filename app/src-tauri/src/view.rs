@@ -634,6 +634,16 @@ pub(crate) fn noted_noise(night: &Night, start: i64, end: i64) -> bool {
     })
 }
 
+/// Un'anomalia confermata a mano, tra le annotazioni.
+pub(crate) fn confirmed_anomaly(note: &Note) -> bool {
+    note.quality == "confirmed" && Signal::from_kind(&note.kind).is_some()
+}
+
+/// Quanto dura un tratto, se se ne sa la fine.
+pub(crate) fn lasted(start: i64, end: Option<i64>) -> Option<i64> {
+    end.map(|end| end.saturating_sub(start).max(0))
+}
+
 /// Il rumore: quello scritto e quello degli eventi che manca nel file. Inizio, fine e
 /// origine, in ordine di ora.
 pub(crate) fn noise_tracts(night: &Night) -> Vec<(i64, Option<i64>, String)> {
@@ -654,8 +664,11 @@ pub(crate) fn noise_tracts(night: &Night) -> Vec<(i64, Option<i64>, String)> {
 
 pub(crate) fn anomalies(night: &Night, error: Option<String>) -> Anomalie {
     let zone = &night.summary.zone;
-    let confirmed = |n: &&Note| n.quality == "confirmed" && Signal::from_kind(&n.kind).is_some();
-    let mut confirmed: Vec<&Note> = night.annotations.iter().filter(confirmed).collect();
+    let mut confirmed: Vec<&Note> = night
+        .annotations
+        .iter()
+        .filter(|n| confirmed_anomaly(n))
+        .collect();
     let mut discarded: Vec<(Signal, i64)> = night
         .discarded
         .iter()
@@ -726,14 +739,13 @@ pub(crate) fn anomalies(night: &Night, error: Option<String>) -> Anomalie {
     }
 
     let tracts = noise_tracts(night);
-    let lasts = |t: &(i64, Option<i64>, String)| t.1.map(|end| end.saturating_sub(t.0).max(0));
-    let total: i64 = tracts.iter().filter_map(lasts).sum();
+    let total: i64 = tracts.iter().filter_map(|t| lasted(t.0, t.1)).sum();
     let rumore: Vec<Rumore> = tracts
         .iter()
         .map(|t| Rumore {
             inizio: hms(zone, t.0),
             fine: t.1.map_or_else(|| "-".into(), |end| hms(zone, end)),
-            durata: lasts(t).map_or_else(|| "-".into(), duration),
+            durata: lasted(t.0, t.1).map_or_else(|| "-".into(), duration),
             origine: t.2.clone(),
         })
         .collect();

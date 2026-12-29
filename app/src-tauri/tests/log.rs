@@ -70,7 +70,7 @@ fn righe_in_ordine_di_tempo() {
     let notes = library
         .save_annotation(&key, None, &clock(&library, 300), "", "movement", "")
         .unwrap();
-    let rows = library.log(&key).unwrap();
+    let rows = library.log(&key).unwrap().voci;
     assert_eq!(
         texts(&rows),
         [
@@ -146,7 +146,7 @@ fn states(rows: &[Voce]) -> Vec<(i64, Origine, Categoria)> {
 fn confermata_compare_una_volta_sola() {
     let temp = TempDir::new();
     let (library, key) = open(&peaks(&temp.0));
-    let rows = library.log(&key).unwrap();
+    let rows = library.log(&key).unwrap().voci;
     assert_eq!(
         states(&rows),
         [
@@ -157,7 +157,7 @@ fn confermata_compare_una_volta_sola() {
     library
         .decide(&key, Signal::Hr, at(300), Decision::Confirm)
         .unwrap();
-    let rows = library.log(&key).unwrap();
+    let rows = library.log(&key).unwrap().voci;
     assert_eq!(
         states(&rows),
         [
@@ -191,7 +191,7 @@ fn scartata_solo_tra_le_scartate() {
     library
         .decide(&key, Signal::Hr, at(500), Decision::Discard)
         .unwrap();
-    let rows = library.log(&key).unwrap();
+    let rows = library.log(&key).unwrap().voci;
     assert_eq!(
         states(&rows),
         [
@@ -219,7 +219,7 @@ fn rumore_e_automatico() {
     let (library, key) = open(&folder);
     // Due volte: la riga è una sola prima e dopo la scrittura del file.
     for _ in 0..2 {
-        let rows = library.log(&key).unwrap();
+        let rows = library.log(&key).unwrap().voci;
         assert_eq!(
             texts(&rows),
             [
@@ -248,7 +248,7 @@ fn sessione_interrotta_ha_solo_eventi_e_annotazioni() {
         w.directory().to_path_buf()
     };
     let (library, key) = open(&folder);
-    let rows = library.log(&key).unwrap();
+    let rows = library.log(&key).unwrap().voci;
     assert_eq!(
         texts(&rows),
         [
@@ -258,4 +258,26 @@ fn sessione_interrotta_ha_solo_eventi_e_annotazioni() {
     );
     assert!(rows.iter().all(|r| r.categoria == Categoria::Evento));
     assert!(!folder.join("annotations.csv").exists());
+}
+
+#[test]
+fn rumore_non_scritto_e_in_errore() {
+    use std::fs::{set_permissions, Permissions};
+    use std::os::unix::fs::PermissionsExt;
+    let temp = TempDir::new();
+    let folder = session(&temp.0, 1200, noisy);
+    let (library, key) = open(&folder);
+    set_permissions(&folder, Permissions::from_mode(0o555)).unwrap();
+    let table = library.log(&key);
+    set_permissions(&folder, Permissions::from_mode(0o755)).unwrap();
+    let table = table.unwrap();
+    let reason = "Non riesco a scrivere annotations.csv: il rumore non è stato segnato. \
+        Controlla spazio e permessi, poi riprova.";
+    assert_eq!(table.errore.as_deref(), Some(reason));
+    assert_eq!((table.incompleta, table.sola_lettura), (false, None));
+    // La riga resta, dagli eventi.
+    assert_eq!(table.voci[0].voce, "Rumore");
+    assert!(!folder.join("annotations.csv").exists());
+    // Riuscita la scrittura, l'errore sparisce.
+    assert_eq!(library.log(&key).unwrap().errore, None);
 }

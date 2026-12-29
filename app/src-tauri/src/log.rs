@@ -3,7 +3,7 @@
 use crate::anomalies::Signal;
 use crate::night::Night;
 use crate::sessions::State;
-use crate::view;
+use crate::view::{self, Anomalia};
 use serde::Serialize;
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
@@ -43,6 +43,17 @@ pub struct Punto {
     pub valore: f64,
 }
 
+/// La risposta di `session_log`: le righe, e gli stessi avvisi di `Anomalie`.
+#[derive(Debug, Serialize)]
+pub struct Registro {
+    pub voci: Vec<Voce>,
+    /// Perché il rumore non è stato scritto.
+    pub errore: Option<String>,
+    /// Possono mancare proposte.
+    pub incompleta: bool,
+    pub sola_lettura: Option<String>,
+}
+
 /// Una riga della tabella.
 #[derive(Debug, Serialize)]
 pub struct Voce {
@@ -80,13 +91,15 @@ fn voce(night: &Night, ns: i64, name: &str, origine: Origine, categoria: Categor
     }
 }
 
-pub fn rows(night: &Night) -> Vec<Voce> {
+pub fn table(night: &Night, error: Option<String>) -> Registro {
+    let found = view::anomalies(night, error);
     let mut rows = events(night);
     let editable = view::not_annotatable(night).is_none();
-    rows.extend(anomalies(night));
+    let all = found.proposte.into_iter().chain(found.scartate);
+    rows.extend(anomalies(night, all));
     for n in &night.annotations {
         // Il rumore e le anomalie confermate hanno già la loro riga.
-        if n.kind == "noise" || n.quality == "confirmed" && Signal::from_kind(&n.kind).is_some() {
+        if n.kind == "noise" || view::confirmed_anomaly(n) {
             continue;
         }
         let origin = match n.quality.as_str() {
@@ -103,14 +116,17 @@ pub fn rows(night: &Night) -> Vec<Voce> {
         rows.push(row);
     }
     rows.sort_by_key(|r| r.ms);
-    rows
+    Registro {
+        voci: rows,
+        errore: found.errore,
+        incompleta: found.incompleta,
+        sola_lettura: found.sola_lettura,
+    }
 }
 
-fn anomalies(night: &Night) -> Vec<Voce> {
-    let found = view::anomalies(night, None);
+fn anomalies(night: &Night, all: impl Iterator<Item = Anomalia>) -> Vec<Voce> {
     let decidable = view::not_decidable(night).is_none();
     let interrupted = night.summary.state == State::Interrupted;
-    let all = found.proposte.into_iter().chain(found.scartate);
     all.filter_map(|a| {
         let (origin, category) = match a.stato {
             "Confermata a mano" => (Origine::Confermata, Categoria::Anomalia),
@@ -177,10 +193,9 @@ fn events(night: &Night) -> Vec<Voce> {
             Origine::Automatico,
             Categoria::Evento,
         );
-        if let Some(to) = to {
-            found.fine = Some(time(to));
-            let lasted = view::duration(to.saturating_sub(from).max(0));
-            found.dettaglio = format!("{lasted} di dati non validi");
+        found.fine = to.map(time);
+        if let Some(lasted) = view::lasted(from, to) {
+            found.dettaglio = format!("{} di dati non validi", view::duration(lasted));
         }
         rows.push(found);
     }
