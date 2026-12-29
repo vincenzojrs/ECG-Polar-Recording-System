@@ -119,13 +119,25 @@ dialog dd { margin-bottom: var(--spazio-3); }
 .viste button[aria-pressed="true"] { background: var(--accento-tenue); color: var(--accento-forte); border-color: var(--accento-contorno); font-weight: 600; }
 .vuoto { display: flex; flex-direction: column; align-items: flex-start; gap: var(--spazio-3); padding: var(--spazio-7) var(--spazio-6); }
 .vuoto h2 { font-size: 24px; line-height: 32px; margin: 0; }
-#cons-intervallo-attivo { display: flex; flex-direction: column; gap: var(--spazio-3); }
-#cons-intervallo-attivo p { margin: 0; }
 /* Trascinare sul grafico sceglie un intervallo: non deve scorrere né selezionare testo. */
 #cons-vista-grafici canvas { cursor: crosshair; touch-action: none; user-select: none; }
-.intervallo-campi { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr); gap: var(--spazio-2); }
-.intervallo-campi label, .hrv-controlli label { display: flex; flex-direction: column; gap: var(--spazio-1); font-size: 14px; color: var(--testo-secondario); min-width: 0; }
-.intervallo-campi select, .intervallo-campi input, .hrv-controlli select { width: 100%; min-width: 0; margin: 0; }
+.zoom { margin: var(--spazio-5) 0 var(--spazio-4); }
+.selettore { display: inline-flex; flex-wrap: wrap; padding: 3px; border: 1px solid var(--filetto); border-radius: 26px; background: var(--superficie-quieta); }
+.selettore > button { min-height: var(--spazio-8); padding: 0 9px; border: 0; border-radius: var(--raggio-pillola); background: none; color: var(--testo); font-size: 13.5px; font-weight: 500; }
+.selettore > button:enabled:hover { background: var(--filetto); }
+.selettore > [aria-pressed="true"], .selettore > [aria-pressed="true"]:enabled:hover { background: var(--accento-tenue); color: var(--accento-forte); box-shadow: inset 0 0 0 1px var(--accento-contorno); }
+.selettore > button:disabled { background: none; color: var(--testo-secondario); }
+.zoom-riga, .zoom-comandi { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spazio-2) var(--spazio-3); margin: var(--spazio-3) 0 var(--spazio-2); font-variant-numeric: tabular-nums; }
+.zoom-comandi button { padding: 0 var(--spazio-3); }
+/* Cursore, selezione ed etichette stanno sopra il canvas e non prendono il mouse. */
+.chart :is(.cursore, .ingrandisci, .chip) { position: absolute; pointer-events: none; }
+.chart .cursore { border-left: 1px solid var(--testo); }
+.chart .ingrandisci { background: var(--accento); opacity: .2; }
+.chart .chip { white-space: nowrap; padding: 0 var(--spazio-2); border: 1px solid var(--filetto); border-radius: var(--raggio-scheda); background: var(--superficie); color: var(--testo); font-size: 13px; line-height: 18px; font-variant-numeric: tabular-nums; }
+.chart .chip-ora { border-radius: var(--raggio-pillola); }
+.solo-lettori { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.hrv-controlli label { display: flex; flex-direction: column; gap: var(--spazio-1); font-size: 14px; color: var(--testo-secondario); min-width: 0; }
+.hrv-controlli select { width: 100%; min-width: 0; margin: 0; }
 .hrv-controlli { align-items: flex-end; margin-bottom: var(--spazio-3); }
 .hrv-controlli p { margin: 0; padding-bottom: var(--spazio-2); }
 .cons-hrv-testa { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--spazio-2); margin-bottom: var(--spazio-3); }

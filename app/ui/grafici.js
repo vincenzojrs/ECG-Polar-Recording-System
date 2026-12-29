@@ -1,0 +1,486 @@
+"use strict";
+
+// Il disegno dei grafici e i gesti su zoom e cursore. La vista e il punto fissato
+// sono di chi chiama; la logica dell'intervallo sta in vista.js.
+(() => {
+  const METRIC_LABELS = {
+    rmssd: "HRV - RMSSD (ms)",
+    sdrr: "HRV - SDRR (ms)",
+    mean_rr: "HRV - R-R medio (ms)",
+    pnn50: "HRV - pNN50 (%)",
+  };
+  // Margini del disegno, uguali nei quattro grafici: così la scala dei tempi coincide.
+  const LEFT = 48;
+  const RIGHT = 30;
+  const PLOT = 130;
+  const AXIS = 22;
+  const LINE = 16;
+
+  function text(el, value) {
+    if (el.textContent !== value) el.textContent = value;
+  }
+
+  function formatSessionTime(ms, fuso) {
+    const utcMatch = /^UTC([+-])(\d{2}):(\d{2})$/.exec(fuso || "");
+    if (utcMatch) {
+      const sign = utcMatch[1] === "-" ? -1 : 1;
+      const offsetMs = sign * (Number(utcMatch[2]) * 3600 + Number(utcMatch[3]) * 60) * 1000;
+      const d = new Date(ms + offsetMs);
+      const hh = String(d.getUTCHours()).padStart(2, "0");
+      const mm = String(d.getUTCMinutes()).padStart(2, "0");
+      const ss = String(d.getUTCSeconds()).padStart(2, "0");
+      return `${hh}:${mm}:${ss}`;
+    }
+    try {
+      const out = new Intl.DateTimeFormat("en-GB", {
+        timeZone: fuso,
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+        hourCycle: "h23",
+      }).format(new Date(ms));
+      return out.startsWith("24:") ? `00:${out.slice(3)}` : out;
+    } catch {
+      return new Date(ms).toLocaleTimeString("it-IT", { hour12: false });
+    }
+  }
+
+  function placeholder(canvas, status, message) {
+    status.hidden = false;
+    text(status, message);
+    canvas.style.height = "";
+    canvas.plotTop = null;
+    canvas.setAttribute("aria-label", message);
+  }
+
+  // Il grafico `name` di `chart`; con una media, l'originale resta sottile sotto di lei.
+  // `points` sono le proposte di anomalia, cerchi vuoti o pieni; `meanName` dice che
+  // cos'è la linea spessa.
+  function paint(canvas, status, name, chart, options) {
+    const { failed, fuso, selection = null, note = "", points = [], meanName = "media mobile" } = options;
+    if (!chart) return placeholder(canvas, status, failed ? "Non disponibile" : "Caricamento...");
+    const curve = chart[name];
+    const mean = chart.media?.[name];
+    const marks = chart.segni.filter((m) => m.grafico === null || m.grafico === name);
+    if (curve.tratti.length === 0) {
+      const lost = marks.filter((m) => m.tipo === "non_disponibile").map((m) => m.testo);
+      return placeholder(canvas, status, ["Nessun dato", ...lost].join(". "));
+    }
+    status.hidden = true;
+    const width = canvas.clientWidth;
+    // Nascosto: si ridisegna quando torna visibile.
+    if (!width) return;
+
+    // I colori vengono dal foglio di stile a ogni disegno, così seguono il tema.
+    const css = getComputedStyle(canvas);
+    const color = (token) => css.getPropertyValue(token).trim();
+    const g = canvas.getContext("2d");
+    const font = `13px ${css.fontFamily}`;
+    g.font = font;
+    const plotWidth = width - LEFT - RIGHT;
+    const x = (ms) => LEFT + ((ms - chart.da_ms) / (chart.a_ms - chart.da_ms)) * plotWidth;
+    const inside = (ms) => Math.max(LEFT, Math.min(LEFT + plotWidth, x(ms)));
+
+    // Ogni scritta nella prima riga in cui non ne copre un'altra.
+    // Una scritta che ne coprirebbe una uguale non si ripete: il segno resta disegnato.
+    const ends = [];
+    const written_to = new Map();
+    const labels = [...marks]
+      .sort((a, b) => a.da_ms - b.da_ms)
+      .flatMap((mark) => {
+        // Una nota lunghissima si taglia prima di misurarla.
+        let label = mark.testo.slice(0, 200);
+        if (g.measureText(label).width > width - 4) {
+          while (label && g.measureText(`${label}...`).width > width - 4) label = label.slice(0, -1);
+          label += "...";
+        }
+        const size = g.measureText(label).width;
+        const left = Math.max(0, Math.min(inside(mark.da_ms), width - size - 2));
+        if (written_to.get(label) + 8 > left) return [];
+        written_to.set(label, left + size);
+        let row = ends.findIndex((end) => end + 8 <= left);
+        if (row < 0) row = ends.push(0) - 1;
+        ends[row] = left + size;
+        return { label, left, row, type: mark.tipo };
+      });
+    const top = ends.length * LINE + 6;
+    canvas.plotTop = top;
+    const height = top + PLOT + AXIS;
+    const ratio = window.devicePixelRatio || 1;
+    canvas.style.height = `${height}px`;
+    canvas.width = width * ratio;
+    canvas.height = height * ratio;
+    g.scale(ratio, ratio);
+    g.clearRect(0, 0, width, height);
+    g.font = font;
+
+    // Con un solo valore la curva sta a metà.
+    const flat = curve.alto - curve.basso < (name === "ecg" ? 0.1 : 1);
+    // Solo l'ECG scende sotto zero.
+    const low = !flat ? curve.basso : name === "ecg" ? curve.basso - 1 : Math.max(curve.basso - 1, 0);
+    const high = flat ? curve.alto + 1 : curve.alto;
+    const y = (v) => top + PLOT - 6 - ((v - low) / (high - low)) * (PLOT - 12);
+
+    g.fillStyle = color("--superficie-quieta");
+    g.fillRect(LEFT, top, plotWidth, PLOT);
+    g.strokeStyle = color("--bordo-comando");
+    g.fillStyle = color("--testo-secondario");
+    g.lineWidth = 1;
+    const line = (x1, y1, x2, y2) => {
+      g.beginPath();
+      g.moveTo(x1, y1);
+      g.lineTo(x2, y2);
+      g.stroke();
+    };
+    // Su una scala stretta senza decimali due tacche avrebbero lo stesso numero.
+    const digits = { ecg: 2, hrv: 1 }[name] ?? (high - low < 3 ? 1 : 0);
+    g.textAlign = "right";
+    g.textBaseline = "middle";
+    for (const v of [high, (high + low) / 2, low]) {
+      line(LEFT, y(v), LEFT + plotWidth, y(v));
+      g.fillText(v.toLocaleString("it-IT", { maximumFractionDigits: digits, useGrouping: false }), LEFT - 6, y(v));
+    }
+    g.textAlign = "center";
+    let free = 0;
+    for (const tick of chart.tacche) {
+      const at = x(tick.ms);
+      line(at, top, at, top + PLOT);
+      const half = g.measureText(tick.testo).width / 2;
+      if (at - half < free) continue;
+      g.fillText(tick.testo, at, top + PLOT + AXIS / 2);
+      free = at + half + 6;
+    }
+
+    // Fondi dei segni, sotto la curva.
+    for (const mark of marks) {
+      const from = inside(mark.da_ms);
+      const span = Math.max(mark.a_ms === null ? 0 : inside(mark.a_ms) - from, 0);
+      if (mark.tipo === "interruzione") {
+        g.fillStyle = color("--superficie");
+        g.fillRect(from, top, span, PLOT);
+      } else if (mark.tipo === "annotazione" && mark.a_ms !== null) {
+        g.fillStyle = color("--accento-tenue");
+        g.fillRect(from, top, Math.max(span, 2), PLOT);
+        g.fillStyle = color("--accento");
+        g.fillRect(from, top, Math.max(span, 2), 4);
+      } else if (mark.tipo === "non_disponibile") {
+        g.fillStyle = color("--avviso-fondo");
+        g.fillRect(from, top, span, PLOT);
+        g.strokeStyle = color("--avviso-bordo");
+        g.setLineDash([2, 3]);
+        g.strokeRect(from, top + 0.5, span, PLOT - 1);
+        g.setLineDash([]);
+      } else if (mark.tipo === "non_valido") {
+        const wide = Math.max(span, 4);
+        g.save();
+        g.beginPath();
+        g.rect(from, top, wide, PLOT);
+        g.clip();
+        g.strokeStyle = color("--bordo-campo");
+        for (let at = from - PLOT; at < from + wide; at += 8) line(at, top + PLOT, at + PLOT, top);
+        g.restore();
+      }
+    }
+
+    // La curva: di ogni colonna il minimo e il massimo; i tratti restano separati.
+    const trace = ({ tratti }, stroke, thickness) => {
+      g.strokeStyle = g.fillStyle = stroke;
+      g.lineWidth = thickness;
+      g.lineJoin = "round";
+      for (const part of tratti) {
+        g.beginPath();
+        part.forEach(([ms, min, max], i) => {
+          if (i === 0) g.moveTo(x(ms), y(min));
+          else g.lineTo(x(ms), y(min));
+          if (max !== min) g.lineTo(x(ms), y(max));
+        });
+        g.stroke();
+        // Un punto isolato non ha una linea: si disegna un quadratino.
+        const side = thickness * 2.5;
+        if (part.length === 1) {
+          for (const v of [part[0][1], part[0][2]]) g.fillRect(x(part[0][0]) - side / 2, y(v) - side / 2, side, side);
+        }
+      }
+    };
+    trace(curve, css.color, mean ? 1 : 1.2);
+    if (mean) trace(mean, color("--testo"), 2.5);
+
+    g.lineWidth = 2;
+    for (const point of points) {
+      g.fillStyle = color(point.full ? "--testo" : "--superficie");
+      g.strokeStyle = color("--testo");
+      g.beginPath();
+      g.arc(x(point.ms), y(point.value), 5, 0, 2 * Math.PI);
+      g.fill();
+      g.stroke();
+    }
+
+    // Bordi di interruzioni e annotazioni di un istante, sopra la curva.
+    for (const mark of marks) {
+      if (mark.tipo === "interruzione") {
+        g.strokeStyle = color("--testo-secondario");
+        g.lineWidth = 1;
+        g.setLineDash([4, 3]);
+        for (const at of [mark.da_ms, mark.a_ms]) {
+          if (at !== null && at >= chart.da_ms && at <= chart.a_ms) line(x(at), top, x(at), top + PLOT);
+        }
+        g.setLineDash([]);
+      } else if (mark.tipo === "annotazione" && mark.a_ms === null) {
+        g.strokeStyle = color("--accento");
+        g.lineWidth = 2;
+        line(x(mark.da_ms), top, x(mark.da_ms), top + PLOT);
+      }
+    }
+
+    g.textAlign = "left";
+    for (const { label, left, row, type } of labels) {
+      g.fillStyle = color(type === "annotazione" ? "--accento-forte" : "--testo-secondario");
+      g.fillText(label, left, row * LINE + LINE / 2);
+    }
+
+    if (selection && selection.to !== null) {
+      g.globalAlpha = 0.35;
+      g.fillStyle = color("--accento");
+      g.fillRect(inside(selection.from), top, inside(selection.to) - inside(selection.from), PLOT);
+      g.globalAlpha = 1;
+    }
+    const title = name === "hrv" ? METRIC_LABELS[chart.metric] : { battito: "Battito, bpm", rr: "R-R, ms", ecg: "ECG, mV" }[name];
+    const written = marks.length ? `. Segni: ${[...new Set(marks.map((m) => m.testo))].join(", ")}` : "";
+    const source = note ? `. ${note}` : "";
+    const averaged = mean ? `, originale e ${meanName}` : "";
+    const full = points.filter((point) => point.full).length;
+    const circled = points.length ? `. Proposte: ${points.length - full} da decidere, ${full} confermate` : "";
+    const range = `da ${formatSessionTime(chart.da_ms, fuso)} a ${formatSessionTime(chart.a_ms, fuso)}`;
+    canvas.setAttribute("aria-label", `Grafico ${title}${averaged}, ${range}${written}${circled}${source}`);
+  }
+
+  function timeAt(canvas, chart, event) {
+    const box = canvas.getBoundingClientRect();
+    const share = (event.clientX - box.left - LEFT) / (box.width - LEFT - RIGHT);
+    return chart.da_ms + Math.max(0, Math.min(1, share)) * (chart.a_ms - chart.da_ms);
+  }
+
+  // Il trascinamento sul grafico dato da `chartOf`: `select` lo mostra mentre si muove,
+  // `done` riceve i due istanti, con `to` nullo per un clic senza movimento.
+  function draggable(canvas, chartOf, select, done) {
+    let drag = null;
+    canvas.addEventListener("pointerdown", (e) => {
+      const chart = chartOf();
+      if (e.button !== 0 || !chart) return;
+      canvas.setPointerCapture(e.pointerId);
+      drag = { x: e.clientX, from: timeAt(canvas, chart, e), to: null };
+    });
+    canvas.addEventListener("pointermove", (e) => {
+      const chart = chartOf();
+      if (!drag || !chart) return;
+      if (drag.to === null && Math.abs(e.clientX - drag.x) < 4) return;
+      drag.to = timeAt(canvas, chart, e);
+      select(drag);
+    });
+    canvas.addEventListener("pointerup", () => {
+      const ended = drag;
+      drag = null;
+      if (!ended) return;
+      if (ended.to !== null) select(null);
+      done(ended.from, ended.to);
+    });
+    canvas.addEventListener("pointercancel", () => {
+      drag = null;
+      select(null);
+    });
+  }
+
+  const plotWidth = (canvas) => canvas.clientWidth - LEFT - RIGHT;
+
+  const NAMES = { battito: "Battito", rr: "R-R", hrv: "HRV", ecg: "ECG" };
+  const UNITS = { battito: [" bpm", 0], rr: [" ms", 0], ecg: [" mV", 2] };
+
+  // Cursore, punto fissato, trascinamento per ingrandire e con Maiusc per spostarsi,
+  // sui grafici di `names`. Cursore e selezione sono elementi sopra il canvas.
+  // `chart` è il grafico disegnato, `view` la vista chiesta (vista.js); `query` dice
+  // di che cosa sono i valori, `values` li legge.
+  function interactive({ names, canvas, chart, view, setView, point, setPoint, query, values, announce }) {
+    let hover = null;
+    let drag = null;
+    let got = null; // l'ultima risposta di `values`, con la domanda
+    let asking = false;
+
+    const overlays = names.map((name) => {
+      const add = (tag, className) => {
+        const el = document.createElement(tag);
+        el.className = className;
+        el.hidden = true;
+        el.setAttribute("aria-hidden", "true");
+        canvas(name).parentElement.append(el);
+        return el;
+      };
+      return {
+        name,
+        zoom: add("div", "ingrandisci"),
+        line: add("div", "cursore"),
+        value: add("span", "chip"),
+        hour: add("span", "chip chip-ora"),
+      };
+    });
+
+    // Il punto fissato vale più del mouse.
+    const instant = () => point() ?? hover;
+    const inside = (drawn, ms) => ms !== null && ms >= drawn.da_ms && ms <= drawn.a_ms;
+
+    function wanted() {
+      const drawn = chart();
+      const at = instant();
+      if (!drawn || !inside(drawn, at)) return null;
+      // I campioni ECG si leggono solo nelle viste di 30 secondi o meno.
+      return { ...query(), ms: Math.round(at), ecg: drawn.a_ms - drawn.da_ms <= 30000 };
+    }
+
+    const same = (a, b) => ["session", "ms", "ecg", "valore", "filtrati"].every((key) => a[key] === b[key]);
+
+    // Una sola richiesta in corso; poi si chiede l'ultimo istante.
+    async function ask() {
+      const next = wanted();
+      if (asking || !next || (got && same(got.asked, next))) return;
+      asking = true;
+      let found = null;
+      try {
+        const { session, ...args } = next;
+        found = await values(args);
+      } catch {
+        // Senza risposta non si scrive nessun valore.
+      }
+      asking = false;
+      got = { asked: next, found };
+      place();
+      ask();
+    }
+
+    // Il valore scritto sul grafico `name`, o null finché non è arrivato.
+    function written(name, next) {
+      if (name === "ecg" && !next.ecg) return "Panoramica ridotta";
+      const last = got?.found;
+      // Mentre il mouse si muove resta l'ultimo valore arrivato, della stessa scelta.
+      if (!last || !["session", "ecg", "valore", "filtrati"].every((key) => got.asked[key] === next[key])) return null;
+      const found = last[name === "ecg" ? "ecg_mv" : name];
+      if (found === null) return "non disponibile";
+      const [unit, digits] = UNITS[name] ?? (next.valore === "pnn50" ? [" %", 1] : [" ms", 1]);
+      return `${found.toLocaleString("it-IT", { maximumFractionDigits: digits, useGrouping: false })}${unit}`;
+    }
+
+    // Ciò che si legge senza vedere il cursore: solo per il punto fissato.
+    function tell(next) {
+      const at = point();
+      if (at === null) return announce("");
+      const hour = formatSessionTime(at, query().fuso);
+      if (!next) return announce(`Punto fissato alle ${hour}, fuori dalla vista`);
+      if (!got || !same(got.asked, next) || !got.found) return;
+      const read = names.map((name) => `${NAMES[name]} ${written(name, next)}`);
+      announce(`Punto alle ${hour}: ${read.join(", ")}`);
+    }
+
+    function place() {
+      const drawn = chart();
+      const next = wanted();
+      const at = instant();
+      for (const { name, zoom, line, value, hour } of overlays) {
+        const element = canvas(name);
+        const top = element.plotTop;
+        const ready = Boolean(drawn) && typeof top === "number";
+        const x = (ms) =>
+          LEFT + ((Math.max(drawn.da_ms, Math.min(drawn.a_ms, ms)) - drawn.da_ms) / (drawn.a_ms - drawn.da_ms)) * plotWidth(element);
+
+        zoom.hidden = !ready || !drag?.moved || drag.pan;
+        if (!zoom.hidden) {
+          const [from, to] = [x(drag.from), x(drag.to)].sort((a, b) => a - b);
+          Object.assign(zoom.style, { left: `${from}px`, width: `${to - from}px`, top: `${top}px`, height: `${PLOT}px` });
+        }
+
+        line.hidden = hour.hidden = !ready || !next;
+        value.hidden = line.hidden;
+        if (line.hidden) continue;
+        const left = x(at);
+        Object.assign(line.style, { left: `${left}px`, top: `${top}px`, height: `${PLOT}px` });
+        const label = written(name, next);
+        value.hidden = label === null;
+        text(value, label ?? "");
+        text(hour, formatSessionTime(at, query().fuso));
+        // Centrate sulla linea, ma dentro il grafico: il valore in alto, l'ora in basso.
+        for (const [chip, chipTop] of [[value, top + 2], [hour, top + PLOT + 1]]) {
+          chip.style.top = `${chipTop}px`;
+          const width = chip.offsetWidth;
+          chip.style.left = `${Math.max(0, Math.min(element.clientWidth - width, left - width / 2))}px`;
+        }
+      }
+      tell(next);
+    }
+
+    function refresh() {
+      place();
+      ask();
+    }
+
+    for (const name of names) {
+      const element = canvas(name);
+      element.addEventListener("pointerdown", (e) => {
+        const drawn = chart();
+        if (e.button !== 0 || !drawn || !view()) return;
+        element.setPointerCapture(e.pointerId);
+        const from = timeAt(element, drawn, e);
+        drag = { x: e.clientX, drawn, start: view(), pan: e.shiftKey, from, to: from, moved: false };
+      });
+      element.addEventListener("pointermove", (e) => {
+        const drawn = chart();
+        if (!drawn) return;
+        const share = e.clientX - element.getBoundingClientRect().left - LEFT;
+        hover = share >= 0 && share <= plotWidth(element) ? timeAt(element, drawn, e) : null;
+        // Sotto i 5 px è un clic, non un trascinamento.
+        if (drag && (drag.moved || Math.abs(e.clientX - drag.x) >= 5)) {
+          drag.moved = true;
+          if (drag.pan) {
+            const length = drag.start.stop - drag.start.start;
+            const start = drag.start.start - ((e.clientX - drag.x) / plotWidth(element)) * length;
+            setView(window.vista.go(view(), start, length, false));
+          } else {
+            drag.to = timeAt(element, drag.drawn, e);
+          }
+        }
+        refresh();
+      });
+      element.addEventListener("pointerup", () => {
+        const done = drag;
+        drag = null;
+        if (!done || done.pan) return;
+        if (!done.moved) setPoint(done.from);
+        else setView(window.vista.go(view(), Math.min(done.from, done.to), Math.abs(done.to - done.from)));
+        refresh();
+      });
+      element.addEventListener("pointercancel", () => {
+        drag = null;
+        refresh();
+      });
+      element.addEventListener("pointerleave", () => {
+        if (drag) return;
+        hover = null;
+        refresh();
+      });
+    }
+
+    return {
+      refresh,
+      // Un'altra sessione, o nessuna.
+      reset() {
+        hover = drag = got = null;
+        refresh();
+      },
+    };
+  }
+
+  window.grafici = {
+    METRIC_LABELS,
+    paint,
+    draggable,
+    interactive,
+    clock: formatSessionTime,
+    columns: (canvas) => Math.round(plotWidth(canvas)),
+  };
+})();

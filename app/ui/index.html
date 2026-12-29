@@ -269,34 +269,6 @@
             </div>
             <div id="cons-dettaglio-extra" class="esiti" hidden></div>
           </section>
-
-          <section id="cons-intervallo" class="card fianco spento" aria-labelledby="titolo-intervallo">
-            <h2 id="titolo-intervallo">Intervallo</h2>
-            <p id="cons-intervallo-spento">Si attiva alla fine del caricamento</p>
-            <div id="cons-intervallo-attivo" hidden>
-              <div class="intervallo-campi">
-                <label>Ampiezza
-                  <select id="cons-ampiezza">
-                    <option value="all">Tutta la notte</option>
-                    <option value="3600">1 ora</option>
-                    <option value="300">5 minuti</option>
-                    <option value="30">30 secondi</option>
-                    <option value="10">10 secondi</option>
-                    <option value="altro" disabled>Altro</option>
-                  </select>
-                </label>
-                <label>Da <input id="cons-da" type="text" autocomplete="off"></label>
-                <label>A <input id="cons-a" type="text" autocomplete="off"></label>
-              </div>
-              <div class="row">
-                <button id="cons-prev" type="button">Precedente</button>
-                <button id="cons-next" type="button">Successivo</button>
-                <button id="cons-mostra" type="button" class="main">Mostra</button>
-              </div>
-              <p class="soft">Oppure trascina su un grafico per ingrandire.</p>
-              <p id="cons-errore-intervallo" class="msg alert" role="alert" hidden></p>
-            </div>
-          </section>
         </div>
 
         <div class="due">
@@ -334,11 +306,34 @@
         </div>
 
         <div id="cons-vista-grafici">
+          <section class="zoom" aria-label="Zoom dei grafici">
+            <div class="zoom-riga">
+              <div id="cons-durate" class="selettore" role="group" aria-label="Durata">
+                <button type="button" aria-pressed="false" disabled>Notte intera</button>
+                <button type="button" aria-pressed="false" disabled>1 ora</button>
+                <button type="button" aria-pressed="false" disabled>10 minuti</button>
+                <button type="button" aria-pressed="false" disabled>5 minuti</button>
+                <button type="button" aria-pressed="false" disabled>2 minuti</button>
+                <button type="button" aria-pressed="false" disabled>30 secondi</button>
+                <button type="button" aria-pressed="false" disabled>10 secondi</button>
+              </div>
+            </div>
+            <div id="cons-zoom-comandi" class="zoom-comandi" hidden>
+              <span id="cons-intervallo-mostrato"></span>
+              <button id="cons-prev" type="button" aria-label="Indietro nel tempo">Indietro</button>
+              <button id="cons-next" type="button" aria-label="Avanti nel tempo">Avanti</button>
+              <button id="cons-annulla-zoom" type="button">Annulla zoom</button>
+            </div>
+            <p class="soft">Trascina su un grafico per ingrandire, con Maiusc per spostarti. Un clic fissa il punto. Da tastiera: frecce per spostarti, Invio sul grafico fissa il punto al centro, Maiusc e frecce lo spostano. Esc libera il punto, poi torna alla notte intera.</p>
+            <p id="cons-errore-zoom" class="msg alert" role="alert" hidden></p>
+            <p id="cons-punto" class="solo-lettori" role="status"></p>
+          </section>
+
           <section class="card">
             <div class="titolo-grafico">
               <h3>Battito (bpm)</h3>
             </div>
-            <div class="chart">
+            <div class="chart" tabindex="0" role="group" aria-label="Grafico Battito: Invio fissa il punto, frecce per spostarti, Esc per la notte intera">
               <canvas id="cons-grafico-battito" role="img" aria-label="Grafico Battito, bpm"></canvas>
               <p id="cons-stato-battito"></p>
             </div>
@@ -348,7 +343,7 @@
             <div class="titolo-grafico">
               <h3>R-R (ms)</h3>
             </div>
-            <div class="chart">
+            <div class="chart" tabindex="0" role="group" aria-label="Grafico R-R: Invio fissa il punto, frecce per spostarti, Esc per la notte intera">
               <canvas id="cons-grafico-rr" role="img" aria-label="Grafico R-R, ms"></canvas>
               <p id="cons-stato-rr"></p>
             </div>
@@ -378,7 +373,7 @@
               <span id="cons-hrv-nota-rr" class="soft" hidden></span>
               <span id="cons-hrv-una" class="soft" hidden>Una sola finestra di 5 minuti copre tutto questo intervallo.</span>
             </div>
-            <div class="chart">
+            <div class="chart" tabindex="0" role="group" aria-label="Grafico HRV: Invio fissa il punto, frecce per spostarti, Esc per la notte intera">
               <canvas id="cons-grafico-hrv" role="img" aria-label="Grafico HRV"></canvas>
               <p id="cons-stato-hrv"></p>
             </div>
@@ -390,7 +385,7 @@
               <p id="cons-ecg-ridotta" class="soft"><strong>Panoramica ridotta</strong>: non mostra con affidabilità i singoli battiti.</p>
               <p id="cons-ecg-originale" class="soft" hidden><strong>Campioni originali</strong>, 130 al secondo</p>
             </div>
-            <div class="chart">
+            <div class="chart" tabindex="0" role="group" aria-label="Grafico ECG: Invio fissa il punto, frecce per spostarti, Esc per la notte intera">
               <canvas id="cons-grafico-ecg" role="img" aria-label="Grafico ECG, mV"></canvas>
               <p id="cons-stato-ecg"></p>
             </div>
@@ -979,6 +974,8 @@
       <button value="scarta">Scarta il testo</button>
     </form>
   </dialog>
+  <script src="vista.js"></script>
+  <script src="grafici.js"></script>
   <script src="consultazione.js"></script>
   <script src="postprocessing.js"></script>
   <script src="annotazioni.js"></script>

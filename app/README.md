@@ -15,7 +15,7 @@ open "src-tauri/target/release/bundle/macos/PolarPAP 2.0.app"
 
 L'app va avviata dal pacchetto `.app`: contiene la descrizione dell'uso del Bluetooth che macOS richiede. La firma è locale ("ad hoc"), quindi dopo una nuova compilazione macOS può chiedere di nuovo il permesso.
 
-Test, da `app/src-tauri/`: `cargo test --locked` (serve anche `python3`). Il confronto usa i file di `Tests/golden/expected/`, prodotti dal codice dell'app Swift: si verificano con `./Tests/golden.command` (dalla cartella principale) e si aggiornano con `--write`.
+Test, da `app/src-tauri/`: `cargo test --locked` (serve anche `python3`). Il confronto usa i file di `Tests/golden/expected/`, prodotti dal codice dell'app Swift: si verificano con `./Tests/golden.command` (dalla cartella principale) e si aggiornano con `--write`. La logica dello zoom si prova dalla cartella principale con `node --test app/ui-tests/*.test.js` (la CI non lo esegue).
 
 ## Prova con la fascia
 
@@ -88,7 +88,7 @@ La copia fatta allo stop sposta tutti gli orari e non filtra gli R-R. Se la copi
 5. Forza l'uscita durante una registrazione, riapri l'app e apri quella sessione: "Sessione interrotta", con l'ora dell'ultimo dato scritto.
 6. Durante una registrazione apri "Consultazione": in alto compaiono stato, durata, scarto e "Vai alla registrazione"; la sessione in corso non si apre.
 7. Dopo "Ferma registrazione" premi "Apri in Consultazione": si apre la sessione appena chiusa.
-8. Nei grafici trascina su un tratto per ingrandirlo (sotto i 10 secondi si allarga a 10). Prova "Ampiezza", "Precedente", "Successivo" e, da tastiera, "Da" e "A" con "Mostra" o Invio. Fino a 30 secondi sopra l'ECG compare "Campioni originali, 130 al secondo", oltre "Panoramica ridotta".
+8. Nei grafici muovi il mouse (linea, valori e ora), trascina per ingrandire (sotto i 10 secondi si allarga a 10), con Maiusc per spostarti, e fai un clic per fissare il punto. Prova le durate, "Indietro", "Avanti" e "Annulla zoom"; poi da tastiera, con il fuoco su un grafico, Invio, frecce, Maiusc e frecce ed Esc. Fino a 30 secondi sopra l'ECG compare "Campioni originali, 130 al secondo", oltre "Panoramica ridotta".
 9. Nella scheda HRV cambia "Valore" e "Calcolata su": l'intervallo mostrato resta quello.
 10. Ripeti l'apertura con una notte intera e controlla che i grafici compaiano entro 2 secondi.
 11. Sulla stessa notte scrivi in "Da" e "A" gli ultimi 30 secondi: il tracciato con i campioni originali deve comparire entro mezzo secondo.
@@ -216,8 +216,6 @@ Solo di questa app:
 - Lo "scarto già applicato" è quello scritto in `session.json`, cioè dell'ultima copia: dopo più copie una dall'altra non è la somma di tutte.
 - Una sessione aperta da ZIP va estratta a mano prima dello Shift.
 - Se dei battiti si perdono con il collegamento attivo, quelli successivi hanno un orario stimato in anticipo di quanto è lungo il vuoto. Se il ritardo supera 1,5 secondi per almeno 5 secondi, l'orario viene riancorato all'arrivo; uno scarto più piccolo (per esempio un solo battito perso) può restare fino alla riconnessione. Una differenza tra battiti successivi può scavalcare il vuoto ed entrare nell'HRV.
-- In Consultazione, dalla notte intera, il trascinamento è grossolano (un pixel vale circa 30 secondi): per un punto preciso servono "Da" e "A" o un secondo ingrandimento.
-- "Da" e "A" sono a secondi interi: l'ultima frazione di secondo della notte non si può ingrandire e si vede solo nella panoramica.
+- In Consultazione, dalla notte intera, il trascinamento è grossolano (un pixel vale circa 30 secondi): per un punto preciso serve un secondo ingrandimento.
 - Una sessione che un'altra app sta ancora registrando appare "Interrotta": fino a 30 secondi gli intervalli dell'ora in corso possono dare errore. Conviene riaprirla a registrazione finita.
-- Nella notte del ritorno all'ora solare un'ora si ripete: in Consultazione la seconda volta non si può scegliere, né con "Da" e "A", né con "Precedente" e "Successivo", né trascinando. Trascinando lì si vede la prima, senza avviso.
 - Una registrazione avviata da PolarPAP nella stessa cartella non è riconosciuta come in corso: Consultazione la mostra "Interrotta" (la legge soltanto).
