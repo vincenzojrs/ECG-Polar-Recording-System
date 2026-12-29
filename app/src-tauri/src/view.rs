@@ -741,8 +741,7 @@ fn hrv_curve(
         }
         // Tra due finestre di fila i punti distano 5 minuti, con un secondo di margine.
         // Sotto i 5 minuti di grafico ogni finestra è un tratto a sé.
-        let broken = short
-            || before.is_none_or(|b| at - b > 301 * SECOND || touches(gaps, b, at));
+        let broken = short || before.is_none_or(|b| at - b > 301 * SECOND || touches(gaps, b, at));
         if broken {
             tracts.push(Vec::new());
         }

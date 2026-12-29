@@ -185,6 +185,18 @@ fn session_chart(
 }
 
 #[tauri::command(async)]
+fn session_average(
+    library: State<Library>,
+    colonne: usize,
+    valore: Metric,
+    filtrati: bool,
+    secondi: u32,
+    finestre: usize,
+) -> Result<Chart, String> {
+    library.average(colonne, valore, filtrati, secondi, finestre)
+}
+
+#[tauri::command(async)]
 fn close_session(library: State<Library>) {
     library.close();
 }
@@ -320,6 +332,7 @@ fn main() {
             open_session,
             open_last,
             session_chart,
+            session_average,
             close_session,
             reveal_session,
             reveal_sessions_folder,

@@ -1116,11 +1116,7 @@ fn un_tratto_non_valido_mai_chiuso_resta_senza_media() {
     night.summary.end_ns = None;
     night.last_ns = Some(start + 2 * SECOND);
     night.hr = (0..3).map(|i| point(&night, i, 60.0, 1)).collect();
-    night.events = vec![event(
-        start + SECOND,
-        "invalid_data_start",
-        "reason=noise",
-    )];
+    night.events = vec![event(start + SECOND, "invalid_data_start", "reason=noise")];
     let media = average(&night, 600, Metric::Rmssd, true, 60, 3)
         .media
         .unwrap();
