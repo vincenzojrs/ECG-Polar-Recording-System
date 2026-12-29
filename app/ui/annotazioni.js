@@ -15,6 +15,7 @@
   let pristine = EMPTY; // il modulo com'era prima di scriverci
   let failed = ""; // il salvataggio non riuscito, mostrato in testa
   let busy = false;
+  let pending = null; // la sessione di cui si aspetta la risposta a un salvataggio
   let chart = null;
   let chartFailed = false;
   let asked = 0;
@@ -23,6 +24,8 @@
   const values = () => Object.fromEntries(FIELDS.map((name) => [name, $(`ann-${name}`).value]));
   const same = (a, b) => FIELDS.every((name) => a[name] === b[name]);
   const dirty = () => Boolean(detail) && !same(values(), pristine);
+  // Fino alla risposta il modulo non cambia: ciò che si vede è ciò che si sta salvando.
+  const locked = () => pending !== null && pending === detail;
   const active = () => !$("area-postprocessing").hidden && !$("ann-vista").hidden;
 
   function message(id, content) {
@@ -48,6 +51,9 @@
     const blocked = detail?.non_annotabile ?? "";
     message("ann-bloccata", blocked);
     $("ann-form").hidden = Boolean(blocked);
+    // Sola lettura e non spenti: il focus resta dov'è.
+    for (const name of ["inizio", "fine", "nota"]) $(`ann-${name}`).readOnly = locked();
+    for (const option of $("ann-tipo").options) option.disabled = locked() && !option.selected;
   }
 
   function heading() {
@@ -124,6 +130,7 @@
   }
 
   async function edit(row) {
+    if (locked()) return;
     // La riga già nel modulo non si ricarica: ciò che si è scritto resta.
     if (row.id !== editing) {
       if (!(await confirmLeave())) return;
@@ -152,23 +159,18 @@
     const sent = values();
     const id = editing;
     message("ann-errore", "");
+    pending = target;
+    renderForm();
     try {
       const list = await invoke("save_session_annotation", { chiave: target.chiave, id, ...sent });
-      const known = new Set(target.annotazioni.map((row) => row.id));
+      pending = null;
       removing = null;
       if (!apply(target, list)) return;
-      // Ciò che si è scritto nel frattempo resta nel modulo.
-      const untouched = same(values(), sent) && editing === id;
-      failed = "";
-      if (untouched) fill(null);
-      else {
-        editing = id ?? list.find((row) => !known.has(row.id))?.id ?? null;
-        pristine = sent;
-        renderForm();
-      }
+      fill(null);
       window.areaPost.render();
-      if (untouched) (id === null ? $("ann-inizio") : rowButton(id, "modifica"))?.focus();
+      (id === null ? $("ann-inizio") : rowButton(id, "modifica"))?.focus();
     } catch (error) {
+      pending = null;
       if (target !== detail) return;
       const text = String(error);
       failed = text.startsWith(WRITE_FAILED) ? text : "";
@@ -278,6 +280,7 @@
 
   $("ann-form").addEventListener("submit", save);
   $("ann-annulla").addEventListener("click", () => {
+    if (locked()) return;
     fill(null);
     window.areaPost.render();
     $("ann-inizio").focus();
@@ -287,13 +290,14 @@
   // Un clic scrive l'inizio e svuota la fine; un trascinamento riempie entrambi.
   window.consultazione.draggable(
     $("ann-grafico"),
-    () => (detail && !detail.non_annotabile ? chart : null),
+    () => (detail && !detail.non_annotabile && !locked() ? chart : null),
     (next) => {
       selection = next;
       draw();
     },
     (from, to) => {
-      if (!chart) return;
+      // Un trascinamento iniziato prima di "Salva" non scrive.
+      if (!chart || locked()) return;
       // Secondi interi, senza uscire dalla notte.
       const last = Math.floor(chart.a_ms / 1000);
       const clock = (second) => window.consultazione.clock(second * 1000, detail.fuso);
