@@ -1,0 +1,76 @@
+# Parità tra PolarPAP e PolarPAP 2.0 - PP-17
+
+## In parole semplici
+
+La nuova app (PolarPAP 2.0) fa quello che serve di PolarPAP, salvo le esclusioni scelte dal proprietario. Prima di passare mancano una notte vera registrata con la nuova app e la prova di copia e incolla. Il passaggio lo decide il proprietario.
+
+Il confronto è stato fatto il 2026-12-29 leggendo il codice delle due app (`Sources/` e `app/`), non usandole con la fascia. "Coperta" vuol dire che la funzione c'è nel codice della nuova app, non che sia stata provata in una notte vera.
+
+## Registrazione
+
+| Funzione di PolarPAP | PolarPAP 2.0 |
+|---|---|
+| Ricerca di 20 secondi, nome e dBm, collega e scollega | Coperta |
+| Stato, batteria, contatto, battito, ultimo R-R, ECG degli ultimi 10 secondi | Coperta |
+| Riconnessione dopo 3 secondi, ripetizione se la preparazione supera 35 secondi | Coperta |
+| Avvisi di ECG o battito mancanti e riconnessione se il battito si ferma | Coperta |
+| Avvio e stop, durata trascorsa, scelta della cartella | Coperta |
+| File `schema_version` 1: ECG, battito, R-R, HRV, eventi, orologio | Coperta. Il confronto automatico con i file prodotti dal codice Swift passa |
+| Mac tenuto sveglio, conferma in uscita a registrazione in corso | Coperta |
+| Eventi recenti | Coperta, in tabella |
+| Accesso alla cartella dal Finder | Coperta, con "Mostra nella cartella" |
+
+## Consultazione
+
+| Funzione di PolarPAP | PolarPAP 2.0 |
+|---|---|
+| Aprire una sessione o la cartella che le contiene | Coperta, anche da ZIP |
+| Elenco con inizio, durata e stato | Coperta |
+| Battito medio, interruzioni e tempo totale | Coperta, nella sessione aperta |
+| Grafici di ECG, R-R, battito e HRV, grezza o filtrata | Coperta |
+| Zoom trascinando, durate fisse, avanti e indietro, ritorno alla notte intera | Coperta. Il cursore di posizione e il menu del tasto destro sono sostituiti da Maiusc e trascinamento, "Annulla zoom" ed Esc |
+| Campioni ECG originali fino a 30 secondi | Coperta |
+| Finestre HRV con copertura e R-R segnalati | Coperta. I quattro valori in evidenza sono sostituiti dalla tabella e dal cursore |
+| Eventi della sessione | Coperta, in "Eventi, annotazioni e anomalie" |
+
+## Orario
+
+| Funzione di PolarPAP | PolarPAP 2.0 |
+|---|---|
+| Copia con orario spostato di una sessione salvata | Diversa per scelta (PP-25): "Esporta" crea un pacchetto ZIP con lo scarto applicato, non una cartella |
+| Anteprima di inizio e fine | Coperta |
+| Filtro facoltativo degli R-R che tornano indietro | Coperta, in "Esporta" |
+| Originale invariato | Coperta |
+
+La nuova app sa anche creare la copia in una cartella `_shifted` allo stop della registrazione, con lo scarto impostato prima.
+
+## Escluse per scelta del proprietario
+
+Decise il 2026-12-29.
+
+| Funzione di PolarPAP | Cosa resta nella nuova app |
+|---|---|
+| Elenco dei file di una sessione, con dimensioni e apertura del singolo file | "Mostra nella cartella" |
+| Nuovo inizio scritto come data e ora nello Shift | Scarto in verso, ore, minuti e secondi |
+| Battito medio e numero di file nelle righe dell'elenco | Battito medio nella sessione aperta |
+| Cmd+R per avviare e fermare la registrazione | I pulsanti. In PolarPAP Cmd+R ferma la registrazione senza chiedere conferma |
+
+Non è una funzione per chi usa l'app, e non è stata riportata, l'opzione di riga di comando `--hardware-test`, usata per provare PolarPAP con la fascia.
+
+## Da provare prima del passaggio
+
+1. **Copia e incolla**
+   In parole semplici: nei campi di testo potrebbero non funzionare.
+   La nuova app non ha il menu Modifica di macOS (`app/src-tauri/src/main.rs`), che di norma attiva Cmd+C, Cmd+V e Cmd+A. È un sospetto dal codice, non provato. Prova: con una sessione aperta, "Annota", scrivi nel campo "Nota", copia e incolla.
+
+2. **Notte vera**
+   In parole semplici: una notte registrata con la nuova app, controllata e letta da Sleep Guardian.
+   - Chiudi PolarPAP e le altre app che usano la fascia.
+   - Compila e avvia la nuova app come in [`app/README.md`](../app/README.md), registra la notte e ferma.
+   - Dalla radice: `python3 Tests/validate_session.py <cartella della sessione>` non deve dare errori.
+   - In Consultazione apri la sessione, premi "Esporta" e importa il file in Sleep Guardian.
+   - Riporta nella issue solo l'esito. Nessun file, dato o percorso della notte va nella repository o nella issue.
+
+## Il passaggio
+
+Lo decide il proprietario dopo le due prove. La rimozione dell'app Swift non fa parte di questo ticket: `Tests/golden.command` usa il suo codice per produrre i file di riferimento, e `build.command`, `test.command` e `benchmark.command` la compilano o la misurano.

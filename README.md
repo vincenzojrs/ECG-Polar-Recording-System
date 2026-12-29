@@ -2,6 +2,13 @@
 
 Native Apple Silicon macOS software for recording and exploring cardiac signals from a Polar H10.
 
+This repository holds two apps that write the same session format (`schema_version` 1):
+
+- **PolarPAP** (Swift, repository root) is the app in use today. This README describes it.
+- **PolarPAP 2.0** (Tauri, [`app/`](app/README.md), Italian interface) is meant to replace it and is still being validated. It adds noise detection and automatic stop, annotations, moving averages, suggested anomalies, ZIP export for Sleep Guardian, and reading sessions from ZIP archives. Its Windows build is compiled in CI but untested.
+
+What the new app covers, what was deliberately left out and what remains to be tested is listed in [`docs/parita.md`](docs/parita.md) (Italian).
+
 ## Features
 
 - Connects to a Polar H10 over Bluetooth and shows connection state, contact, battery, heart rate, latest R–R interval, and a live ECG preview.
