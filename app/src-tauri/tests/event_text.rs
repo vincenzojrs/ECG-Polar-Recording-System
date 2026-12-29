@@ -134,7 +134,7 @@ fn gli_eventi_tecnici_hanno_titolo_e_dettaglio() {
         ),
         (
             "Connection setup timed out; retrying.",
-            "Preparazione non completata in tempo",
+            "ECG non pronto in tempo: collegamento da rifare",
         ),
         (
             "Unsupported/truncated ECG frame (expected Polar raw type 0)",

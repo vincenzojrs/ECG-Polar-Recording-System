@@ -56,7 +56,9 @@ pub fn reason(detail: &str) -> Option<String> {
         "Polar ECG service missing. Check that this is an H10 with current firmware." => {
             "Servizio ECG Polar assente"
         }
-        "Connection setup timed out; retrying." => "Preparazione non completata in tempo",
+        "Connection setup timed out; retrying." => {
+            "ECG non pronto in tempo: collegamento da rifare"
+        }
         "Unsupported/truncated ECG frame (expected Polar raw type 0)" => {
             "Pacchetto ECG non leggibile"
         }

@@ -43,7 +43,7 @@ Prima di iniziare chiudi PolarPAP e le altre app che usano la fascia. Indossa la
 9. Staccala di nuovo e aspetta 16 minuti: la sessione si chiude da sola, compare "Registrazione chiusa automaticamente", l'app non si ricollega e il Mac può andare in stop.
 10. In `000_events.csv` (o nel file dell'ora corrispondente) devono esserci `invalid_data_start`, `invalid_data_end` e `auto_stop`.
 
-11. Negli "Eventi recenti" e, dopo lo stop, in Consultazione ogni riga ha un nome e, dove serve, un motivo in italiano: nessun "Avviso tecnico". Allontanandoti compare il collegamento perso con il motivo (per esempio "La fascia si è disconnessa"); spegnendo il Bluetooth segue "Stato del Bluetooth", "Spento". In `000_events.csv` il `detail` di `disconnected` è in inglese (per esempio `The strap disconnected`).
+11. Negli "Eventi recenti" e, dopo lo stop, in Consultazione ogni riga ha un nome e, dove serve, un motivo in italiano: nessun "Avviso tecnico". Allontanandoti, negli "Eventi recenti" compare "Fascia scollegata" con il motivo (per esempio "La fascia si è disconnessa"); in Consultazione lo stesso motivo apre la riga "Interruzione" ("La fascia si è disconnessa. 2 min 30 s, fascia ricollegata da sola"); spegnendo il Bluetooth segue "Stato del Bluetooth", "Spento". In `000_events.csv` il `detail` di `disconnected` è in inglese (per esempio `The strap disconnected`).
 
 ## Prova della cartella e del conteggio
 

@@ -1,6 +1,7 @@
 //! La tabella unica di Consultazione: eventi, annotazioni e anomalie in ordine di ora.
 
 use crate::anomalies::Signal;
+use crate::event_text;
 use crate::night::Night;
 use crate::sessions::State;
 use crate::view::{self, Annotazione, Anomalia};
@@ -194,6 +195,9 @@ fn events(night: &Night) -> Vec<Voce> {
             (None, Some(_)) => "Fascia non ricollegata".into(),
             _ => "Fine non nota".into(),
         };
+        if let Some(why) = event_text::reason(&s.open.detail) {
+            found.dettaglio = format!("{}. {}", why.trim_end_matches('.'), found.dettaglio);
+        }
         rows.push(found);
     }
     // Il rumore ha una riga sua, con gli orari veri e lo stesso testo scritto o no.

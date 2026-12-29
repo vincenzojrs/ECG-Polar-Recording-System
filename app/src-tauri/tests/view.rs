@@ -667,8 +667,6 @@ fn eventi_con_nomi_e_dettagli_in_italiano() {
         ),
         event(t("03:03:00"), "synthetic_unknown", "x"),
         event(t("03:04:00"), "bluetooth_state", "4"),
-        event(t("03:05:00"), "disconnected", "The strap disconnected"),
-        event(t("03:06:00"), "connected", "Polar H10 finta; segment=3"),
         event(
             t("05:00:00"),
             "invalid_data_start",
@@ -699,8 +697,6 @@ fn eventi_con_nomi_e_dettagli_in_italiano() {
             "03:02:00 | ECG mancante | Nessun ECG da più di 3 secondi",
             "03:03:00 | Avviso tecnico | ",
             "03:04:00 | Stato del Bluetooth | Spento",
-            "03:05:00 | Collegamento perso | La fascia si è disconnessa. Riconnessione automatica avviata",
-            "03:06:00 | Ricollegata | Interruzione di 1 min 0 s",
             "05:00:00 | Segnale non valido | Segnale piatto",
             "05:56:20 | Tratto non valido fino alla chiusura | ",
             "05:56:20 | Fine | Fermata a mano, sessione completata",

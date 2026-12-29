@@ -395,9 +395,6 @@ pub(crate) fn events(night: &Night) -> Vec<Evento> {
                     }
                     lost.get_or_insert(e.ns);
                     detail = "Riconnessione automatica avviata".into();
-                    if let Some(why) = event_text::reason(&e.detail) {
-                        detail = format!("{}. {detail}", why.trim_end_matches('.'));
-                    }
                     "Collegamento perso"
                 }
                 "connected" => {

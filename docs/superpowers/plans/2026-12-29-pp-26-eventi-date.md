@@ -42,13 +42,13 @@
 | `Polar measurement command timed out. Disconnect and retry.` | Il comando ECG non ha avuto risposta |
 | `Polar ECG command rejected. Close other sensor apps and reconnect.` | Comando ECG rifiutato: chiudi le altre app che usano la fascia |
 | `Polar ECG service missing. Check that this is an H10 with current firmware.` | Servizio ECG Polar assente |
-| `Connection setup timed out; retrying.` | Preparazione non completata in tempo |
+| `Connection setup timed out; retrying.` | ECG non pronto in tempo: collegamento da rifare |
 | `Unsupported/truncated ECG frame (expected Polar raw type 0)` | Pacchetto ECG non leggibile |
 | `Truncated HR packet` | Pacchetto del battito non leggibile |
 
 - Un testo diverso da questi (per esempio il motivo di macOS in una notte registrata con PolarPAP) si mostra com'è scritto, in inglese.
 - Il solo `Disconnected` delle notti già registrate non aggiunge nulla.
-- In Consultazione "Collegamento perso" mostra "<motivo>. Riconnessione automatica avviata".
+- In Consultazione la riga "Interruzione" antepone il motivo: "<motivo>. 2 min 30 s, fascia ricollegata da sola", e allo stesso modo con "Fascia non ricollegata" e "Fine non nota".
 
 ## Limiti
 
@@ -66,12 +66,12 @@
 
 ## Attività 1: testi degli eventi
 
-**File:** nuovo `app/src-tauri/src/event_text.rs` e riga in `lib.rs`; `view.rs` (`events`), `ble.rs` (`Event`, `event_text`), `app/ui/app.js` (`events`). Test: `app/src-tauri/tests/event_text.rs`, `tests/view.rs`.
+**File:** nuovo `app/src-tauri/src/event_text.rs` e riga in `lib.rs`; `view.rs` (`events`), `log.rs` (`events`), `ble.rs` (`Event`, `event_text`), `app/ui/app.js` (`events`). Test: `app/src-tauri/tests/event_text.rs`, `tests/view.rs`, `tests/log.rs`.
 
 **Interfaccia:** `pub fn technical(name: &str, detail: &str) -> Option<(&'static str, String)>` (titolo, dettaglio) per gli undici eventi; `pub fn reason(detail: &str) -> Option<String>` per la seconda tabella, `None` per vuoto e `Disconnected`. `Event` in `ble.rs` riceve `titolo: Option<&'static str>`; la pagina usa `e.titolo ?? EVENTS[e.nome] ?? "Avviso tecnico"`.
 
 - [ ] Test `gli_eventi_tecnici_hanno_titolo_e_dettaglio`: le righe delle due tabelle, i casi malformati, un nome sconosciuto che dà `None`. Verificare che fallisca.
-- [ ] In `tests/view.rs`: la riga `03:02:00` che oggi attende "Avviso tecnico" resta tale solo se il nome è sconosciuto; aggiungere righe per due eventi tecnici e per un `disconnected` con motivo. Verificare che fallisca.
+- [ ] In `tests/view.rs`: la riga `03:02:00` che oggi attende "Avviso tecnico" resta tale solo se il nome è sconosciuto; aggiungere righe per due eventi tecnici. In `tests/log.rs`: la riga "Interruzione" con un motivo noto e con `Disconnected`. Verificare che fallisca.
 - [ ] Scrivere il codice minimo, `cargo test --locked` verde, commit.
 
 ## Attività 2: motivo della disconnessione
