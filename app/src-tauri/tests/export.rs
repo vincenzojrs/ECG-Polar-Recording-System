@@ -221,3 +221,25 @@ fn fallimento_a_meta_nessun_residuo() {
     assert_eq!(files(&folder), before);
     assert_eq!(library.exported_path(&key), None);
 }
+
+#[test]
+fn da_zip_le_annotazioni_illeggibili_si_dicono() {
+    let temp = TempDir::new();
+    let folder = session(&temp.0, 1);
+    let illegible = |annotations: &str, archive: &str| {
+        let path = temp.0.join(archive);
+        let mut zip = ZipWriter::new(File::create(&path).unwrap());
+        fs::write(folder.join("annotations.csv"), annotations).unwrap();
+        for (name, data) in files(&folder) {
+            zip.start_file(name, SimpleFileOptions::default()).unwrap();
+            zip.write_all(&data).unwrap();
+        }
+        zip.finish().unwrap();
+        let library = Library::default();
+        let id = library.list(&path, None).unwrap().sessioni[0].id;
+        library.open(id).unwrap().annotazioni_illeggibili
+    };
+    assert!(illegible("rotto\n", "rotto.zip"));
+    let header = "start_unix_ns,type,end_unix_ns,value,quality,segment\n";
+    assert!(!illegible(header, "sano.zip"));
+}

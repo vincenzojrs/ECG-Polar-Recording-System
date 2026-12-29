@@ -3,7 +3,7 @@
 use crate::night::{Night, Note, Point};
 use crate::sessions::{State, Summary};
 use crate::source::Source;
-use crate::view::{kind, zoned};
+use crate::view::{kind, notes_illegible, zoned};
 use jiff::tz::TimeZone;
 use std::fs::{self, File};
 use std::io::{self, Write as _};
@@ -30,8 +30,7 @@ pub fn export(night: &Night, progress: &dyn Fn(u8)) -> Result<Vec<PathBuf>, Stri
     if summary.state == State::Interrupted {
         return Err(INTERRUPTED.into());
     }
-    let notes_lost = night.unreadable.iter().any(|f| f == "annotations.csv");
-    if notes_lost || night.annotations_partial {
+    if notes_illegible(night) {
         return Err(UNREADABLE_NOTES.into());
     }
     if night.unreadable.iter().any(|f| f.ends_with("_ecg.csv")) {
@@ -178,10 +177,13 @@ type Placed = (i64, Option<i64>, String);
 fn place(notes: &[Note], starts: &[i64]) -> Vec<Vec<Placed>> {
     let mut placed = vec![Vec::new(); starts.len()];
     for note in notes {
-        let mut text: String = note.text.chars().filter(|c| !c.is_control()).collect();
-        if text.trim().is_empty() {
-            text = kind(&note.kind);
-        }
+        let visible = |c: char| !c.is_control() && !c.is_whitespace();
+        let chosen = if note.text.chars().any(visible) {
+            note.text.clone()
+        } else {
+            kind(&note.kind)
+        };
+        let text: String = chosen.chars().filter(|c| !c.is_control()).collect();
         let begun = (0..starts.len()).filter(|&i| starts[i] <= note.start_ns);
         let home = begun.max_by_key(|&i| starts[i]).unwrap_or(0);
         let lasts = |from: i64| note.end_ns.map(|end| (end - from).max(0));

@@ -271,3 +271,10 @@ fn cambio_dell_ora_legale() {
     // I secondi restano quelli trascorsi, non quelli dell'orologio.
     assert_eq!(labels(&edf), [("+1.5", "", "dopo il cambio")]);
 }
+
+#[test]
+fn anche_il_tipo_perde_i_caratteri_di_controllo() {
+    let data = samples(START, 130, 130.0, 1);
+    let edf = one(&data, &[note(0.5, None, "altro\x14tipo\0", "\0")]);
+    assert_eq!(labels(&edf), [("+0.5", "", "altrotipo")]);
+}

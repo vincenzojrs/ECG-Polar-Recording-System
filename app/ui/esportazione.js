@@ -40,10 +40,10 @@
 
   function renderNotes() {
     const notes = detail.annotazioni;
-    const unreadable = detail.non_annotabile?.startsWith("annotations.csv");
+    const unreadable = detail.annotazioni_illeggibili;
     $("exp-incluse").className = unreadable ? "soft" : "big";
     text($("exp-incluse"), unreadable ? "non disponibile" : String(notes.length));
-    $("exp-vuoto").hidden = notes.length > 0 || Boolean(unreadable);
+    $("exp-vuoto").hidden = notes.length > 0 || unreadable;
     $("exp-box").hidden = notes.length === 0;
     $("exp-righe").replaceChildren(...notes.map((note) => {
       const tr = document.createElement("tr");
