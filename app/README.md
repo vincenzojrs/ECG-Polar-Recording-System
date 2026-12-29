@@ -1,6 +1,6 @@
 # PolarPAP 2.0 (in sviluppo)
 
-App Tauri che collega un Polar H10, mostra ECG, battito, contatto e batteria e registra negli stessi file di PolarPAP (`schema_version` 1). In Consultazione rilegge le sessioni registrate, da cartella o da archivio ZIP, senza modificare nessun file. In Postprocessing mostra la media mobile di battito, R-R e HRV sopra le curve originali. In Shift crea una copia di una sessione completata con l'orario corretto. PolarPAP (cartella principale della repository) resta in uso finché questa app non raggiunge la parità. Non è per diagnosi.
+App Tauri che collega un Polar H10, mostra ECG, battito, contatto e batteria e registra negli stessi file di PolarPAP (`schema_version` 1). In Consultazione rilegge le sessioni registrate, da cartella o da archivio ZIP, senza modificare nessun file. In Postprocessing mostra la media mobile di battito, R-R e HRV sopra le curve originali e permette di scrivere, correggere e togliere annotazioni. In Shift crea una copia di una sessione completata con l'orario corretto. PolarPAP (cartella principale della repository) resta in uso finché questa app non raggiunge la parità. Non è per diagnosi.
 
 La versione Windows si compila nei controlli automatici ma **non è provata**.
 
@@ -104,6 +104,27 @@ La copia fatta allo stop sposta tutti gli orari e non filtra gli R-R. Se la copi
 
 La media è centrata. Per battito e R-R è la media semplice dei punti entro metà ampiezza, presi solo dallo stesso tratto, che finisce a un cambio di collegamento, dopo più di 4 s senza punti o a un tratto non valido; ai bordi la finestra si accorcia. Per l'HRV è la media della finestra di 5 minuti e di quelle accanto (1 o 2 per lato); una finestra che tocca un tratto non valido non ha media.
 
+## Prova delle annotazioni
+
+1. Apri in Consultazione una sessione completata, vai in "Eventi e annotazioni" e premi "Modifica in Postprocessing" (oppure scegli "Postprocessing" e "Annotazioni").
+2. Fai un clic sul grafico: si riempie "Inizio". Trascina: si riempiono "Inizio" e "Fine". Scrivi una nota e salva, con il pulsante o con Invio. Creane una anche scrivendo le ore a mano, senza fine.
+3. Con "Modifica" cambia solo la nota: le ore restano quelle. Con "Rimuovi" e "Conferma rimozione" togline una. Controlla la nota nei grafici di Consultazione e della media mobile.
+4. Chiudi la sessione e riaprila: l'elenco è quello di prima.
+5. Con del testo nel modulo premi "Chiudi sessione", oppure apri un'altra sessione: l'app chiede conferma.
+6. Crea in Shift una copia con un nuovo orario e aprila: le annotazioni sono spostate.
+7. Con uno ZIP e con una sessione interrotta "Annotazioni" è spento.
+
+Le annotazioni stanno in `annotations.csv`, nella cartella della sessione (`start_unix_ns,type,end_unix_ns,value,quality,segment`). `end_unix_ns` vuoto vuol dire un istante; in un intervallo la fine è esclusa. `value` è la nota, `segment` il collegamento dell'ultimo dato registrato fino all'inizio.
+
+| Colonna | Valore | A video |
+|---|---|---|
+| `type` | `awakening` | Risveglio |
+| `type` | `movement` | Movimento |
+| `type` | `manual` | Nota (anche le annotazioni di "Segna adesso") |
+| `quality` | `manual` | Origine "Manuale": si può modificare e togliere |
+
+Le righe con un'altra `quality` si vedono come "Tratto automatico", non si modificano e vengono riscritte identiche, anche con un tipo sconosciuto.
+
 ## Limiti
 
 Uguali a PolarPAP:
@@ -115,6 +136,9 @@ Uguali a PolarPAP:
 
 Solo di questa app:
 
+- Il testo scritto nel modulo di un'annotazione e non salvato si perde uscendo dall'app, senza domande.
+- L'app non scrive `annotations.csv` se è illeggibile (anche per una riga finale incompleta o un'intestazione diversa) o se è cambiato sul disco dopo l'apertura: in questo caso va riaperta la sessione.
+- Nella notte del ritorno all'ora solare, un'annotazione scritta o scelta dal grafico nell'ora ripetuta vale la prima volta.
 - Il tratto "Dati non validi" è scritto quando l'app se ne accorge, circa 5 s dopo l'inizio reale: in Postprocessing quei secondi entrano nella media. Anche la fine è scritta circa 5 s dopo, quindi circa 5 s di segnale buono ne restano esclusi.
 - In Postprocessing non si ingrandisce un intervallo e l'ECG non si smussa. Le ampiezze scelte non si ricordano tra un avvio e l'altro.
 - I grafici sono ridotti alle colonne disponibili quando si calcolano: allargando molto la finestra si ridisegnano gli stessi punti, fino a un nuovo cambio di scelta.
