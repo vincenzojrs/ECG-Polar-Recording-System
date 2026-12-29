@@ -4,10 +4,11 @@
 mod ble;
 
 use ble::{App, Snapshot};
-use polarpap::library::Library;
+use polarpap::anomalies::Signal;
+use polarpap::library::{Decision, Library};
 use polarpap::shift::Progress;
 use polarpap::shift_view::{self, Anteprima};
-use polarpap::view::{Annotazione, Chart, Detail, Listing, Metric};
+use polarpap::view::{Annotazione, Anomalie, Chart, Detail, Listing, Metric};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -236,6 +237,25 @@ fn remove_session_annotation(
     library.remove_annotation(&chiave, id)
 }
 
+/// Aprendole, il rumore mancante si scrive in `annotations.csv`.
+#[tauri::command(async)]
+fn session_anomalies(library: State<Library>, chiave: String) -> Result<Anomalie, String> {
+    library.anomalies(&chiave)
+}
+
+#[tauri::command(async)]
+fn decide_anomaly(
+    library: State<Library>,
+    chiave: String,
+    segnale: Signal,
+    inizio: String,
+    decisione: Decision,
+) -> Result<Anomalie, String> {
+    // Testo, non numero: in JavaScript i nanosecondi si perderebbero.
+    let start_ns = inizio.parse().map_err(|_| "Proposta non valida.")?;
+    library.decide(&chiave, segnale, start_ns, decisione)
+}
+
 // Shift: la copia della sessione aperta.
 
 /// `None` se non c'è una sessione aperta.
@@ -363,6 +383,8 @@ fn main() {
             reveal_sessions_folder,
             save_session_annotation,
             remove_session_annotation,
+            session_anomalies,
+            decide_anomaly,
             shift_preview,
             shift_create,
             shift_progress,

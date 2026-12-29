@@ -2,7 +2,7 @@
 //! i file eventi e l'intestazione degli altri CSV. Nessun file viene scritto.
 
 use crate::csv;
-use crate::session::{Stream, ANNOTATIONS_HEADER, STREAMS};
+use crate::session::{Stream, ANNOTATIONS_HEADER, ANOMALIES_HEADER, STREAMS};
 use crate::source::{open_zip, zip_error, zip_names, zip_read, Source, Zip, PASSWORD_ERROR};
 use jiff::tz::{Offset, TimeZone};
 use serde_json::Value;
@@ -332,10 +332,13 @@ fn zone(json: &Value) -> TimeZone {
     })
 }
 
-/// L'intestazione attesa per `annotations.csv` o `NNN_tipo.csv`; `None` per gli altri file.
+/// L'intestazione attesa per `annotations.csv`, `anomalies.csv` o `NNN_tipo.csv`; `None` per gli altri file.
 fn header(file: &str) -> Option<&'static str> {
     if file == "annotations.csv" {
         return Some(ANNOTATIONS_HEADER);
+    }
+    if file == "anomalies.csv" {
+        return Some(ANOMALIES_HEADER);
     }
     let (hour, kind) = file.strip_suffix(".csv")?.split_once('_')?;
     let hour_ok = !hour.is_empty() && hour.bytes().all(|b| b.is_ascii_digit());

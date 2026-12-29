@@ -1,7 +1,7 @@
 //! Una notte registrata, letta per intero in memoria. Nessun file viene scritto.
 
 use crate::csv;
-use crate::session::{Stream, ANNOTATIONS_HEADER, STREAMS};
+use crate::session::{Stream, ANNOTATIONS_HEADER, ANOMALIES_HEADER, STREAMS};
 use crate::sessions::{read_events, stream, State, Summary};
 use crate::source::Source;
 use std::collections::BTreeSet;
@@ -15,6 +15,7 @@ const BUCKET_NS: i64 = 100_000_000;
 /// Pochi, per non togliere tutto il processore a una registrazione in corso.
 const THREADS: usize = 4;
 const ANNOTATIONS: &str = "annotations.csv";
+const ANOMALIES: &str = "anomalies.csv";
 const MAX_ECG_LINE: u64 = 4096;
 /// Righe ECG per blocco dell'indice, circa 8 secondi.
 const BLOCK_ROWS: usize = 1000;
@@ -133,6 +134,11 @@ pub struct Night {
     pub annotations_file: Option<Vec<u8>>,
     /// Riscrivendo il file si perderebbe qualcosa: intestazione diversa o righe troncate.
     pub annotations_partial: bool,
+    /// Le anomalie scartate, tipo e inizio, con le righe di tipo sconosciuto.
+    pub discarded: Vec<(String, i64)>,
+    /// `anomalies.csv`, come `annotations_file`.
+    pub discarded_file: Option<Vec<u8>>,
+    pub discarded_partial: bool,
     pub unreadable: Vec<String>,
     /// L'ora più recente scritta in un file qualsiasi.
     pub last_ns: Option<i64>,
@@ -152,6 +158,9 @@ struct Part {
     annotations: Vec<Note>,
     annotations_file: Option<Vec<u8>>,
     annotations_partial: bool,
+    discarded: Vec<(String, i64)>,
+    discarded_file: Option<Vec<u8>>,
+    discarded_partial: bool,
     last_ns: Option<i64>,
 }
 
@@ -188,7 +197,7 @@ type Row = fn(&[&str], &mut Part) -> io::Result<()>;
 
 struct Job {
     name: String,
-    /// Ora e tipo di `NNN_tipo.csv`; `None` per le annotazioni.
+    /// Ora e tipo di `NNN_tipo.csv`; `None` per annotazioni e scartate.
     stream: Option<(u64, usize)>,
 }
 
@@ -203,7 +212,8 @@ impl Night {
             .into_iter()
             .filter_map(|name| {
                 let stream = stream(&name);
-                (stream.is_some() || name == ANNOTATIONS).then_some(Job { name, stream })
+                let decided = name == ANNOTATIONS || name == ANOMALIES;
+                (stream.is_some() || decided).then_some(Job { name, stream })
             })
             .collect();
         let found: BTreeSet<(u64, usize)> = jobs.iter().filter_map(|j| j.stream).collect();
@@ -304,6 +314,9 @@ impl Night {
             all.annotations.extend(part.annotations);
             all.annotations_file = all.annotations_file.take().or(part.annotations_file);
             all.annotations_partial |= part.annotations_partial;
+            all.discarded.extend(part.discarded);
+            all.discarded_file = all.discarded_file.take().or(part.discarded_file);
+            all.discarded_partial |= part.discarded_partial;
             all.last_ns = all.last_ns.max(part.last_ns);
             if let Some((hour, _)) = *stream {
                 hrv.push((hour, part.hrv));
@@ -348,6 +361,9 @@ impl Night {
             annotations: all.annotations,
             annotations_file: all.annotations_file,
             annotations_partial: all.annotations_partial,
+            discarded: all.discarded,
+            discarded_file: all.discarded_file,
+            discarded_partial: all.discarded_partial,
             unreadable,
             last_ns: all.last_ns,
             lost,
@@ -413,7 +429,10 @@ fn optional<T: FromStr>(field: &str) -> io::Result<Option<T>> {
 fn read_file(source: &Source, job: &Job, part: &mut Part) -> io::Result<()> {
     let name = &job.name;
     let Some((_, kind)) = job.stream else {
-        return read_annotations(source, name, part);
+        return match name.as_str() {
+            ANOMALIES => read_anomalies(source, name, part),
+            _ => read_annotations(source, name, part),
+        };
     };
     if kind == Stream::Ecg as usize {
         let stamp = source.stamp(name)?;
@@ -575,6 +594,21 @@ fn read_annotations(source: &Source, name: &str, part: &mut Part) -> io::Result<
         || header != Some(ANNOTATIONS_HEADER.as_bytes());
     drop(written);
     part.annotations_file = Some(content);
+    Ok(())
+}
+
+fn read_anomalies(source: &Source, name: &str, part: &mut Part) -> io::Result<()> {
+    let columns = ["start_unix_ns", "type"];
+    let mut content = Vec::new();
+    source.read(name, &mut |input| input.read_to_end(&mut content).map(drop))?;
+    let open = csv::table(&mut content.as_slice(), name, &columns, &mut |f| {
+        part.discarded.push((f[1].into(), parse(f[0])?));
+        Ok(())
+    })?;
+    part.discarded_partial = open
+        || !matches!(content.last(), Some(b'\n' | b'\r'))
+        || records(&content).next() != Some(ANOMALIES_HEADER.as_bytes());
+    part.discarded_file = Some(content);
     Ok(())
 }
 

@@ -1,5 +1,6 @@
 //! Ciò che la pagina disegna di una notte: intervalli, curve ridotte, tabelle e testi.
 
+use crate::anomalies::{find, Signal};
 use crate::night::{Bucket, EventRow, Night, Note, Point};
 use crate::sessions::{State, Summary};
 use crate::source::Source;
@@ -348,8 +349,7 @@ fn events(night: &Night) -> Vec<Evento> {
                     "Ricollegata"
                 }
                 "invalid_data_start" => {
-                    let reason = e.detail.strip_prefix("reason=");
-                    let reason = reason.and_then(|r| r.split(';').next()).unwrap_or_default();
+                    let reason = reason(e);
                     detail = match reason {
                         "noise" => "Rumore",
                         "no_contact" => "Contatto assente",
@@ -384,6 +384,12 @@ fn events(night: &Night) -> Vec<Evento> {
             }
         })
         .collect()
+}
+
+/// Il motivo di un `invalid_data_start`.
+fn reason(event: &EventRow) -> &str {
+    let reason = event.detail.strip_prefix("reason=");
+    reason.and_then(|r| r.split(';').next()).unwrap_or_default()
 }
 
 #[derive(Serialize)]
@@ -483,6 +489,188 @@ pub(crate) fn not_annotatable(night: &Night) -> Option<&'static str> {
         Some("annotations.csv non si può leggere: non lo sovrascrivo.")
     } else {
         None
+    }
+}
+
+/// Perché sulle anomalie di questa sessione non si può decidere.
+pub(crate) fn not_decidable(night: &Night) -> Option<&'static str> {
+    if !matches!(night.summary.source, Source::Folder(_)) {
+        Some("Per decidere sulle anomalie estrai prima l'archivio.")
+    } else if night.summary.state == State::Interrupted {
+        Some("Anomalie non disponibili per una sessione interrotta.")
+    } else if let Some(reason) = not_annotatable(night) {
+        Some(reason)
+    } else {
+        anomalies_lost(night).then_some("anomalies.csv non si può leggere: non lo sovrascrivo.")
+    }
+}
+
+fn anomalies_lost(night: &Night) -> bool {
+    night.discarded_partial || night.unreadable.iter().any(|f| f == "anomalies.csv")
+}
+
+#[derive(Serialize)]
+pub struct Anomalie {
+    /// Da decidere e confermate, in ordine di ora.
+    pub proposte: Vec<Anomalia>,
+    pub scartate: Vec<Anomalia>,
+    pub rumore: Vec<Rumore>,
+    /// `None` se un file illeggibile non permette di saperlo.
+    pub da_decidere: Option<usize>,
+    pub confermate: Option<usize>,
+    pub tratti_rumore: usize,
+    pub rumore_totale: Option<String>,
+    pub sola_lettura: Option<String>,
+    /// Perché il rumore non è stato scritto.
+    pub errore: Option<String>,
+    pub annotazioni: Vec<Annotazione>,
+}
+
+#[derive(Serialize)]
+pub struct Anomalia {
+    pub segnale: Signal,
+    /// L'inizio in nanosecondi, come testo: la pagina lo rimanda identico.
+    pub inizio: String,
+    pub ora: String,
+    pub nome: &'static str,
+    pub valore: Option<String>,
+    pub mediana: Option<String>,
+    /// "Da decidere", "Confermata a mano" o "Scartata".
+    pub stato: &'static str,
+    /// Dove sta sul grafico, `[ms, valore]`; `None` se la regola non la propone.
+    pub punto: Option<[f64; 2]>,
+}
+
+#[derive(Serialize)]
+pub struct Rumore {
+    pub inizio: String,
+    pub fine: String,
+    pub durata: String,
+    pub origine: String,
+}
+
+/// I tratti di rumore segnati negli eventi. Senza sapere dove finisce, non c'è tratto.
+pub(crate) fn noise(night: &Night) -> Vec<(i64, i64)> {
+    spans(night, "invalid_data_start", "invalid_data_end")
+        .iter()
+        .filter(|s| reason(s.open) == "noise")
+        .filter_map(|s| Some((s.open.ns, s.end.filter(|&end| end > s.open.ns)?)))
+        .collect()
+}
+
+pub(crate) fn anomalies(night: &Night, error: Option<String>) -> Anomalie {
+    let zone = &night.summary.zone;
+    let confirmed = |n: &&Note| n.quality == "confirmed" && Signal::from_kind(&n.kind).is_some();
+    let mut confirmed: Vec<&Note> = night.annotations.iter().filter(confirmed).collect();
+    let mut discarded: Vec<(Signal, i64)> = night
+        .discarded
+        .iter()
+        .filter_map(|(kind, start)| Some((Signal::from_kind(kind)?, *start)))
+        .collect();
+    let unit = |signal| if signal == Signal::Hr { "bpm" } else { "ms" };
+    let item = |signal: Signal, start: i64, valore, mediana, punto| Anomalia {
+        segnale: signal,
+        inizio: start.to_string(),
+        ora: hms(zone, start),
+        nome: match signal {
+            Signal::Hr => "Battito",
+            Signal::Rr => "R-R",
+            Signal::Rmssd => "HRV - RMSSD",
+        },
+        valore,
+        mediana,
+        stato: "Da decidere",
+        punto,
+    };
+    // Di una riga del file restano solo i testi.
+    let written = |signal, start, note: &Note| {
+        let (valore, mediana) = match note.text.split_once(", mediana ") {
+            Some((valore, mediana)) => (Some(valore.into()), Some(mediana.into())),
+            None => (Some(note.text.clone()).filter(|t| !t.is_empty()), None),
+        };
+        item(signal, start, valore, mediana, None)
+    };
+    let (mut proposte, mut scartate) = (Vec::new(), Vec::new());
+    for p in find(night) {
+        let at = match (p.signal, p.end_ns) {
+            (Signal::Rmssd, Some(end)) => middle(p.start_ns, end),
+            _ => p.start_ns,
+        };
+        let text = |v: f64| Some(format!("{} {}", v.round(), unit(p.signal)));
+        let point = Some([(at / 1_000_000) as f64, p.value]);
+        let mut found = item(p.signal, p.start_ns, text(p.value), text(p.median), point);
+        let same = |n: &&Note| n.kind == p.signal.kind() && n.start_ns == p.start_ns;
+        let kept = confirmed.iter().position(same);
+        let gone = discarded.iter().position(|&d| d == (p.signal, p.start_ns));
+        if let Some(at) = gone {
+            discarded.remove(at);
+        }
+        if let Some(at) = kept {
+            confirmed.remove(at);
+            found.stato = "Confermata a mano";
+            proposte.push(found);
+        } else if gone.is_some() {
+            found.stato = "Scartata";
+            scartate.push(found);
+        } else {
+            proposte.push(found);
+        }
+    }
+    // Ciò che è scritto resta in tabella anche se la regola non lo propone più.
+    for note in confirmed {
+        if let Some(signal) = Signal::from_kind(&note.kind) {
+            let mut found = written(signal, note.start_ns, note);
+            found.stato = "Confermata a mano";
+            proposte.push(found);
+        }
+    }
+    for (signal, start) in discarded {
+        let mut found = item(signal, start, None, None, None);
+        found.stato = "Scartata";
+        scartate.push(found);
+    }
+    for list in [&mut proposte, &mut scartate] {
+        list.sort_by_key(|a| a.inizio.parse::<i64>().unwrap_or_default());
+    }
+
+    let mut tracts: Vec<(i64, Option<i64>, String)> = night
+        .annotations
+        .iter()
+        .filter(|n| n.kind == "noise")
+        .map(|n| (n.start_ns, n.end_ns, origin(&n.quality)))
+        .collect();
+    for (start, end) in noise(night) {
+        if !tracts.iter().any(|t| t.0 == start) {
+            tracts.push((start, Some(end), origin("automatic")));
+        }
+    }
+    tracts.sort_by_key(|t| t.0);
+    let lasts = |t: &(i64, Option<i64>, String)| t.1.map(|end| end.saturating_sub(t.0).max(0));
+    let total: i64 = tracts.iter().filter_map(lasts).sum();
+    let rumore: Vec<Rumore> = tracts
+        .iter()
+        .map(|t| Rumore {
+            inizio: hms(zone, t.0),
+            fine: t.1.map_or_else(|| "-".into(), |end| hms(zone, end)),
+            durata: lasts(t).map_or_else(|| "-".into(), duration),
+            origine: t.2.clone(),
+        })
+        .collect();
+
+    let notes_known =
+        !night.annotations_partial && !night.unreadable.iter().any(|f| f == "annotations.csv");
+    let waiting = proposte.iter().filter(|a| a.stato == "Da decidere").count();
+    Anomalie {
+        da_decidere: (notes_known && !anomalies_lost(night)).then_some(waiting),
+        confermate: notes_known.then_some(proposte.len() - waiting),
+        tratti_rumore: rumore.len(),
+        rumore_totale: (!rumore.is_empty()).then(|| duration(total)),
+        proposte,
+        scartate,
+        rumore,
+        sola_lettura: not_decidable(night).map(String::from),
+        errore: error,
+        annotazioni: notes(night),
     }
 }
 
@@ -1050,7 +1238,8 @@ fn marks(night: &Night, grid: &Grid) -> Vec<Segno> {
         );
     }
     for n in &night.annotations {
-        let text = if n.text.is_empty() {
+        // Sul grafico la nota; per anomalie e rumore il tipo, non il valore salvato.
+        let text = if n.text.is_empty() || matches!(n.quality.as_str(), "confirmed" | "automatic") {
             kind(&n.kind)
         } else {
             n.text.clone()
@@ -1079,6 +1268,10 @@ fn kind(kind: &str) -> String {
         "awakening" => "Risveglio".into(),
         "movement" => "Movimento".into(),
         "manual" => "Nota".into(),
+        "anomaly_hr" => "Anomalia battito".into(),
+        "anomaly_rr" => "Anomalia R-R".into(),
+        "anomaly_rmssd" => "Anomalia HRV".into(),
+        "noise" => "Rumore".into(),
         other => other.into(),
     }
 }
@@ -1087,6 +1280,8 @@ fn kind(kind: &str) -> String {
 fn origin(quality: &str) -> String {
     match quality {
         "manual" => "Manuale".into(),
+        "confirmed" => "Confermata a mano".into(),
+        "automatic" => "Automatico".into(),
         other => other.into(),
     }
 }

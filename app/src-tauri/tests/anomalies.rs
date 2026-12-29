@@ -2,11 +2,15 @@
 
 mod common;
 
-use common::{info, TempDir};
+use common::{info, read, TempDir};
 use polarpap::anomalies::{find, Proposal, Signal};
+use polarpap::library::{Decision, Library};
 use polarpap::night::Night;
 use polarpap::session::{SessionWriter, Stream};
 use polarpap::sessions::scan;
+use polarpap::view::{Anomalia, Anomalie, Detail};
+use std::fs;
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 const SECOND: i64 = 1_000_000_000;
@@ -264,4 +268,425 @@ fn mediana_zero_nessuna_proposta() {
         }
     });
     assert_eq!(list, []);
+}
+
+const HEADER: &str = "start_unix_ns,type,end_unix_ns,value,quality,segment\n";
+const DISCARDED: &str = "start_unix_ns,type\n";
+
+/// Dieci minuti di battito con un tratto a 80-82 a 300 s e un valore a 40 a 500 s.
+fn peaks(parent: &Path) -> PathBuf {
+    session(parent, 600, |w| {
+        beats(
+            w,
+            600,
+            &[(300, 80.0), (301, 82.0), (302, 81.0), (500, 40.0)],
+        )
+    })
+}
+
+fn open(folder: &Path) -> (Library, Detail) {
+    let library = Library::default();
+    let detail = library.open_path(folder).unwrap();
+    (library, detail)
+}
+
+/// Ora, stato, valore e mediana.
+fn rows(list: &[Anomalia]) -> Vec<(i64, &str, Option<&str>, Option<&str>)> {
+    list.iter()
+        .map(|a| {
+            let second = (a.inizio.parse::<i64>().unwrap() - START) / SECOND;
+            (second, a.stato, a.valore.as_deref(), a.mediana.as_deref())
+        })
+        .collect()
+}
+
+const HIGH: (i64, &str, Option<&str>, Option<&str>) =
+    (300, "Da decidere", Some("82 bpm"), Some("60 bpm"));
+const LOW: (i64, &str, Option<&str>, Option<&str>) =
+    (500, "Da decidere", Some("40 bpm"), Some("60 bpm"));
+
+fn decide(
+    library: &Library,
+    key: &str,
+    second: i64,
+    decision: Decision,
+) -> Result<Anomalie, String> {
+    library.decide(key, Signal::Hr, at(second), decision)
+}
+
+#[test]
+fn conferma_scrive_in_annotations() {
+    let temp = TempDir::new();
+    let folder = peaks(&temp.0);
+    let (library, detail) = open(&folder);
+    let key = &detail.chiave;
+    let found = library.anomalies(key).unwrap();
+    assert_eq!(rows(&found.proposte), [HIGH, LOW]);
+    assert_eq!(
+        (found.da_decidere, found.confermate, found.sola_lettura),
+        (Some(2), Some(0), None)
+    );
+    // Senza rumore, aprire lo strumento non crea file.
+    assert!(!folder.join("annotations.csv").exists());
+
+    decide(&library, key, 300, Decision::Confirm).unwrap();
+    let after = decide(&library, key, 500, Decision::Confirm).unwrap();
+    let written = format!(
+        "{HEADER}{},anomaly_hr,{},\"82 bpm, mediana 60 bpm\",confirmed,1\n{},anomaly_hr,,\"40 bpm, mediana 60 bpm\",confirmed,1\n",
+        at(300),
+        at(302) + 1,
+        at(500)
+    );
+    assert_eq!(read(&folder, "annotations.csv"), written);
+    assert_eq!((after.da_decidere, after.confermate), (Some(0), Some(2)));
+    let note = &after.annotazioni[0];
+    assert_eq!(
+        (&*note.tipo, &*note.origine, note.modificabile),
+        ("Anomalia battito", "Confermata a mano", false)
+    );
+    assert!(!folder.join("anomalies.csv").exists());
+
+    // Confermare di nuovo non duplica; per scartare prima si annulla.
+    decide(&library, key, 300, Decision::Confirm).unwrap();
+    assert!(decide(&library, key, 300, Decision::Discard).is_err());
+    assert!(decide(&library, key, 100, Decision::Confirm).is_err());
+    assert_eq!(read(&folder, "annotations.csv"), written);
+    let (library, detail) = open(&folder);
+    let found = library.anomalies(&detail.chiave).unwrap();
+    let states: Vec<_> = found.proposte.iter().map(|a| a.stato).collect();
+    assert_eq!(states, ["Confermata a mano"; 2]);
+}
+
+#[test]
+fn scarto_scrive_solo_anomalies_e_non_ricompare() {
+    let temp = TempDir::new();
+    let folder = peaks(&temp.0);
+    let (library, detail) = open(&folder);
+    let after = decide(&library, &detail.chiave, 300, Decision::Discard).unwrap();
+    assert_eq!(rows(&after.proposte), [LOW]);
+    let gone = [(300, "Scartata", Some("82 bpm"), Some("60 bpm"))];
+    assert_eq!(rows(&after.scartate), gone);
+    assert_eq!(
+        read(&folder, "anomalies.csv"),
+        format!("{DISCARDED}{},anomaly_hr\n", at(300))
+    );
+    assert!(!folder.join("annotations.csv").exists());
+    decide(&library, &detail.chiave, 300, Decision::Discard).unwrap();
+    assert!(decide(&library, &detail.chiave, 300, Decision::Confirm).is_err());
+
+    let (library, detail) = open(&folder);
+    let found = library.anomalies(&detail.chiave).unwrap();
+    assert_eq!(rows(&found.proposte), [LOW]);
+    assert_eq!(rows(&found.scartate), gone);
+    assert_eq!(found.da_decidere, Some(1));
+}
+
+#[test]
+fn annulla_conferma_e_scarto() {
+    let temp = TempDir::new();
+    let folder = peaks(&temp.0);
+    let (library, detail) = open(&folder);
+    let key = &detail.chiave;
+    decide(&library, key, 300, Decision::Confirm).unwrap();
+    decide(&library, key, 500, Decision::Discard).unwrap();
+    decide(&library, key, 300, Decision::Undo).unwrap();
+    let after = decide(&library, key, 500, Decision::Undo).unwrap();
+    assert_eq!(rows(&after.proposte), [HIGH, LOW]);
+    assert!(after.scartate.is_empty());
+    assert_eq!(read(&folder, "annotations.csv"), HEADER);
+    assert_eq!(read(&folder, "anomalies.csv"), DISCARDED);
+    // Senza una decisione non c'è nulla da annullare.
+    decide(&library, key, 300, Decision::Undo).unwrap();
+}
+
+/// Venti minuti con rumore tra 100 e 520 s, poi contatto assente e segnale piatto.
+fn noisy(parent: &Path) -> PathBuf {
+    session(parent, 1200, |w| {
+        for (from, to, reason) in [
+            (100, 520, "noise"),
+            (600, 700, "no_contact"),
+            (800, 900, "flat"),
+        ] {
+            let detail = format!("reason={reason}; since_unix_ns={}", at(from - 5));
+            w.event(at(from), "invalid_data_start", &detail).unwrap();
+            w.event(at(to), "invalid_data_end", "").unwrap();
+        }
+    })
+}
+
+#[test]
+fn rumore_scritto_una_volta() {
+    let temp = TempDir::new();
+    let folder = noisy(&temp.0);
+    let (library, detail) = open(&folder);
+    // Aprire la sessione non scrive.
+    assert!(!folder.join("annotations.csv").exists());
+    let found = library.anomalies(&detail.chiave).unwrap();
+    let written = format!("{HEADER}{},noise,{},\"\",automatic,1\n", at(100), at(520));
+    assert_eq!(read(&folder, "annotations.csv"), written);
+    let noise: Vec<_> = found
+        .rumore
+        .iter()
+        .map(|r| (&*r.durata, &*r.origine))
+        .collect();
+    assert_eq!(noise, [("7 min 0 s", "Automatico")]);
+    assert_eq!(found.tratti_rumore, 1);
+    assert_eq!(found.rumore_totale.as_deref(), Some("7 min 0 s"));
+    let note = &found.annotazioni[0];
+    assert_eq!((&*note.tipo, &*note.origine), ("Rumore", "Automatico"));
+
+    library.anomalies(&detail.chiave).unwrap();
+    let (library, detail) = open(&folder);
+    let found = library.anomalies(&detail.chiave).unwrap();
+    assert_eq!(read(&folder, "annotations.csv"), written);
+    assert_eq!(found.rumore.len(), 1);
+}
+
+#[test]
+fn rumore_fino_alla_chiusura() {
+    let temp = TempDir::new();
+    let folder = session(&temp.0, 600, |w| {
+        w.event(
+            at(300),
+            "invalid_data_start",
+            "reason=noise; since_unix_ns=0",
+        )
+        .unwrap();
+        w.event(at(600), "invalid_data_end", "session_closed")
+            .unwrap();
+    });
+    for _ in 0..2 {
+        let (library, detail) = open(&folder);
+        library.anomalies(&detail.chiave).unwrap();
+    }
+    assert_eq!(
+        read(&folder, "annotations.csv"),
+        format!("{HEADER}{},noise,{},\"\",automatic,1\n", at(300), at(600))
+    );
+}
+
+#[test]
+fn senza_eventi_nessun_rumore() {
+    let temp = TempDir::new();
+    let folder = peaks(&temp.0);
+    let (library, detail) = open(&folder);
+    let found = library.anomalies(&detail.chiave).unwrap();
+    assert!(found.rumore.is_empty());
+    assert_eq!((found.errore, found.rumore_totale), (None, None));
+    assert!(!folder.join("annotations.csv").exists());
+}
+
+/// Nome e contenuto di ogni file.
+fn contents(folder: &Path) -> Vec<(String, Vec<u8>)> {
+    let mut files: Vec<_> = fs::read_dir(folder)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.is_file())
+        .map(|path| {
+            let name = path.file_name().unwrap().to_string_lossy().into_owned();
+            (name, fs::read(path).unwrap())
+        })
+        .collect();
+    files.sort();
+    files
+}
+
+/// Il motivo per cui conferma, scarto e annullamento non scrivono nulla.
+fn refused(library: &Library, folder: &Path, key: &str) -> String {
+    let before = contents(folder);
+    let mut reasons: Vec<_> = [Decision::Confirm, Decision::Discard, Decision::Undo]
+        .into_iter()
+        .map(|decision| decide(library, key, 300, decision).err().expect("scritto"))
+        .collect();
+    assert_eq!(contents(folder), before);
+    reasons.dedup();
+    assert_eq!(reasons.len(), 1, "{reasons:?}");
+    reasons.remove(0)
+}
+
+#[test]
+fn zip_e_interrotta_non_scrivono() {
+    let temp = TempDir::new();
+    let folder = noisy(&temp.0);
+    let zip = temp.0.join("notte.zip");
+    let mut writer = zip::ZipWriter::new(fs::File::create(&zip).unwrap());
+    for (name, data) in contents(&folder) {
+        writer
+            .start_file(name, zip::write::SimpleFileOptions::default())
+            .unwrap();
+        writer.write_all(&data).unwrap();
+    }
+    writer.finish().unwrap();
+    let before = fs::read(&zip).unwrap();
+    let (library, detail) = open(&zip);
+    let found = library.anomalies(&detail.chiave).unwrap();
+    let reason = "Per decidere sulle anomalie estrai prima l'archivio.";
+    assert_eq!(found.sola_lettura.as_deref(), Some(reason));
+    // Il rumore si vede, ma non è scritto.
+    assert_eq!(found.rumore.len(), 1);
+    assert_eq!(refused(&library, &folder, &detail.chiave), reason);
+    assert_eq!(fs::read(&zip).unwrap(), before);
+
+    let json = read(&folder, "session.json").replace("\"completed\"", "\"recording\"");
+    fs::write(folder.join("session.json"), json).unwrap();
+    let before = contents(&folder);
+    let (library, detail) = open(&folder);
+    let reason = "Anomalie non disponibili per una sessione interrotta.";
+    assert_eq!(
+        library.anomalies(&detail.chiave).err().as_deref(),
+        Some(reason)
+    );
+    assert_eq!(refused(&library, &folder, &detail.chiave), reason);
+    assert_eq!(contents(&folder), before);
+}
+
+#[test]
+fn file_cambiato_o_illeggibile_intatto() {
+    let temp = TempDir::new();
+    for (name, content) in [
+        ("annotations.csv", "rovinato\n"),
+        ("anomalies.csv", "rovinato\n"),
+        ("anomalies.csv", "start_unix_ns,type,altro\n"),
+        ("anomalies.csv", "start_unix_ns,type\n10,anomaly_hr"),
+    ] {
+        let folder = peaks(&temp.0);
+        fs::write(folder.join(name), content).unwrap();
+        let (library, detail) = open(&folder);
+        let reason = format!("{name} non si può leggere: non lo sovrascrivo.");
+        let found = library.anomalies(&detail.chiave).unwrap();
+        assert_eq!(found.sola_lettura.as_ref(), Some(&reason), "{content:?}");
+        assert_eq!(refused(&library, &folder, &detail.chiave), reason);
+    }
+
+    for (name, content) in [("annotations.csv", HEADER), ("anomalies.csv", DISCARDED)] {
+        let folder = peaks(&temp.0);
+        let (library, detail) = open(&folder);
+        fs::write(folder.join(name), content).unwrap();
+        let reason = format!("{name} è cambiato sul disco dopo l'apertura: non lo sovrascrivo. Riapri la sessione in Consultazione.");
+        assert_eq!(refused(&library, &folder, &detail.chiave), reason);
+    }
+
+    // Anche il rumore non si scrive sopra: si vede il motivo.
+    let folder = noisy(&temp.0);
+    let (library, detail) = open(&folder);
+    fs::write(folder.join("annotations.csv"), HEADER).unwrap();
+    let found = library.anomalies(&detail.chiave).unwrap();
+    assert!(found
+        .errore
+        .unwrap()
+        .starts_with("annotations.csv è cambiato"));
+    assert_eq!(read(&folder, "annotations.csv"), HEADER);
+
+    library.close();
+    assert_eq!(
+        refused(&library, &folder, &detail.chiave),
+        "La sessione aperta è cambiata: nessuna modifica."
+    );
+}
+
+#[test]
+fn scrittura_fallita_file_ed_elenco_intatti() {
+    let temp = TempDir::new();
+    let folder = peaks(&temp.0);
+    let (library, detail) = open(&folder);
+    let key = &detail.chiave;
+    // Cartelle al posto dei file temporanei: non si può scrivere.
+    fs::create_dir(folder.join(".annotations.csv.tmp")).unwrap();
+    fs::create_dir(folder.join(".anomalies.csv.tmp")).unwrap();
+    let before = contents(&folder);
+    for (decision, file) in [
+        (Decision::Confirm, "annotations.csv"),
+        (Decision::Discard, "anomalies.csv"),
+    ] {
+        let message = format!("Non riesco a scrivere {file}: la decisione non è stata salvata. Controlla spazio e permessi, poi riprova.");
+        assert_eq!(decide(&library, key, 300, decision).err(), Some(message));
+    }
+    assert_eq!(contents(&folder), before);
+    let found = library.anomalies(key).unwrap();
+    assert_eq!(rows(&found.proposte), [HIGH, LOW]);
+}
+
+#[test]
+fn righe_sconosciute_conservate() {
+    let temp = TempDir::new();
+    let folder = peaks(&temp.0);
+    let unknown = format!("{DISCARDED}5,anomaly_nuova\n");
+    fs::write(folder.join("anomalies.csv"), &unknown).unwrap();
+    // Una conferma che la regola di oggi non proporrebbe.
+    let old = format!(
+        "{},anomaly_rr,,\"700 ms, mediana 1000 ms\",confirmed,1",
+        at(100)
+    );
+    fs::write(folder.join("annotations.csv"), format!("{HEADER}{old}\n")).unwrap();
+    let (library, detail) = open(&folder);
+    let found = library.anomalies(&detail.chiave).unwrap();
+    let kept = (100, "Confermata a mano", Some("700 ms"), Some("1000 ms"));
+    assert_eq!(rows(&found.proposte), [kept, HIGH, LOW]);
+    assert!(found.scartate.is_empty());
+
+    decide(&library, &detail.chiave, 300, Decision::Discard).unwrap();
+    assert_eq!(
+        read(&folder, "anomalies.csv"),
+        format!("{unknown}{},anomaly_hr\n", at(300))
+    );
+    // Si può annullare anche la conferma non più proposta.
+    let after = library
+        .decide(&detail.chiave, Signal::Rr, at(100), Decision::Undo)
+        .unwrap();
+    assert_eq!(rows(&after.proposte), [LOW]);
+    assert_eq!(read(&folder, "annotations.csv"), HEADER);
+}
+
+#[test]
+fn decisioni_in_parallelo() {
+    let temp = TempDir::new();
+    let others: Vec<(i64, f64)> = (1..=20).map(|n| (n * 60, 90.0)).collect();
+    let folder = session(&temp.0, 1300, |w| beats(w, 1300, &others));
+    let (library, detail) = open(&folder);
+    std::thread::scope(|scope| {
+        for n in 1..=20 {
+            let (library, key) = (&library, &detail.chiave);
+            let decision = if n % 2 == 0 {
+                Decision::Confirm
+            } else {
+                Decision::Discard
+            };
+            scope.spawn(move || decide(library, key, n * 60, decision).unwrap());
+        }
+    });
+    let (library, detail) = open(&folder);
+    let found = library.anomalies(&detail.chiave).unwrap();
+    assert_eq!((found.confermate, found.scartate.len()), (Some(10), 10));
+    assert_eq!(found.da_decidere, Some(0));
+}
+
+#[test]
+fn campioni_identici_byte_per_byte() {
+    let temp = TempDir::new();
+    let folder = session(&temp.0, 1200, |w| {
+        beats(w, 600, &[(300, 90.0)]);
+        rr(w, 10, 1000.0, true);
+        hrv(w, 0, 40.0, true);
+        w.event(
+            at(700),
+            "invalid_data_start",
+            "reason=noise; since_unix_ns=0",
+        )
+        .unwrap();
+        w.event(at(800), "invalid_data_end", "").unwrap();
+    });
+    let before = contents(&folder);
+    let (library, detail) = open(&folder);
+    library.anomalies(&detail.chiave).unwrap();
+    for decision in [
+        Decision::Confirm,
+        Decision::Undo,
+        Decision::Discard,
+        Decision::Undo,
+    ] {
+        decide(&library, &detail.chiave, 300, decision).unwrap();
+    }
+    let mut after = contents(&folder);
+    after.retain(|(name, _)| name != "annotations.csv" && name != "anomalies.csv");
+    assert_eq!(after, before);
 }
