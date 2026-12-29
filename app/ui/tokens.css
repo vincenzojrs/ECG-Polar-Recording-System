@@ -32,15 +32,15 @@
   --errore-bordo: #DAB8B5; /* Bordo di un errore dentro un modulo. */
   --scheletro: #ECECEC; /* Sagome durante il caricamento. */
   --velo: rgba(34,34,34,0.38); /* Copre la pagina dietro una Conferma. */
-  --spazio-1: 4px; /* Tra icona e testo stretti, tra righe di una stessa voce. */
-  --spazio-2: 8px; /* Tra comandi vicini. */
-  --spazio-3: 12px; /* Tra etichetta e contenuto di una sezione, tra schede di un elenco. */
-  --spazio-4: 16px; /* Rientro orizzontale dei pulsanti, tra campi. */
-  --spazio-5: 24px; /* Margine laterale della pagina, tra le colonne, rientro delle schede piccole. */
-  --spazio-6: 28px; /* Rientro delle schede grandi. */
-  --spazio-7: 32px; /* Tra le sezioni di una pagina. */
-  --spazio-8: 44px; /* Sopra il titolo della pagina. È anche l'altezza minima di ogni comando. */
-  --spazio-9: 72px; /* In fondo alla pagina. */
+  --spazio-1: 3px; /* Tra icona e testo stretti, tra righe di una stessa voce. */
+  --spazio-2: 6px; /* Tra comandi vicini. */
+  --spazio-3: 8px; /* Tra etichetta e contenuto di una sezione, tra schede di un elenco. */
+  --spazio-4: 11px; /* Rientro orizzontale dei pulsanti, tra campi. */
+  --spazio-5: 16px; /* Margine laterale della pagina, tra le colonne, rientro delle schede piccole. */
+  --spazio-6: 19px; /* Rientro delle schede grandi. */
+  --spazio-7: 22px; /* Tra le sezioni di una pagina. */
+  --spazio-8: 36px; /* Sopra il titolo della pagina. È anche l'altezza minima di ogni comando: 44px su schermo stretto o al tocco. */
+  --spazio-9: 48px; /* In fondo alla pagina. */
   --larghezza-pagina: 1296px; /* Larghezza massima del contenuto, centrato. */
   --raggio-pillola: 9999px; /* Pulsanti, selettori, etichette, badge. */
   --raggio-scheda: 12px; /* Schede, finestre, menu, campi, avvisi. */
@@ -48,6 +48,8 @@
   --ombra-finestra: 0 14px 40px rgba(34,34,34,0.12); /* Menu e finestre che coprono altro. */
   --ombra-azione: none; /* Nessuna: l'azione principale si riconosce dal colore pieno. */
 }
+/* Con il dito o su schermo stretto i comandi restano alti 44px. */
+@media (max-width: 640px), (pointer: coarse) { :root { --spazio-8: 44px; } }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="chiaro"]) {
   color-scheme: dark;
   --fondo: #161616;

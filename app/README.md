@@ -32,7 +32,7 @@ Prima di iniziare chiudi PolarPAP e le altre app che usano la fascia. Indossa la
 
 ## Prova della registrazione
 
-1. Senza una cartella scelta "Avvia registrazione" è spento: premi "Scegli cartella..." (diventa la predefinita), poi avvia. "Scollega", "Cerca" e "Cambia cartella" si disattivano; i riquadri restano gli stessi, nello stesso ordine.
+1. Senza una cartella scelta "Avvia registrazione" è spento: premi "Scegli cartella..." (diventa la predefinita), poi avvia. "Scollega", "Cerca" e "Cambia cartella" si disattivano; "Fascia", "Cartella" e "Scarto dell'orologio PAP" si chiudono, restano nello stesso ordine e si riaprono con la freccia (un riquadro riaperto resta aperto) o da soli allo stop.
 2. Registra almeno 10 minuti e premi "Ferma registrazione". Dalla cartella principale: `python3 Tests/validate_session.py <cartella della sessione>` non deve dare errori.
 3. Durante una registrazione allontanati per poco e torna: si ricollega e la sessione resta una sola. Poi allontanati per almeno 5 minuti e torna: stesso risultato.
 4. Durante una registrazione spegni e riaccendi il Bluetooth: stesso risultato.
@@ -60,7 +60,7 @@ La cartella predefinita si salva in `preferenze.json`, nella cartella di configu
 Lo scarto è quanto l'orologio del PAP è avanti (+) o indietro (-) rispetto al computer. Non si ricorda tra un avvio e l'altro.
 
 1. Con scarto zero registra e ferma: compare solo la cartella originale.
-2. Imposta + 0 h 2 min 30 s e registra: i campi dello scarto restano visibili e bloccati. Premi "Ferma registrazione": compaiono l'originale e la copia `AAAA-MM-GG_hhmmss_shifted`, con l'ora spostata avanti di 2 min 30 s.
+2. Imposta + 0 h 2 min 30 s e registra: il riquadro si chiude e il suo titolo mostra "+2 min 30 s"; riaprendolo, i campi sono bloccati. Premi "Ferma registrazione": compaiono l'originale e la copia `AAAA-MM-GG_hhmmss_shifted`, con l'ora spostata avanti di 2 min 30 s.
 3. Ripeti con il segno -: l'ora della copia è indietro.
 4. Svuota un campo, oppure scrivi un numero negativo o con decimali, e premi "Avvia registrazione": compare "Scarto non valido" e la registrazione non parte.
 5. Con uno scarto diverso da zero premi Cmd+Q durante la registrazione: la conferma nomina la copia. "Ferma e chiudi": riaprendo la cartella ci sono originale e copia, senza cartelle nascoste `.PolarPAP-shift-*`.

@@ -196,3 +196,11 @@ test("le medie accese: l'HRV solo con l'RMSSD sugli R-R filtrati", () => {
   assert.equal(vista.exportAverages({ hr: null, rr: 90, hrv: null }, false).text, "R-R 1 min 30 s");
   assert.deepEqual(vista.exportAverages({ hr: null, rr: null, hrv: null }, false), { medie: null, text: "", left: "" });
 });
+
+test("i riquadri si chiudono all'avvio della registrazione e si riaprono allo stop, solo al passaggio", () => {
+  assert.equal(vista.cardsOpen(false, true), false);
+  assert.equal(vista.cardsOpen(true, false), true);
+  // Nessun passaggio: resta ciò che ha scelto l'utente.
+  assert.equal(vista.cardsOpen(true, true), null);
+  assert.equal(vista.cardsOpen(false, false), null);
+});

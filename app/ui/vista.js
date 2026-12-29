@@ -162,7 +162,11 @@
     };
   }
 
-  const vista = { offsetSeconds, exportBlock, exportFailure, exportNotes, exportAverages, SPANS, night, go, shift, undo, whole, step, around, picked, rowsOf, counts, summary, nextProposal, meanAt, seconds, windows };
+  // I riquadri di preparazione (Fascia, Cartella, Scarto) solo al passaggio: `false` all'avvio,
+  // `true` allo stop, `null` se non cambia nulla e vale la scelta dell'utente.
+  const cardsOpen = (was, recording) => (was === recording ? null : !recording);
+
+  const vista = { cardsOpen, offsetSeconds, exportBlock, exportFailure, exportNotes, exportAverages, SPANS, night, go, shift, undo, whole, step, around, picked, rowsOf, counts, summary, nextProposal, meanAt, seconds, windows };
   if (typeof module === "object") module.exports = vista;
   else window.vista = vista;
 })();
