@@ -1364,7 +1364,7 @@ fn marks(night: &Night, grid: &Grid) -> Vec<Segno> {
 }
 
 /// Il nome a video di un tipo di annotazione.
-fn kind(kind: &str) -> String {
+pub(crate) fn kind(kind: &str) -> String {
     match kind {
         "awakening" => "Risveglio".into(),
         "movement" => "Movimento".into(),
