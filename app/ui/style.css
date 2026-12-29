@@ -129,7 +129,7 @@ dialog dd { margin-bottom: var(--spazio-3); }
 .zoom-riga, .zoom-comandi { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spazio-2) var(--spazio-3); margin: var(--spazio-3) 0 var(--spazio-2); font-variant-numeric: tabular-nums; }
 .zoom-comandi button { padding: 0 var(--spazio-3); }
 /* Cursore, selezione ed etichette stanno sopra il canvas e non prendono il mouse. */
-.chart :is(.cursore, .ingrandisci, .chip) { position: absolute; pointer-events: none; }
+.chart :is(.cursore, .ingrandisci, .bozza, .chip) { position: absolute; pointer-events: none; }
 .chart .cursore { border-left: 1px solid var(--testo); }
 .chart .ingrandisci { background: var(--accento); opacity: .2; }
 .chart .chip { white-space: nowrap; padding: 0 var(--spazio-2); border: 1px solid var(--filetto); border-radius: var(--raggio-scheda); background: var(--superficie); color: var(--testo); font-size: 13px; line-height: 18px; font-variant-numeric: tabular-nums; }

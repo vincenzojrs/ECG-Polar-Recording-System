@@ -51,6 +51,11 @@ pub struct Registro {
     pub errore: Option<String>,
     /// Possono mancare proposte.
     pub incompleta: bool,
+    /// Proposte ancora da decidere; `None` se non si può sapere.
+    pub da_decidere: Option<usize>,
+    /// Eventi o `anomalies.csv` non si leggono: ciò che manca non è zero.
+    pub eventi_persi: bool,
+    pub scartate_perse: bool,
     pub sola_lettura: Option<String>,
     /// L'elenco com'è dopo la scrittura del rumore.
     pub annotazioni: Vec<Annotazione>,
@@ -122,6 +127,9 @@ pub fn table(night: &Night, error: Option<String>) -> Registro {
         voci: rows,
         errore: found.errore,
         incompleta: found.incompleta,
+        da_decidere: found.da_decidere,
+        eventi_persi: view::events_lost(night),
+        scartate_perse: view::anomalies_lost(night),
         sola_lettura: found.sola_lettura,
         annotazioni: view::notes(night),
     }

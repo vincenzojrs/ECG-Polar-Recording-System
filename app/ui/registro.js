@@ -5,6 +5,14 @@
 (() => {
   const { invoke } = window.__TAURI__.core;
   const $ = (id) => document.getElementById(id);
+  // Il vuoto di un filtro di cui non si sa il numero.
+  const UNKNOWN = {
+    all: "Voci non disponibili.",
+    evento: "Eventi non disponibili.",
+    annotazione: "Annotazioni non disponibili.",
+    anomalia: "Anomalie non disponibili.",
+    scartata: "Anomalie scartate non disponibili.",
+  };
   const EMPTY = {
     all: "Nessun evento registrato.",
     evento: "Nessun evento registrato.",
@@ -26,7 +34,6 @@
   const key = (row) => (row.proposta ? `${row.proposta.segnale}-${row.proposta.inizio}` : `nota-${row.nota}`);
   const rowButton = (row, action) => $("voci-righe").querySelector(`[data-chiave="${key(row)}"] [data-azione="${action}"]`);
   const filterButton = () => $("voci-filtri").querySelector(`[data-filtro="${filter}"]`);
-  const several = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
   function message(id, content) {
     if ($(id).hidden !== !content) $(id).hidden = !content;
@@ -97,11 +104,12 @@
     return tr;
   }
 
+  // Di un file che non si legge non si sa quante siano le righe.
+  const notesLost = () => Boolean(detail?.annotazioni_illeggibili);
+
   function summary() {
-    if (!data) return failed ? "Anomalie non disponibili." : "Cerco le anomalie...";
-    const count = several(window.vista.rowsOf(data.voci, "all").length, "voce", "voci");
-    const waiting = data.voci.filter((row) => row.origine === "Suggerita").length;
-    return waiting ? `${count}, ${several(waiting, "anomalia", "anomalie")} da confermare` : count;
+    if (data) return window.vista.summary(data, notesLost());
+    return failed ? "Anomalie non disponibili." : "Cerco le anomalie...";
   }
 
   function render() {
@@ -113,18 +121,20 @@
     message("voci-incompleta", data?.incompleta
       ? `Una parte dei dati non si può leggere: ${some ? "possono mancare delle proposte." : "non si sa se ci sono anomalie."}`
       : "");
-    // Di un file che non si legge non si sa quante siano: non è zero.
-    const unknown = Boolean(detail?.annotazioni_illeggibili);
+    const counts = data ? window.vista.counts(data, notesLost()) : null;
     for (const element of $("voci-filtri").children) {
       const name = element.dataset.filtro;
-      const count = !data || (name === "annotazione" && unknown) ? "-" : String(window.vista.rowsOf(data.voci, name).length);
+      const count = counts ? String(counts[name] ?? "non disponibile") : failed ? "non disponibile" : "-";
       element.querySelector("span").textContent = count;
       element.setAttribute("aria-pressed", String(name === filter));
     }
     const shown = rows();
-    let empty = !data || shown.length ? "" : EMPTY[filter];
-    if (empty && filter === "annotazione" && unknown) empty = "Annotazioni non disponibili.";
-    if (empty && filter === "anomalia" && (data.incompleta || detail.stato === "Interrotta")) empty = "Anomalie non disponibili.";
+    let empty = "";
+    if (counts && !shown.length) {
+      empty = counts[filter] === null ? UNKNOWN[filter] : EMPTY[filter];
+      // Di una sessione interrotta le proposte non si cercano.
+      if (filter === "anomalia" && detail.stato === "Interrotta") empty = UNKNOWN.anomalia;
+    }
     message("voci-vuoto", empty);
     $("voci-box").hidden = shown.length === 0;
     $("voci-righe").replaceChildren(...shown.map(line));
@@ -177,6 +187,7 @@
       if (target !== detail) return;
       failed = String(error);
       render();
+      rowButton(row, "conferma")?.focus();
     } finally {
       busy = false;
     }
@@ -206,6 +217,7 @@
       if (target !== detail) return;
       failed = String(error);
       render();
+      rowButton(row, action)?.focus();
     } finally {
       busy = false;
     }

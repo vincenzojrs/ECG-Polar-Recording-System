@@ -116,3 +116,19 @@ test("dopo una decisione tocca alla proposta che segue, o a quella prima", () =>
   assert.equal(vista.nextProposal(table, table[4]), table[0]);
   assert.equal(vista.nextProposal([table[0], note], table[0]), undefined);
 });
+
+const answer = { voci: table, da_decidere: 2, eventi_persi: false, scartate_perse: false };
+
+test("i conteggi dei filtri e il sommario", () => {
+  assert.deepEqual(vista.counts(answer, false), { all: 4, evento: 0, annotazione: 1, anomalia: 3, scartata: 1 });
+  assert.equal(vista.summary(answer, false), "4 voci, 2 anomalie da confermare");
+});
+
+test("ciò che non si legge non è zero: il conteggio non c'è", () => {
+  const events = vista.counts({ ...answer, eventi_persi: true, da_decidere: null }, false);
+  assert.deepEqual([events.all, events.evento, events.anomalia, events.scartata], [null, null, null, 1]);
+  assert.equal(vista.counts({ ...answer, scartate_perse: true, da_decidere: null }, false).scartata, null);
+  assert.equal(vista.counts(answer, true).annotazione, null);
+  assert.equal(vista.summary({ ...answer, da_decidere: null }, false), "4 voci, anomalie da confermare: non disponibile");
+  assert.equal(vista.summary({ ...answer, eventi_persi: true, da_decidere: null }, false), "Voci: non disponibile, anomalie da confermare: non disponibile");
+});

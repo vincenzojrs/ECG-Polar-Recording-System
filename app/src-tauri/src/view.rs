@@ -460,7 +460,7 @@ fn has_events_file(files: &[String]) -> bool {
     files.iter().any(|f| f.ends_with("_events.csv"))
 }
 
-fn events_lost(night: &Night) -> bool {
+pub(crate) fn events_lost(night: &Night) -> bool {
     has_events_file(&night.unreadable) || has_events_file(&night.summary.unreadable)
 }
 
@@ -567,7 +567,7 @@ pub(crate) fn not_decidable(night: &Night) -> Option<&'static str> {
     }
 }
 
-fn anomalies_lost(night: &Night) -> bool {
+pub(crate) fn anomalies_lost(night: &Night) -> bool {
     night.discarded_partial || night.unreadable.iter().any(|f| f == "anomalies.csv")
 }
 

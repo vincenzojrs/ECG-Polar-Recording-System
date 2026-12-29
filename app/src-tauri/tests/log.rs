@@ -285,3 +285,21 @@ fn rumore_non_scritto_e_in_errore() {
     // La pagina riceve anche l'elenco com'è dopo la scrittura del rumore.
     assert_eq!(written.annotazioni[0].tipo, "Rumore");
 }
+
+#[test]
+fn con_file_illeggibili_la_tabella_lo_dice() {
+    let temp = TempDir::new();
+    let spoiled = |file: &str| {
+        let folder = session(&temp.0, 1200, |w| {
+            w.event(at(0), "recording_started", "").unwrap();
+            beats(w, 1200, &[]);
+        });
+        std::fs::write(folder.join(file), "rovinato\n").unwrap();
+        let (library, key) = open(&folder);
+        let table = library.log(&key).unwrap();
+        (table.da_decidere, table.eventi_persi, table.scartate_perse)
+    };
+    assert_eq!(spoiled("000_ecg.csv"), (Some(0), false, false));
+    assert_eq!(spoiled("000_events.csv"), (None, true, false));
+    assert_eq!(spoiled("anomalies.csv"), (None, false, true));
+}

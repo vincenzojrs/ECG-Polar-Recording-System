@@ -70,6 +70,31 @@
   const rowsOf = (rows, filter) =>
     rows.filter((row) => (filter === "all" ? row.categoria !== "scartata" : row.categoria === filter));
 
+  // Le righe di ogni filtro dalla risposta di `session_log`; `null` dove un file non si
+  // legge e quindi il numero non si sa: non è zero.
+  function counts(data, notesLost) {
+    const lost = {
+      evento: data.eventi_persi,
+      annotazione: notesLost,
+      anomalia: data.da_decidere === null,
+      scartata: data.scartate_perse,
+    };
+    lost.all = Object.values(lost).some(Boolean);
+    const names = ["all", "evento", "annotazione", "anomalia", "scartata"];
+    return Object.fromEntries(names.map((name) => [name, lost[name] ? null : rowsOf(data.voci, name).length]));
+  }
+
+  // Il sommario sul riquadro chiuso.
+  function summary(data, notesLost) {
+    const several = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+    // Il totale manca solo se non si leggono i file che danno le righe.
+    const known = !(data.eventi_persi || notesLost || data.scartate_perse);
+    const rows = known ? several(rowsOf(data.voci, "all").length, "voce", "voci") : "Voci: non disponibile";
+    if (data.da_decidere === null) return `${rows}, anomalie da confermare: non disponibile`;
+    const waiting = data.voci.filter((row) => row.origine === "Suggerita").length;
+    return waiting ? `${rows}, ${several(waiting, "anomalia", "anomalie")} da confermare` : rows;
+  }
+
   // La proposta da decidere dopo `row`, o la più vicina prima.
   function nextProposal(rows, row) {
     const at = rows.indexOf(row);
@@ -82,7 +107,7 @@
   // Ogni finestra HRV copre 5 minuti.
   const windows = (n) => `${n} finestre, ${n * 5} min`;
 
-  const vista = { SPANS, night, go, shift, undo, whole, step, around, picked, rowsOf, nextProposal, meanAt, seconds, windows };
+  const vista = { SPANS, night, go, shift, undo, whole, step, around, picked, rowsOf, counts, summary, nextProposal, meanAt, seconds, windows };
   if (typeof module === "object") module.exports = vista;
   else window.vista = vista;
 })();
