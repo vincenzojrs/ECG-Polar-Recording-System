@@ -2,7 +2,6 @@
 //! mai mentre si legge o si calcola, e non conosce la registrazione.
 
 use crate::anomalies::{find, Signal};
-use crate::edf;
 use crate::log::{self, Registro};
 use crate::night::{note_id, Night, Note};
 use crate::package;
@@ -61,8 +60,6 @@ struct Inner {
     path: Option<PathBuf>,
     list: Vec<(u64, Summary)>,
     night: Option<Arc<Night>>,
-    /// Il primo file dell'ultima esportazione, con la sua sessione.
-    exported: Option<(String, PathBuf)>,
     /// L'ultimo pacchetto ZIP, con la sua sessione.
     package: Option<(String, PathBuf)>,
     /// Numeri d'ordine di elenchi e aperture: vale solo l'ultimo comando.
@@ -237,34 +234,6 @@ impl Library {
             return Err("Nessuna sessione aperta.".into());
         };
         Ok(view::values(&night, ms, hrv, screened, ecg))
-    }
-
-    /// Le medie mobili di tutta la notte, nelle sole ampiezze che la pagina offre.
-    pub fn average(
-        &self,
-        columns: usize,
-        hrv: Metric,
-        screened: bool,
-        seconds: u32,
-        windows: usize,
-    ) -> Result<Chart, String> {
-        if !matches!(seconds, 30 | 60 | 300) || !matches!(windows, 3 | 5) {
-            return Err("Ampiezza non valida.".into());
-        }
-        let Some(night) = self.night() else {
-            return Err("Nessuna sessione aperta.".into());
-        };
-        Ok(view::average(
-            &night, columns, hrv, screened, seconds, windows,
-        ))
-    }
-
-    /// Il grafico di tutta la notte per le anomalie di `signal`.
-    pub fn anomaly_chart(&self, signal: Signal, columns: usize) -> Result<Chart, String> {
-        let Some(night) = self.night() else {
-            return Err("Nessuna sessione aperta.".into());
-        };
-        Ok(view::anomaly_chart(&night, signal, columns))
     }
 
     /// Crea (`id` è `None`) o modifica un'annotazione della sessione `chiave`.
@@ -446,25 +415,6 @@ impl Library {
         Ok(view::anomalies(&night, None))
     }
 
-    /// Esporta in EDF+ la sessione `chiave` e torna i nomi dei file creati.
-    pub fn export(&self, chiave: &str, progress: &dyn Fn(u8)) -> Result<Vec<String>, String> {
-        let _one_at_a_time = self.2.lock().unwrap_or_else(|e| e.into_inner());
-        let night = self.current(chiave)?;
-        let made = edf::export(&night, progress)?;
-        let names = made.iter().filter_map(|path| path.file_name());
-        let names = names.map(|n| n.to_string_lossy().into_owned()).collect();
-        let first = made.into_iter().next();
-        self.lock().exported = first.map(|path| (chiave.into(), path));
-        Ok(names)
-    }
-
-    /// Il primo file creato per la sessione `chiave`.
-    pub fn exported_path(&self, chiave: &str) -> Option<PathBuf> {
-        let inner = self.lock();
-        let found = inner.exported.as_ref().filter(|e| e.0 == chiave);
-        found.map(|e| e.1.clone())
-    }
-
     /// Crea il pacchetto ZIP della sessione `chiave` e ne torna il nome. `recording`:
     /// è in corso una registrazione.
     pub fn export_package(
@@ -585,7 +535,7 @@ impl Library {
         inner.night = None;
     }
 
-    /// La sessione aperta, per l'area Shift.
+    /// La sessione aperta, per il riquadro Shift.
     pub fn opened(&self) -> Option<Summary> {
         self.night().map(|night| night.summary.clone())
     }

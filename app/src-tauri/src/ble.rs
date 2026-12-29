@@ -14,7 +14,7 @@ use polarpap::pmd::{Pmd, STOP_ECG};
 use polarpap::quality::Reason;
 use polarpap::recorder::{Action, Recorder};
 use polarpap::session::SessionInfo;
-use polarpap::shift::{Copies, CopyState, ManualState, Progress};
+use polarpap::shift::{Copies, CopyState};
 use polarpap::signal::{EcgFrame, HrPacket};
 use polarpap::system::{wall_ns, Clock};
 use serde::Serialize;
@@ -632,47 +632,11 @@ impl App {
         self.lock().offset_ns != 0
     }
 
-    /// La copia dell'area Shift. Il blocco si tiene fino all'avvio, così nel frattempo
-    /// non parte una registrazione.
-    pub fn create_shift_copy(
-        &self,
-        source: PathBuf,
-        offset_ns: i64,
-        drop_backward_rr: bool,
-    ) -> Result<(), String> {
-        let inner = self.lock();
-        if inner.recorder.recording() {
-            return Err("Durante una registrazione non si creano copie.".into());
-        }
-        if !self
-            .copies
-            .start_manual(source, offset_ns, drop_backward_rr)
-        {
-            return Err("Una copia è già in corso.".into());
-        }
-        Ok(())
-    }
-
-    pub fn shift_progress(&self) -> Option<Progress> {
-        self.copies.manual()
-    }
-
-    pub fn shift_folder(&self) -> Option<PathBuf> {
-        self.copies.manual_folder()
-    }
-
     /// Prima di uscire: chiude la sessione e aspetta le copie. `false` se qualcosa
     /// va ancora mostrato: una copia fallita o una registrazione avviata nel frattempo.
     pub fn quit(&self) -> bool {
-        let copying = self
-            .shift_progress()
-            .is_some_and(|p| p.stato == ManualState::InCorso);
         self.stop_recording();
         self.copies.wait();
-        // Una copia dall'area Shift che fallisce ora si vede come quella dello stop.
-        if copying {
-            self.copies.report_manual_failure();
-        }
         self.copies.failures().is_empty() && !self.recording()
     }
 
@@ -1537,58 +1501,6 @@ mod tests {
         assert_eq!(app.reveal_path("originale"), Some(session));
         assert_eq!(app.reveal_path("copia"), Some(copy));
         assert_eq!(app.reveal_path("/etc"), None);
-    }
-
-    #[test]
-    fn in_registrazione_non_si_creano_copie() {
-        let temp = TempDir::new();
-        let app = ready_app(&temp);
-        app.start_recording(0).unwrap();
-        let session = open_session(&temp.0);
-        assert!(app
-            .create_shift_copy(session.clone(), 1_000_000_000, false)
-            .is_err());
-        assert!(app.shift_progress().is_none());
-        app.stop_recording();
-        app.create_shift_copy(session, 1_000_000_000, false)
-            .unwrap();
-        // L'uscita aspetta anche questa copia.
-        assert!(app.quit());
-        assert_eq!(app.shift_progress().unwrap().stato, ManualState::Creata);
-        assert!(app.shift_folder().is_some());
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn una_copia_shift_fallita_durante_l_uscita_trattiene_l_app() {
-        let (temp, source) = (TempDir::new(), TempDir::new());
-        let session = source.0.join("notte");
-        std::fs::create_dir(&session).unwrap();
-        std::fs::write(
-            session.join("session.json"),
-            r#"{"status":"completed","start_unix_ns":"1000"}"#,
-        )
-        .unwrap();
-        // Un CSV che è una pipe tiene la copia in corso finché non ci si scrive.
-        let pipe = session.join("000_ecg.csv");
-        let made = std::process::Command::new("mkfifo").arg(&pipe).status();
-        assert!(made.unwrap().success());
-        let app = ready_app(&temp);
-        app.create_shift_copy(session, 1_000_000_000, false)
-            .unwrap();
-        app.start_recording(0).unwrap();
-        let stays = std::thread::scope(|scope| {
-            scope.spawn(|| {
-                std::thread::sleep(std::time::Duration::from_millis(200));
-                std::fs::write(&pipe, "x\n").unwrap();
-            });
-            !app.quit()
-        });
-        assert!(stays, "l'app esce senza mostrare il fallimento");
-        let shown = app.snapshot().registrazione.copie_fallite;
-        assert_eq!(shown.len(), 1);
-        assert_eq!(shown[0].sessione, "notte");
-        assert!(shown[0].motivo.contains("000_ecg.csv"));
     }
 
     fn title(app: &App) -> &'static str {

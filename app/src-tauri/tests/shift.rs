@@ -6,7 +6,7 @@ use common::{info, json, read, TempDir};
 use polarpap::anomalies::Signal;
 use polarpap::library::{Decision, Library};
 use polarpap::session::{SessionWriter, Stream};
-use polarpap::shift::{create_copy, create_shifted_copy, Copies, CopyState, ManualState};
+use polarpap::shift::{create_copy, create_shifted_copy, Copies, CopyState};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -382,93 +382,6 @@ fn copia_filtrata_come_quella_dell_app_swift() {
         have.as_object_mut().unwrap().remove(key).unwrap();
     }
     assert_eq!(have, want);
-}
-
-/// Una copia chiesta dall'area Shift non tocca l'esito di quella dello stop.
-#[cfg(unix)]
-#[test]
-fn una_sola_copia_dall_area_shift_per_volta() {
-    let temp = TempDir::new();
-    let source = source(&temp);
-    let pipe = source.join("002_ecg.csv");
-    assert!(Command::new("mkfifo")
-        .arg(&pipe)
-        .status()
-        .unwrap()
-        .success());
-    let copies = Copies::default();
-    assert!(copies.manual().is_none());
-    assert!(copies.start_manual(source.clone(), 1_000_000_000, true));
-    let running = copies.manual().unwrap();
-    assert_eq!(running.stato, ManualState::InCorso);
-    assert_eq!(running.chiave, source.display().to_string());
-    assert!(!copies.start_manual(source.clone(), 2_000_000_000, false));
-    fs::write(&pipe, "timestamp_unix_ns\n").unwrap();
-    copies.wait();
-
-    let done = copies.manual().unwrap();
-    assert_eq!(done.stato, ManualState::Creata);
-    assert_eq!(done.percentuale, 100);
-    assert_eq!(done.rr_esclusi, Some(0));
-    let folder = copies.manual_folder().unwrap();
-    assert_eq!(
-        folder.file_name().unwrap().to_str(),
-        done.cartella.as_deref()
-    );
-    assert_eq!(json(&folder)["time_shift_offset_ns"], "1000000000");
-    assert_eq!(copies.state(), CopyState::None);
-    assert!(copies.failures().is_empty());
-}
-
-#[test]
-fn copia_dall_area_shift_non_riuscita() {
-    let temp = TempDir::new();
-    let source = source(&temp);
-    fs::write(source.join("001_rr.csv"), "x\n").unwrap();
-    let copies = Copies::default();
-    assert!(copies.start_manual(source, 1_000_000_000, false));
-    copies.wait();
-    let failed = copies.manual().unwrap();
-    assert_eq!(failed.stato, ManualState::Fallita);
-    assert!(failed.motivo.unwrap().contains("001_rr.csv"));
-    assert_eq!(failed.cartella, None);
-    assert!(copies.manual_folder().is_none());
-    assert!(copies.failures().is_empty());
-    assert_eq!(names(&temp.0), ["originale"]);
-    // Dopo un errore si può riprovare.
-    assert!(copies.start_manual(temp.0.join("originale"), 1_000_000_000, false));
-}
-
-/// Il motivo a video di una copia dall'area Shift di `source`.
-fn manual_reason(source: PathBuf) -> String {
-    let copies = Copies::default();
-    assert!(copies.start_manual(source, 1_000_000_000, false));
-    copies.wait();
-    copies.manual().unwrap().motivo.unwrap()
-}
-
-#[cfg(unix)]
-#[test]
-fn errori_di_sistema_in_italiano() {
-    use std::os::unix::fs::PermissionsExt as _;
-
-    let temp = TempDir::new();
-    let source = source(&temp);
-    let locked = source.join("000_ecg.csv");
-    fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
-    assert_eq!(
-        manual_reason(source.clone()),
-        "Permesso negato: controlla di poter leggere la sessione e scrivere accanto a essa."
-    );
-    fs::set_permissions(&locked, fs::Permissions::from_mode(0o600)).unwrap();
-
-    // Una cartella al posto di un CSV: la lettura fallisce con un errore del sistema.
-    fs::create_dir(source.join("002_ecg.csv")).unwrap();
-    assert_eq!(
-        manual_reason(source),
-        "Errore di sistema durante la copia: controlla il disco e la cartella, poi riprova."
-    );
-    assert_eq!(names(&temp.0), ["originale"]);
 }
 
 #[test]

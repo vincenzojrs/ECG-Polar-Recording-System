@@ -484,26 +484,6 @@ fn valori_al_cursore_con_il_campione_ecg_vicino() {
 }
 
 #[test]
-fn media_della_sessione_aperta() {
-    let temp = TempDir::new();
-    let folder = session(&temp.0, START);
-    let library = Library::default();
-    let average = |seconds, windows| {
-        let page = library.average(800, Metric::Rmssd, true, seconds, windows);
-        page.map(|page| page.media.is_some())
-    };
-    assert_eq!(average(60, 3), Err("Nessuna sessione aperta.".into()));
-    library.open_path(&folder).unwrap();
-    assert_eq!(average(60, 3), Ok(true));
-    for (seconds, windows) in [(0, 3), (61, 3), (60, 0), (60, 4)] {
-        assert_eq!(
-            average(seconds, windows),
-            Err("Ampiezza non valida.".into())
-        );
-    }
-}
-
-#[test]
 fn media_ammette_solo_le_ampiezze_del_brief() {
     let temp = TempDir::new();
     let folder = session(&temp.0, START);

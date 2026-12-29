@@ -351,3 +351,19 @@ fn da_zip_non_si_annota() {
     assert!(library.remove_annotation(&detail.chiave, 1).is_err());
     assert_eq!(fs::read(&zip).unwrap(), before);
 }
+
+#[test]
+fn da_zip_le_annotazioni_illeggibili_si_dicono() {
+    let temp = TempDir::new();
+    let folder = session(&temp.0, START);
+    let illegible = |annotations: &str, name: &str| {
+        fs::write(folder.join("annotations.csv"), annotations).unwrap();
+        let zip = archive(&temp.0.join(name), &entries(&folder, ""));
+        let library = Library::default();
+        let id = library.list(&zip, None).unwrap().sessioni[0].id;
+        library.open(id).unwrap().annotazioni_illeggibili
+    };
+    assert!(illegible("rotto\n", "rotto.zip"));
+    let header = "start_unix_ns,type,end_unix_ns,value,quality,segment\n";
+    assert!(!illegible(header, "sano.zip"));
+}

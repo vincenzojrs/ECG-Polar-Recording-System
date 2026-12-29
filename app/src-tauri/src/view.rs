@@ -1,6 +1,6 @@
 //! Ciò che la pagina disegna di una notte: intervalli, curve ridotte, tabelle e testi.
 
-use crate::anomalies::{find, series, Signal};
+use crate::anomalies::{find, Signal};
 use crate::night::{Bucket, EventRow, Night, Note, Point};
 use crate::sessions::{State, Summary};
 use crate::source::Source;
@@ -501,7 +501,11 @@ fn states(night: &Night, unreadable: &BTreeSet<&str>) -> Vec<Avviso> {
     }
     // Ciò che non viene da una cartella viene da uno ZIP.
     if !matches!(summary.source, Source::Folder(_)) {
-        add("Aperta da archivio ZIP", "Si può consultare. Per annotare o creare una copia con scarto, prima estrai l'archivio in una cartella.".into());
+        add(
+            "Aperta da archivio ZIP",
+            "Si può consultare. Per annotare o esportare, prima estrai l'archivio in una cartella."
+                .into(),
+        );
     }
     states
 }
@@ -972,87 +976,6 @@ pub fn chart(
 ) -> Chart {
     let none = Averages::default();
     draw(night, from_ns, to_ns, columns, hrv, screened, none)
-}
-
-/// Tutta la notte, con le medie mobili: battito e R-R su `seconds` centrati, HRV
-/// su `windows` finestre, 3 o 5.
-pub fn average(
-    night: &Night,
-    columns: usize,
-    hrv: Metric,
-    screened: bool,
-    seconds: u32,
-    windows: usize,
-) -> Chart {
-    let (from, to) = bounds(night);
-    let average = Averages {
-        hr: Some(seconds),
-        rr: Some(seconds),
-        hrv: Some(windows),
-    };
-    draw(night, from, to, columns, hrv, screened, average)
-}
-
-/// Tutta la notte per le anomalie di `signal`: l'originale, la mediana mobile al posto
-/// della media, le interruzioni e i tratti non validi con il rumore. Dell'R-R restano
-/// gli accettati.
-pub fn anomaly_chart(night: &Night, signal: Signal, columns: usize) -> Chart {
-    let (from, to) = bounds(night);
-    let mut chart = draw(
-        night,
-        from,
-        to,
-        columns,
-        Metric::Rmssd,
-        true,
-        Averages::default(),
-    );
-    let grid = Grid::new(from, to, columns);
-    if signal == Signal::Rr {
-        let accepted = grid
-            .inside(&night.rr, |p| p.ns)
-            .iter()
-            .filter(|p| !night.rr_rejected.contains(&p.ns));
-        chart.rr = grid.curve(
-            accepted.map(|p| (p.ns, p.value, p.value, p.segment)),
-            silent,
-        );
-    }
-    let mut medians = Vec::new();
-    let mut id = 0;
-    for tract in series(night, signal) {
-        id += 1;
-        for sample in tract {
-            match sample.median {
-                Some(median) => medians.push((sample.at, median, median, id)),
-                // Dove la mediana manca la linea si spezza.
-                None => id += 1,
-            }
-        }
-    }
-    let curve = grid.curve(medians.into_iter(), |_, _| false);
-    let mut media = Media::default();
-    match signal {
-        Signal::Hr => media.battito = curve,
-        Signal::Rr => media.rr = curve,
-        Signal::Rmssd => media.hrv = curve,
-    }
-    chart.media = Some(media);
-    // Le annotazioni non si disegnano: le proposte hanno i loro cerchi.
-    chart.segni.retain(|s| s.tipo != "annotazione");
-    // I tratti non validi si spostano dagli orari degli eventi a quelli veri.
-    for span in anomaly_invalid(night) {
-        let event = span.open.ns / 1_000_000;
-        let mut marks = chart.segni.iter_mut();
-        if let Some(mark) = marks.find(|m| m.tipo == "non_valido" && m.da_ms == event) {
-            mark.da_ms = span.from / 1_000_000;
-            mark.a_ms = span.end.map(|ns| ns / 1_000_000);
-            if reason(span.open) == "noise" {
-                mark.testo = "Rumore (automatico)".into();
-            }
-        }
-    }
-    chart
 }
 
 /// Come [`chart`], con le medie mobili di `average`.

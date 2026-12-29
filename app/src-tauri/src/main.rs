@@ -7,8 +7,7 @@ use ble::{App, Snapshot};
 use polarpap::anomalies::Signal;
 use polarpap::library::{Decision, Library, Request};
 use polarpap::log::Registro;
-use polarpap::shift::Progress;
-use polarpap::shift_view::{self, Anteprima, OffsetPreview};
+use polarpap::shift_view::{self, OffsetPreview};
 use polarpap::view::{Annotazione, Anomalie, Averages, Chart, Detail, Listing, Metric, Values};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -201,18 +200,6 @@ fn session_values(
 }
 
 #[tauri::command(async)]
-fn session_average(
-    library: State<Library>,
-    colonne: usize,
-    valore: Metric,
-    filtrati: bool,
-    secondi: u32,
-    finestre: usize,
-) -> Result<Chart, String> {
-    library.average(colonne, valore, filtrati, secondi, finestre)
-}
-
-#[tauri::command(async)]
 fn close_session(library: State<Library>) {
     library.close();
 }
@@ -227,7 +214,7 @@ fn reveal_sessions_folder(app: State<Arc<App>>, library: State<Library>) -> Resu
     show(library.folder().or_else(|| app.folder()))
 }
 
-// Postprocessing: le annotazioni della sessione aperta, non quelle dal vivo.
+// Consultazione: le annotazioni della sessione aperta, non quelle dal vivo.
 
 /// Senza `id` ne crea una.
 #[tauri::command(async)]
@@ -256,24 +243,9 @@ fn remove_session_annotation(
     library.remove_annotation(&chiave, id)
 }
 
-/// Aprendole, il rumore mancante si scrive in `annotations.csv`.
-#[tauri::command(async)]
-fn session_anomalies(library: State<Library>, chiave: String) -> Result<Anomalie, String> {
-    library.anomalies(&chiave)
-}
-
 #[tauri::command(async)]
 fn session_log(library: State<Library>, chiave: String) -> Result<Registro, String> {
     library.log(&chiave)
-}
-
-#[tauri::command(async)]
-fn session_anomaly_chart(
-    library: State<Library>,
-    segnale: Signal,
-    colonne: usize,
-) -> Result<Chart, String> {
-    library.anomaly_chart(segnale, colonne)
 }
 
 #[tauri::command(async)]
@@ -287,25 +259,6 @@ fn decide_anomaly(
     // Testo, non numero: in JavaScript i nanosecondi si perderebbero.
     let start_ns = inizio.parse().map_err(|_| "Proposta non valida.")?;
     library.decide(&chiave, segnale, start_ns, decisione)
-}
-
-// Esportazione EDF+ della sessione aperta.
-
-/// Torna i nomi dei file creati; la percentuale arriva su `avanzamento`.
-#[tauri::command(async)]
-fn export_edf(
-    library: State<Library>,
-    chiave: String,
-    avanzamento: Channel<u8>,
-) -> Result<Vec<String>, String> {
-    library.export(&chiave, &|percent| {
-        let _ = avanzamento.send(percent);
-    })
-}
-
-#[tauri::command(async)]
-fn reveal_export(library: State<Library>, chiave: String) -> Result<(), String> {
-    show(library.exported_path(&chiave))
 }
 
 // Esporta: il pacchetto ZIP della sessione aperta, con lo scarto del riquadro Shift.
@@ -339,49 +292,6 @@ fn cancel_export(library: State<Library>) {
 #[tauri::command(async)]
 fn reveal_package(library: State<Library>, chiave: String) -> Result<(), String> {
     show(library.package_path(&chiave))
-}
-
-// Shift: la copia della sessione aperta.
-
-/// `None` se non c'è una sessione aperta.
-#[tauri::command(async)]
-fn shift_preview(
-    library: State<Library>,
-    nuovo_inizio: Option<String>,
-    filtro: bool,
-) -> Option<Anteprima> {
-    let summary = library.opened()?;
-    Some(shift_view::preview(
-        &summary,
-        nuovo_inizio.as_deref(),
-        filtro,
-    ))
-}
-
-/// `chiave` è la sessione mostrata al clic.
-#[tauri::command(async)]
-fn shift_create(
-    app: State<Arc<App>>,
-    library: State<Library>,
-    chiave: String,
-    nuovo_inizio: String,
-    filtro: bool,
-) -> Result<(), String> {
-    let Some(summary) = library.opened() else {
-        return Err("Nessuna sessione aperta.".into());
-    };
-    let (source, offset_ns) = shift_view::request(&summary, &chiave, &nuovo_inizio, filtro)?;
-    app.create_shift_copy(source, offset_ns, filtro)
-}
-
-#[tauri::command(async)]
-fn shift_progress(app: State<Arc<App>>) -> Option<Progress> {
-    app.shift_progress()
-}
-
-#[tauri::command(async)]
-fn shift_reveal(app: State<Arc<App>>) -> Result<(), String> {
-    show(app.shift_folder())
 }
 
 /// Vero dalla domanda di conferma fino a quando sessione e copie sono chiuse.
@@ -463,26 +373,17 @@ fn main() {
             open_last,
             session_chart,
             session_values,
-            session_average,
             close_session,
             reveal_session,
             reveal_sessions_folder,
             save_session_annotation,
             remove_session_annotation,
-            session_anomalies,
             session_log,
-            session_anomaly_chart,
             decide_anomaly,
-            export_edf,
-            reveal_export,
             shift_offset,
             export_package,
             cancel_export,
-            reveal_package,
-            shift_preview,
-            shift_create,
-            shift_progress,
-            shift_reveal
+            reveal_package
         ]);
     // Il menu predefinito di macOS ha voci (Modifica, Aiuto) che qui non farebbero nulla.
     // "Esci" è una voce propria: quella predefinita chiude senza chiedere.

@@ -9,7 +9,7 @@ use polarpap::sessions::scan;
 use polarpap::sessions::{Interruptions, State, Summary};
 use polarpap::source::Source;
 use polarpap::view::{
-    average, bounds, chart, detail, draw, values as at_cursor, window, Averages, Curva, Metric,
+    bounds, chart, detail, draw, values as at_cursor, window, Averages, Chart, Curva, Metric,
 };
 use std::io::Write;
 use std::process::{Command, Stdio};
@@ -84,6 +84,24 @@ fn ten_minutes(night: &Night) -> polarpap::view::Chart {
 fn values(curve: &polarpap::view::Curva) -> Vec<Vec<f64>> {
     let lows = |t: &Vec<[f64; 3]>| t.iter().map(|p| p[1]).collect();
     curve.tratti.iter().map(lows).collect()
+}
+
+/// Tutta la notte con le medie mobili: battito e R-R su `seconds`, HRV su `windows` finestre.
+fn average(
+    night: &Night,
+    columns: usize,
+    hrv: Metric,
+    screened: bool,
+    seconds: u32,
+    windows: usize,
+) -> Chart {
+    let (from, to) = bounds(night);
+    let averages = Averages {
+        hr: Some(seconds),
+        rr: Some(seconds),
+        hrv: Some(windows),
+    };
+    draw(night, from, to, columns, hrv, screened, averages)
 }
 
 #[test]

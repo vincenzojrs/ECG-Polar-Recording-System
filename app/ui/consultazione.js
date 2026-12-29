@@ -66,9 +66,6 @@
     window.areaAnnotazioni.session(loaded()?.detail ?? null);
     window.registro.session(loaded()?.detail ?? null);
     window.areaEsporta.session(loaded()?.detail ?? null);
-    // Le aree Postprocessing e Shift lavorano sulla stessa sessione.
-    window.areaPost?.session(sessionState);
-    window.areaShift?.session(sessionState);
     if (!sessionState) {
       $("sessione-nessuna").hidden = false;
       $("sessione-info").hidden = true;
@@ -101,7 +98,7 @@
   const liveText = () => (liveDuration() ? `${liveDuration()}, in corso` : "in corso");
 
   function showArea(name) {
-    for (const area of ["registrazione", "consultazione", "postprocessing", "shift"]) {
+    for (const area of ["registrazione", "consultazione"]) {
       $(`area-${area}`).hidden = area !== name;
       if (area === name) $(`nav-${area}`).setAttribute("aria-current", "page");
       else $(`nav-${area}`).removeAttribute("aria-current");
@@ -597,9 +594,6 @@
     if (JSON.stringify(detail.annotazioni) === JSON.stringify(notes)) return;
     detail.annotazioni = notes;
     if (loaded()?.detail !== detail) return;
-    // La media e l'elenco dell'esportazione si rifanno.
-    window.areaPost.notesChanged();
-    window.areaPost.render();
     loadChart();
   }
 
@@ -818,18 +812,6 @@
 
   $("nav-consultazione").addEventListener("click", enter);
   $("nav-registrazione").addEventListener("click", () => showArea("registrazione"));
-  $("nav-postprocessing").addEventListener("click", () => {
-    showArea("postprocessing");
-    window.areaPost.enter();
-  });
-  $("post-vai-consultazione").addEventListener("click", enter);
-  $("post-consultazione").addEventListener("click", enter);
-  $("nav-shift").addEventListener("click", () => {
-    showArea("shift");
-    window.areaShift.enter();
-  });
-  $("shift-vai-consultazione").addEventListener("click", enter);
-  $("shift-consultazione").addEventListener("click", enter);
   $("vai-registrazione").addEventListener("click", () => {
     showArea("registrazione");
     $("titolo").focus();
@@ -880,11 +862,9 @@
   $("cons-annulla-zoom").addEventListener("click", () => zoom(window.vista.undo));
   document.addEventListener("keydown", onKey);
 
-  // Media ed EDF disegnano con gli stessi grafici.
-  const { paint, clock, columns: width } = window.grafici;
+  const { clock } = window.grafici;
   window.consultazione = {
     tick,
-    paint,
     notesChanged,
     formChanged,
     drawCharts,
@@ -894,6 +874,5 @@
     showsRmssd: () => hrvMetric === "rmssd" && hrvFiltered,
     showError,
     clock,
-    columns: width,
   };
 })();
