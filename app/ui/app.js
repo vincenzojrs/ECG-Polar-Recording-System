@@ -415,6 +415,7 @@ function render(view) {
   value("batteria", view.batteria, " %");
   draw(view.ecg);
   // Consultazione mostra anche gli errori scritti solo in questa pagina.
+  window.areaShift.tick(view);
   window.consultazione.tick(view, [$("errore-annotazione").textContent, failed].filter(Boolean).join(" "));
 }
 

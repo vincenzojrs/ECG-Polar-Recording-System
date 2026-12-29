@@ -12,7 +12,7 @@
       <button id="nav-registrazione" type="button" aria-current="page">Registrazione<span id="in-corso" hidden>&nbsp;(in corso)</span></button>
       <button id="nav-consultazione" type="button">Consultazione</button>
       <button type="button" disabled>Postprocessing</button>
-      <button type="button" disabled>Shift</button>
+      <button id="nav-shift" type="button">Shift</button>
     </nav>
     <section id="riquadro-sessione" class="card" aria-label="Sessione aperta">
       <h2>Sessione aperta</h2>
@@ -27,6 +27,15 @@
   </aside>
 
   <main>
+      <div id="avviso-registrazione" class="avviso-reg" hidden>
+        <strong id="avviso-reg-titolo" role="status"></strong>
+        <span id="avviso-reg-durata" hidden></span>
+        <span id="avviso-reg-scarto" hidden></span>
+        <span id="avviso-reg-dettaglio" hidden></span>
+        <span id="avviso-reg-errore" role="alert" hidden></span>
+        <button id="vai-registrazione" type="button">Vai alla registrazione</button>
+      </div>
+
     <section id="area-registrazione" aria-labelledby="titolo-area-registrazione">
       <h1 id="titolo-area-registrazione">Registrazione</h1>
 
@@ -163,15 +172,6 @@
     </section>
 
     <section id="area-consultazione" aria-labelledby="cons-titolo-pagina" hidden>
-      <div id="avviso-registrazione" class="avviso-reg" hidden>
-        <strong id="avviso-reg-titolo" role="status"></strong>
-        <span id="avviso-reg-durata" hidden></span>
-        <span id="avviso-reg-scarto" hidden></span>
-        <span id="avviso-reg-dettaglio" hidden></span>
-        <span id="avviso-reg-errore" role="alert" hidden></span>
-        <button id="vai-registrazione" type="button">Vai alla registrazione</button>
-      </div>
-
       <div class="cons-header">
         <div class="row">
           <h1 id="cons-titolo-pagina" tabindex="-1">Consultazione</h1>
@@ -464,6 +464,95 @@
         </div>
       </div>
     </section>
+
+    <section id="area-shift" aria-labelledby="shift-titolo-pagina" hidden>
+      <h1 id="shift-titolo-pagina" tabindex="-1">Shift</h1>
+
+      <section id="shift-nessuna" class="card vuoto">
+        <h2 id="shift-nessuna-titolo">Nessuna sessione aperta</h2>
+        <p id="shift-nessuna-testo">Apri una sessione in Consultazione: resta aperta anche qui.</p>
+        <button id="shift-vai-consultazione" type="button" class="main">Vai a Consultazione</button>
+      </section>
+
+      <div id="shift-sessione" hidden>
+        <div class="testa">
+          <section id="shift-stato" class="msg stato-pannello">
+            <p id="shift-giorno" class="giorno"></p>
+            <div class="dice" role="status">
+              <p id="shift-livello" class="soft"></p>
+              <h2 id="shift-titolo" tabindex="-1"></h2>
+              <p id="shift-testo" class="path"></p>
+            </div>
+            <div class="comando">
+              <dl>
+                <dt>Scarto</dt>
+                <dd id="shift-scarto"></dd>
+              </dl>
+              <p class="soft">Nuovo inizio: <span id="shift-nuovo"></span></p>
+              <button id="shift-crea" type="button" class="main">Crea copia</button>
+              <p id="shift-nota" class="soft" role="status" hidden></p>
+              <p id="shift-errore" class="msg alert" role="alert" hidden></p>
+            </div>
+            <div class="esiti">
+              <div id="shift-avanzamento" hidden>
+                <p id="shift-percentuale" class="forte"></p>
+                <progress id="shift-progresso" max="100" aria-label="Creazione della copia"></progress>
+              </div>
+              <div id="shift-riuscita" class="path" hidden>
+                <dl class="dati">
+                  <div><dt>Nuova cartella</dt><dd id="shift-creata"></dd></div>
+                  <div id="shift-esclusi-box"><dt>R-R esclusi</dt><dd id="shift-esclusi"></dd></div>
+                </dl>
+                <button id="shift-mostra" type="button">Mostra nella cartella</button>
+              </div>
+              <button id="shift-consultazione" type="button" hidden>Vai a Consultazione</button>
+            </div>
+          </section>
+
+          <div class="fianco">
+            <section class="card">
+              <h2 id="shift-titolo-inizio">Nuovo orario di inizio</h2>
+              <label for="shift-inizio">Data e ora (fuso: <span id="shift-fuso"></span>)</label>
+              <input id="shift-inizio" type="text" autocomplete="off" aria-describedby="shift-formato">
+              <p id="shift-formato" class="soft"></p>
+            </section>
+            <section class="card">
+              <label class="spunta"><input id="shift-filtro" type="checkbox" aria-describedby="shift-hrv">Escludi gli R-R che tornano indietro nel tempo</label>
+              <p id="shift-hrv" class="soft">Nella copia l'HRV resta calcolata sulla registrazione originale.</p>
+            </section>
+          </div>
+        </div>
+
+        <div class="due">
+          <section class="card">
+            <h2>Sessione di partenza</h2>
+            <p id="shift-nome" class="forte path"></p>
+            <dl class="dati">
+              <div><dt>Stato</dt><dd id="shift-stato-sessione"></dd></div>
+              <div><dt>Durata</dt><dd id="shift-durata"></dd></div>
+              <div><dt>Fascia</dt><dd id="shift-fascia"></dd></div>
+            </dl>
+          </section>
+          <section class="card">
+            <h2>Nuova cartella</h2>
+            <p id="shift-cartella" class="forte path"></p>
+            <p id="shift-cartella-nota" class="soft"></p>
+          </section>
+        </div>
+
+        <div class="due">
+          <div class="card valori">
+            <dl><dt id="shift-etichetta-inizio"></dt><dd id="shift-originale-inizio"></dd></dl>
+            <dl><dt>Nuovo inizio</dt><dd id="shift-nuovo-inizio"></dd></dl>
+          </div>
+          <div class="card valori">
+            <dl><dt id="shift-etichetta-fine"></dt><dd id="shift-originale-fine"></dd></dl>
+            <dl><dt>Nuova fine</dt><dd id="shift-nuova-fine"></dd></dl>
+          </div>
+        </div>
+      </div>
+    </section>
+
   </main>
 
   <dialog id="finestra-cartella" aria-labelledby="titolo-finestra">
@@ -483,6 +572,7 @@
     </div>
   </dialog>
   <script src="consultazione.js"></script>
+  <script src="shift.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

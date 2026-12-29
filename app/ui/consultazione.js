@@ -101,6 +101,8 @@
   }
 
   function renderSidebar() {
+    // L'area Shift lavora sulla stessa sessione.
+    window.areaShift?.session(sessionState);
     if (!sessionState) {
       $("sessione-nessuna").hidden = false;
       $("sessione-info").hidden = true;
@@ -133,10 +135,8 @@
   const liveText = () => (liveDuration() ? `${liveDuration()}, in corso` : "in corso");
 
   function showArea(name) {
-    const cons = name === "consultazione";
-    $("area-consultazione").hidden = !cons;
-    $("area-registrazione").hidden = cons;
-    for (const area of ["registrazione", "consultazione"]) {
+    for (const area of ["registrazione", "consultazione", "shift"]) {
+      $(`area-${area}`).hidden = area !== name;
       if (area === name) $(`nav-${area}`).setAttribute("aria-current", "page");
       else $(`nav-${area}`).removeAttribute("aria-current");
     }
@@ -962,7 +962,7 @@
     const hadFocus = box.contains(document.activeElement);
     hide(box, !shown);
     if (!shown) {
-      if (hadFocus) $("cons-titolo-pagina").focus();
+      if (hadFocus) $($("area-shift").hidden ? "cons-titolo-pagina" : "shift-titolo-pagina").focus();
       return;
     }
     const problem = r.attiva && (view.stato.livello !== "info" || r.non_valido_s !== null);
@@ -1006,6 +1006,12 @@
 
   $("nav-consultazione").addEventListener("click", enter);
   $("nav-registrazione").addEventListener("click", () => showArea("registrazione"));
+  $("nav-shift").addEventListener("click", () => {
+    showArea("shift");
+    window.areaShift.enter();
+  });
+  $("shift-vai-consultazione").addEventListener("click", enter);
+  $("shift-consultazione").addEventListener("click", enter);
   $("vai-registrazione").addEventListener("click", () => {
     showArea("registrazione");
     $("titolo").focus();

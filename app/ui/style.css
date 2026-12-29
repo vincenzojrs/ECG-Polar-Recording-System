@@ -49,7 +49,7 @@ button:disabled, select:disabled, input:disabled, fieldset:disabled select, fiel
 .msg strong { display: block; font-size: 20px; line-height: 26px; font-weight: 600; }
 .stato-pannello { display: flex; flex-wrap: wrap; align-content: flex-start; align-items: flex-start; gap: var(--spazio-4) var(--spazio-7); padding: var(--spazio-5) var(--spazio-6); flex: 2 1 560px; }
 .dice { flex: 1 1 280px; min-width: 0; }
-#titolo, #cons-titolo, #cons-elenco-titolo { font-size: 32px; line-height: 42px; letter-spacing: -.02em; }
+#titolo, #cons-titolo, #cons-elenco-titolo, #shift-titolo { font-size: 32px; line-height: 42px; letter-spacing: -.02em; }
 .comando { flex: 0 1 260px; display: flex; flex-direction: column; gap: var(--spazio-2); }
 .esiti { flex: 1 1 100%; }
 .esiti:not(:has(> :not([hidden]))) { display: none; }
@@ -140,3 +140,13 @@ dialog dd { margin-bottom: var(--spazio-3); }
   #cons-hrv-scheda { padding-left: var(--spazio-3); padding-right: var(--spazio-3); }
   .tabella-hrv :is(th, td) { padding-left: 3px; padding-right: 3px; font-size: 13px; }
 }
+
+/* L'avviso di ciò che succede in Registrazione sta sopra le altre aree. */
+main:has(> #area-registrazione:not([hidden])) > .avviso-reg { display: none; }
+
+/* Shift */
+.testa > .fianco > .card { margin: 0; }
+#shift-inizio { display: block; width: 100%; margin: var(--spazio-1) 0 0; }
+#shift-inizio[aria-invalid="true"] { border: 2px solid var(--errore-bordo); }
+.fianco .spunta { margin-top: 0; }
+progress { width: 100%; accent-color: var(--accento); }
