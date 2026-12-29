@@ -526,6 +526,19 @@ fn errore_di_scrittura_lascia_durata_ed_eventi() {
     assert!(recorder.recent_events().any(|e| e.1 == "recording_started"));
 }
 
+#[test]
+fn errore_di_scrittura_conserva_le_annotazioni() {
+    let temp = TempDir::new();
+    let mut recorder = ready();
+    let folder = start(&mut recorder, &temp);
+    let id = recorder.annotate(at(3000)).unwrap();
+    std::fs::write(folder.join("001_hr.csv"), "intatto").unwrap();
+    recorder.hr(at(2800) + HOUR, &beat());
+    assert!(!recorder.recording());
+    assert_eq!(recorder.session_annotations().len(), 1);
+    assert_eq!(recorder.session_annotations()[0].id, id);
+}
+
 const ANNOTATIONS: &str = "start_unix_ns,type,end_unix_ns,value,quality,segment\n";
 
 #[test]

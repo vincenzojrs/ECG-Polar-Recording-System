@@ -319,6 +319,7 @@ pub struct Event {
     ora_ms: i64,
     nome: String,
     /// In italiano, o vuoto: il dettaglio interno in inglese non va a schermo.
+    /// Per "annotation" è il nome scritto da chi registra.
     dettaglio: String,
 }
 
@@ -420,6 +421,23 @@ impl App {
             }
         });
         let session = recorder.last_session();
+        // Le annotazioni stanno negli eventi solo a video, non in 000_events.csv.
+        let mut eventi: Vec<Event> = recorder
+            .session_annotations()
+            .iter()
+            .rev()
+            .map(|a| Event {
+                ora_ms: a.start_ns / 1_000_000,
+                nome: "annotation".into(),
+                dettaglio: a.name.clone(),
+            })
+            .chain(recorder.recent_events().map(|(ns, name, detail)| Event {
+                ora_ms: ns / 1_000_000,
+                nome: name.into(),
+                dettaglio: event_text(name, detail).into(),
+            }))
+            .collect();
+        eventi.sort_by_key(|e| std::cmp::Reverse(e.ora_ms));
         let now = self.clock.now();
         let mut view = inner.view.clone();
         view.stato = inner.shown_status();
@@ -439,14 +457,7 @@ impl App {
                 },
                 durata: recorder.elapsed_s(now).or(session.map(|s| s.1)),
                 inizio_ms: session.map(|s| s.0 / 1_000_000),
-                eventi: recorder
-                    .recent_events()
-                    .map(|(ns, name, detail)| Event {
-                        ora_ms: ns / 1_000_000,
-                        nome: name.into(),
-                        dettaglio: event_text(name, detail).into(),
-                    })
-                    .collect(),
+                eventi,
                 annotazioni: recorder
                     .annotations()
                     .iter()
@@ -1788,6 +1799,45 @@ mod tests {
         assert!(shown[0].ora_ms > 0);
         app.stop_recording();
         assert!(app.snapshot().registrazione.annotazioni.is_empty());
+    }
+
+    #[test]
+    fn annotazioni_negli_eventi_recenti() {
+        let temp = TempDir::new();
+        let app = ready_app(&temp);
+        app.start_recording(0).unwrap();
+        let first = app.annotate().unwrap();
+        let second = app.annotate().unwrap();
+        let notes = |app: &App| -> Vec<String> {
+            let events = app.snapshot().registrazione.eventi;
+            assert!(events.windows(2).all(|w| w[0].ora_ms >= w[1].ora_ms));
+            events
+                .into_iter()
+                .filter(|e| e.nome == "annotation")
+                .map(|e| e.dettaglio)
+                .collect()
+        };
+        assert_eq!(notes(&app), ["", ""]);
+        app.rename_annotation(first, "maschera").unwrap();
+        app.remove_annotation(second).unwrap();
+        assert_eq!(notes(&app), ["maschera"]);
+        app.stop_recording();
+        assert_eq!(notes(&app), ["maschera"]);
+        connect_synthetic(&app);
+        app.start_recording(0).unwrap();
+        assert!(notes(&app).is_empty());
+    }
+
+    #[test]
+    fn tutte_le_annotazioni_hanno_una_riga() {
+        let temp = TempDir::new();
+        let app = ready_app(&temp);
+        app.start_recording(0).unwrap();
+        for _ in 0..25 {
+            app.annotate().unwrap();
+        }
+        let events = app.snapshot().registrazione.eventi;
+        assert_eq!(events.iter().filter(|e| e.nome == "annotation").count(), 25);
     }
 
     #[test]

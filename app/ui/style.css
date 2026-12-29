@@ -62,6 +62,8 @@ button:disabled, select:disabled, input:disabled, fieldset:disabled select, fiel
 .testa { display: flex; flex-wrap: wrap; gap: var(--spazio-4); margin-bottom: var(--spazio-4); }
 .testa > * { margin: 0; min-width: 0; }
 #annotazione, .fianco { flex: 1 1 320px; }
+/* In Registrazione l'annotazione sta sempre a destra, anche con un allarme lungo. */
+#area-registrazione > .testa { display: grid; grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr); }
 .fianco { display: flex; flex-direction: column; gap: var(--spazio-3); }
 .spento { border-style: dashed; background: var(--superficie-quieta); color: var(--testo-secondario); box-shadow: none; }
 #segna { width: 100%; margin-top: var(--spazio-2); }
@@ -72,12 +74,6 @@ button:disabled, select:disabled, input:disabled, fieldset:disabled select, fiel
 .due { display: grid; gap: var(--spazio-4); grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr)); margin-bottom: var(--spazio-4); }
 .due > .card { margin: 0; min-width: 0; }
 .dati { display: flex; flex-wrap: wrap; gap: var(--spazio-3) var(--spazio-5); margin-bottom: var(--spazio-3); }
-.compatta { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--spazio-1) var(--spazio-4); padding-top: var(--spazio-3); padding-bottom: var(--spazio-3); }
-#fascia.compatta { flex-direction: column; justify-content: flex-start; align-items: flex-start; }
-.compatta h2 { font-size: 15px; font-weight: 400; color: var(--testo-secondario); margin: 0; }
-.compatta p { margin: 0; }
-.compatta .dati { margin: 0; }
-.compatta .dati div { display: flex; align-items: baseline; gap: var(--spazio-2); }
 .valori { display: flex; justify-content: space-between; gap: var(--spazio-4); }
 .valori dl + dl { text-align: right; }
 .forte, .dati dd { font-weight: 600; font-variant-numeric: tabular-nums; }

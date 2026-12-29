@@ -112,20 +112,13 @@ function offset() {
   return seconds;
 }
 
-// In registrazione un riquadro diventa una riga: restano titolo e valore.
-function compact(card, on, ...extras) {
-  $(card).classList.toggle("compatta", on);
-  for (const id of extras) $(id).hidden = on;
-}
-
 // Durante la registrazione i campi mostrano lo scarto in uso, bloccati.
 function shift(r) {
   $("scarto").disabled = r.attiva;
-  compact("riquadro-scarto", r.attiva, "scarto", "verso-spiegato");
   const typed = r.attiva ? r.scarto : typedOffset();
   if (typed !== null) $("errore-scarto").hidden = true;
   $("scarto-impostato").hidden = typed === null;
-  if (typed !== null) text($("scarto-impostato"), r.attiva ? signed(typed) : `Scarto impostato: ${signed(typed)}`);
+  if (typed !== null) text($("scarto-impostato"), `Scarto impostato: ${signed(typed)}`);
   if (!r.attiva) return;
   const total = Math.abs(r.scarto);
   $("verso").value = r.scarto < 0 ? "-" : "+";
@@ -159,17 +152,19 @@ const EVENTS = {
   invalid_data_start: "Dati non validi",
   invalid_data_end: "Segnale di nuovo valido",
   write_error: "Errore di scrittura",
+  annotation: "Annotazione",
 };
 
 let shown = "";
 function events(r) {
-  $("riquadro-eventi").hidden = r.inizio_ms === null;
   const key = JSON.stringify(r.eventi);
   if (key === shown) return;
   shown = key;
   const rows = r.eventi.map((e) => {
     const row = document.createElement("tr");
-    for (const cell of [time(e.ora_ms), EVENTS[e.nome] ?? "Avviso tecnico", capital(e.dettaglio)]) {
+    // Il nome di un'annotazione resta come è stato scritto.
+    const detail = e.nome === "annotation" ? e.dettaglio : capital(e.dettaglio);
+    for (const cell of [time(e.ora_ms), EVENTS[e.nome] ?? "Avviso tecnico", detail]) {
       row.insertCell().textContent = cell;
     }
     return row;
@@ -313,12 +308,13 @@ function folder(r) {
   onlyNext = r.solo_prossima;
   const chosen = r.cartella !== null;
   text($("cartella"), r.cartella ?? "Nessuna cartella scelta");
-  const kind = r.solo_prossima ? "Vale solo per la prossima registrazione." : "Cartella predefinita.";
+  const once = `Vale solo per ${r.attiva ? "questa" : "la prossima"} registrazione.`;
+  const kind = r.solo_prossima ? once : "Cartella predefinita.";
   const first = "Qui verranno salvate le tue registrazioni. Scegli la cartella predefinita: potrai cambiarla quando vuoi.";
   text($("cartella-nota"), chosen ? `${kind} Qui viene salvata la sessione.` : first);
   $("scegli").hidden = chosen;
   $("cambia").hidden = $("mostra-cartella").hidden = !chosen;
-  compact("riquadro-cartella", r.attiva, "cartella-nota", "comandi-cartella");
+  $("scegli").disabled = $("cambia").disabled = r.attiva;
   $("scritta").hidden = r.attiva || !r.scritta;
   text($("scritta-percorso"), r.scritta ?? "");
 }
@@ -382,9 +378,8 @@ function render(view) {
 
   const r = view.registrazione;
   const device = view.fasce.find((d) => d.id === $("fasce").value);
-  compact("fascia", r.attiva, "comandi-fascia");
   $("scelta-fascia").hidden = view.collegata;
-  $("dato-nome").hidden = $("dato-dbm").hidden = r.attiva || !view.collegata;
+  $("dato-nome").hidden = $("dato-dbm").hidden = !view.collegata;
   // `collegata` resta vero anche mentre si ritenta.
   const linking = ["preparazione", "riconnessione"].includes(view.collegamento);
   text($("etichetta-nome"), linking ? "Fascia" : "Fascia collegata");
