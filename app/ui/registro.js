@@ -22,6 +22,7 @@
   };
 
   let detail = null;
+  let last = null; // l'ultima sessione mostrata
   let data = null; // la risposta del motore
   let failed = ""; // l'ultima lettura o azione non riuscita
   let filter = "all";
@@ -106,9 +107,10 @@
 
   // Di un file che non si legge non si sa quante siano le righe.
   const notesLost = () => Boolean(detail?.annotazioni_illeggibili);
+  const interrupted = () => detail?.stato === "Interrotta";
 
   function summary() {
-    if (data) return window.vista.summary(data, notesLost());
+    if (data) return window.vista.summary(data, notesLost(), interrupted());
     return failed ? "Anomalie non disponibili." : "Cerco le anomalie...";
   }
 
@@ -121,7 +123,7 @@
     message("voci-incompleta", data?.incompleta
       ? `Una parte dei dati non si può leggere: ${some ? "possono mancare delle proposte." : "non si sa se ci sono anomalie."}`
       : "");
-    const counts = data ? window.vista.counts(data, notesLost()) : null;
+    const counts = data ? window.vista.counts(data, notesLost(), interrupted()) : null;
     for (const element of $("voci-filtri").children) {
       const name = element.dataset.filtro;
       const count = counts ? String(counts[name] ?? "non disponibile") : failed ? "non disponibile" : "-";
@@ -130,11 +132,7 @@
     }
     const shown = rows();
     let empty = "";
-    if (counts && !shown.length) {
-      empty = counts[filter] === null ? UNKNOWN[filter] : EMPTY[filter];
-      // Di una sessione interrotta le proposte non si cercano.
-      if (filter === "anomalia" && detail.stato === "Interrotta") empty = UNKNOWN.anomalia;
-    }
+    if (counts && !shown.length) empty = counts[filter] === null ? UNKNOWN[filter] : EMPTY[filter];
     message("voci-vuoto", empty);
     $("voci-box").hidden = shown.length === 0;
     $("voci-righe").replaceChildren(...shown.map(line));
@@ -243,13 +241,17 @@
       .map((row) => ({ ms: row.punto.ms, value: row.punto.valore, full: row.origine === "Confermata" }));
   }
 
-  // Un'altra sessione, o nessuna: si riparte.
+  // Un'altra sessione, o nessuna: si rilegge.
   function session(next) {
     if (next === detail) return;
     detail = next;
     data = null;
     failed = "";
-    filter = "all";
+    // Il filtro resta se torna la stessa sessione, dopo un'apertura non riuscita.
+    if (next && next !== last) {
+      last = next;
+      filter = "all";
+    }
     removing = null;
     ++asked;
     $("cons-voci").hidden = !detail;

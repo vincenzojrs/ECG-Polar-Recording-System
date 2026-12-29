@@ -123,13 +123,15 @@ pub fn table(night: &Night, error: Option<String>) -> Registro {
         rows.push(row);
     }
     rows.sort_by_key(|r| r.ms);
+    // Di una sessione interrotta le anomalie non si cercano: non sono zero.
+    let interrupted = night.summary.state == State::Interrupted;
     Registro {
         voci: rows,
         errore: found.errore,
         incompleta: found.incompleta,
-        da_decidere: found.da_decidere,
+        da_decidere: found.da_decidere.filter(|_| !interrupted),
         eventi_persi: view::events_lost(night),
-        scartate_perse: view::anomalies_lost(night),
+        scartate_perse: interrupted || view::anomalies_lost(night),
         sola_lettura: found.sola_lettura,
         annotazioni: view::notes(night),
     }

@@ -11,6 +11,7 @@
   const FILTER = "Escludi gli R-R che tornano indietro nel tempo";
 
   let detail = null;
+  let last = null; // l'ultima sessione mostrata
   let recording = false;
   let asked = 0;
   let opening = false;
@@ -134,7 +135,7 @@
   const TITLES = {
     scelta: ["Esporta per SleepGuardian", "SleepGuardian riceve un solo file con tutti i dati. Scegli che cosa aggiungere ai segnali originali; la sessione di partenza resta invariata."],
     corso: ["Esportazione in corso...", "Preparo il pacchetto. La sessione di partenza resta invariata."],
-    fallita: ["Esportazione non riuscita", "La sessione di partenza è invariata e non è rimasto nessun file incompleto. Le tue scelte sono ancora qui."],
+    fallita: ["Esportazione non riuscita", ""], // il testo dipende dal motivo
     riuscita: ["Esportazione riuscita", "La sessione di partenza è invariata. Importa questo file in SleepGuardian."],
   };
   const BUTTONS = {
@@ -153,7 +154,8 @@
     phase = next;
     const choosing = next === "scelta";
     text($("zip-titolo"), TITLES[next][0]);
-    text($("zip-testo"), TITLES[next][1]);
+    const failure = next === "fallita" ? window.vista.exportFailure(reason) : null;
+    show("zip-testo", failure ? failure.text : TITLES[next][1]);
     const invalid = choosing && job.offset === null;
     show("zip-errore", invalid ? "Scarto non valido: correggilo nella box Shift prima di esportare." : reason);
     $("zip-scelte").hidden = $("zip-orari-box").hidden = !choosing;
@@ -180,7 +182,7 @@
     const [left, right] = BUTTONS[next];
     text($("zip-chiudi"), left);
     $("zip-chiudi").disabled = false;
-    $("zip-conferma").hidden = !right;
+    $("zip-conferma").hidden = !right || failure?.retry === false;
     $("zip-conferma").disabled = invalid;
     text($("zip-conferma"), right);
     if (!$("finestra-esporta").open) $("finestra-esporta").showModal();
@@ -248,17 +250,23 @@
   $("cons-esporta").addEventListener("click", open);
   for (const id of ["verso", "ore", "minuti", "secondi"]) $(`sh-${id}`).addEventListener("input", renderShift);
 
-  // Un'altra sessione, o nessuna: lo scarto riparte da zero.
+  // Lo scarto riparte da zero per un'altra sessione, non quando torna la stessa dopo
+  // un'apertura non riuscita.
   function session(next) {
     if (next === detail) return;
     detail = next;
+    if (next && next !== last) reset();
+    renderButton();
+    renderShift();
+  }
+
+  function reset() {
+    last = detail;
     $("sh-verso").value = "+";
     for (const id of ["ore", "minuti", "secondi"]) $(`sh-${id}`).value = "0";
     $("sh-filtro").checked = false;
     $("cons-shift").open = false;
     $("sh-somma").hidden = true;
-    renderButton();
-    renderShift();
   }
 
   function setRecording(active) {

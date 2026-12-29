@@ -248,7 +248,11 @@ fn sessione_interrotta_ha_solo_eventi_e_annotazioni() {
         w.directory().to_path_buf()
     };
     let (library, key) = open(&folder);
-    let rows = library.log(&key).unwrap().voci;
+    let table = library.log(&key).unwrap();
+    // Le anomalie non si cercano: non sono zero, non si sanno.
+    assert_eq!((table.da_decidere, table.scartate_perse), (None, true));
+    assert!(!table.eventi_persi);
+    let rows = table.voci;
     assert_eq!(
         texts(&rows),
         [

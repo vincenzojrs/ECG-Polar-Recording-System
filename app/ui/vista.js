@@ -71,23 +71,24 @@
     rows.filter((row) => (filter === "all" ? row.categoria !== "scartata" : row.categoria === filter));
 
   // Le righe di ogni filtro dalla risposta di `session_log`; `null` dove un file non si
-  // legge e quindi il numero non si sa: non è zero.
-  function counts(data, notesLost) {
+  // legge e quindi il numero non si sa: non è zero. Di una sessione interrotta le scartate
+  // non si cercano: mancano solo loro, non le righe di "Tutto".
+  function counts(data, notesLost, interrupted = false) {
     const lost = {
       evento: data.eventi_persi,
       annotazione: notesLost,
       anomalia: data.da_decidere === null,
       scartata: data.scartate_perse,
     };
-    lost.all = Object.values(lost).some(Boolean);
+    lost.all = data.eventi_persi || notesLost || (!interrupted && (data.da_decidere === null || data.scartate_perse));
     const names = ["all", "evento", "annotazione", "anomalia", "scartata"];
     return Object.fromEntries(names.map((name) => [name, lost[name] ? null : rowsOf(data.voci, name).length]));
   }
 
   // Il sommario sul riquadro chiuso.
-  function summary(data, notesLost) {
+  function summary(data, notesLost, interrupted = false) {
     // Il totale manca solo se non si leggono i file che danno le righe.
-    const known = !(data.eventi_persi || notesLost || data.scartate_perse);
+    const known = !(data.eventi_persi || notesLost || (data.scartate_perse && !interrupted));
     const rows = known ? several(rowsOf(data.voci, "all").length, "voce", "voci") : "Voci: non disponibile";
     if (data.da_decidere === null) return `${rows}, anomalie da confermare: non disponibile`;
     const waiting = data.voci.filter((row) => row.origine === "Suggerita").length;
@@ -124,6 +125,16 @@
     return recording ? "Durante una registrazione non si esporta." : "";
   }
 
+  // La frase sotto "Esportazione non riuscita", sopra il motivo, e se "Riprova" può servire.
+  function exportFailure(error) {
+    // Con la sessione cambiata va riaperta: la chiave di prima non vale più.
+    if (/^La sessione (aperta )?è cambiata/.test(error)) return { text: "", retry: false };
+    const kept = "Le tue scelte sono ancora qui.";
+    // Il motivo di un file rovinato rassicura già sulla sessione.
+    if (error.includes("la sessione non è cambiata")) return { text: kept, retry: true };
+    return { text: `La sessione di partenza è invariata e non è rimasto nessun file incompleto. ${kept}`, retry: true };
+  }
+
   // La voce "Annotazioni e anomalie", dalla risposta di `session_log` (`null` se non si è
   // letta) e dalle righe di annotations.csv, che entra intero.
   function exportNotes(data, annotations) {
@@ -151,7 +162,7 @@
     };
   }
 
-  const vista = { offsetSeconds, exportBlock, exportNotes, exportAverages, SPANS, night, go, shift, undo, whole, step, around, picked, rowsOf, counts, summary, nextProposal, meanAt, seconds, windows };
+  const vista = { offsetSeconds, exportBlock, exportFailure, exportNotes, exportAverages, SPANS, night, go, shift, undo, whole, step, around, picked, rowsOf, counts, summary, nextProposal, meanAt, seconds, windows };
   if (typeof module === "object") module.exports = vista;
   else window.vista = vista;
 })();

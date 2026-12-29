@@ -423,7 +423,7 @@
         if (!drawn) return;
         const share = e.clientX - element.getBoundingClientRect().left - LEFT;
         hover = share >= 0 && share <= plotWidth(element) ? timeAt(element, drawn, e) : null;
-        // Sotto i 5 px è un clic, non un trascinamento.
+        // Il trascinamento parte dopo 5 px di spostamento: prima vale come clic.
         if (drag && (drag.moved || Math.abs(e.clientX - drag.x) >= 5)) {
           drag.moved = true;
           if (drag.pan) {

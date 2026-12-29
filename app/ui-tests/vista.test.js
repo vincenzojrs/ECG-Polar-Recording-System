@@ -133,6 +133,25 @@ test("ciò che non si legge non è zero: il conteggio non c'è", () => {
   assert.equal(vista.summary({ ...answer, eventi_persi: true, da_decidere: null }, false), "Voci: non disponibile, anomalie da confermare: non disponibile");
 });
 
+test("sessione interrotta: mancano solo anomalie e scartate, il resto si conta", () => {
+  const data = { ...answer, voci: [note, proposal("3", "Confermata")], da_decidere: null, scartate_perse: true };
+  assert.deepEqual(vista.counts(data, false, true), { all: 2, evento: 0, annotazione: 1, anomalia: null, scartata: null });
+  assert.equal(vista.summary(data, false, true), "2 voci, anomalie da confermare: non disponibile");
+  // Gli altri file rovinati contano come sempre.
+  assert.equal(vista.counts({ ...data, eventi_persi: true }, false, true).all, null);
+  assert.equal(vista.counts(data, true, true).all, null);
+});
+
+test("esportazione non riuscita: niente frasi contraddittorie o ripetute", () => {
+  const fixed = "La sessione di partenza è invariata e non è rimasto nessun file incompleto. Le tue scelte sono ancora qui.";
+  assert.deepEqual(vista.exportFailure("Non riesco a scrivere il pacchetto: controlla il disco e la cartella, poi riprova."), { text: fixed, retry: true });
+  for (const changed of ["La sessione è cambiata o non c'è più: riaprila in Consultazione.", "La sessione aperta è cambiata: nessuna modifica."]) {
+    assert.deepEqual(vista.exportFailure(changed), { text: "", retry: false });
+  }
+  const damaged = "Il file 000_hr.csv non si può leggere: nessun file è stato creato; la sessione non è cambiata.";
+  assert.deepEqual(vista.exportFailure(damaged), { text: "Le tue scelte sono ancora qui.", retry: true });
+});
+
 test("lo scarto scritto: solo interi senza segno, minuti e secondi fino a 59", () => {
   assert.equal(vista.offsetSeconds("+", "0", "2", "30"), 150);
   assert.equal(vista.offsetSeconds("-", "1", "0", "5"), -3605);
