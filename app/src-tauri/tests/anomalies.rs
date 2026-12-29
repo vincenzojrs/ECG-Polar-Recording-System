@@ -106,6 +106,12 @@ fn proposal(signal: Signal, start: i64, end: Option<i64>, value: f64, median: f6
         signal,
         start_ns: start,
         end_ns: end,
+        // Il valore più lontano è il primo, salvo dove il test dice altro; per l'HRV
+        // sta a metà finestra.
+        at_ns: match signal {
+            Signal::Rmssd => start + 150 * SECOND,
+            _ => start,
+        },
         value,
         median,
     }
@@ -131,7 +137,10 @@ fn picco_di_battito_proposto() {
     assert_eq!(
         list,
         [
-            proposal(Signal::Hr, at(300), Some(at(302) + 1), 82.0, 60.0),
+            Proposal {
+                at_ns: at(301),
+                ..proposal(Signal::Hr, at(300), Some(at(302) + 1), 82.0, 60.0)
+            },
             proposal(Signal::Hr, at(500), None, 40.0, 60.0),
         ]
     );
@@ -173,7 +182,10 @@ fn valori_vicini_una_sola_proposta() {
     assert_eq!(
         list,
         [
-            proposal(Signal::Hr, at(100), Some(at(130) + 1), 90.0, 60.0),
+            Proposal {
+                at_ns: at(130),
+                ..proposal(Signal::Hr, at(100), Some(at(130) + 1), 90.0, 60.0)
+            },
             proposal(Signal::Rr, at(100), None, 500.0, 1000.0),
             proposal(Signal::Hr, at(300), None, 80.0, 60.0),
             proposal(Signal::Hr, at(331), None, 80.0, 60.0),
@@ -430,7 +442,7 @@ fn rumore_scritto_una_volta() {
         .map(|r| (&*r.durata, &*r.origine))
         .collect();
     assert_eq!(noise, [("7 min 0 s", "Automatico")]);
-    assert_eq!(found.tratti_rumore, 1);
+    assert_eq!(found.tratti_rumore, Some(1));
     assert_eq!(found.rumore_totale.as_deref(), Some("7 min 0 s"));
     let note = &found.annotazioni[0];
     assert_eq!((&*note.tipo, &*note.origine), ("Rumore", "Automatico"));
@@ -718,4 +730,107 @@ fn grafico_con_mediana_rumore_e_solo_rr_accettati() {
     let marks: Vec<_> = chart.segni.iter().map(|s| (s.tipo, &*s.testo)).collect();
     // La riga di rumore scritta in annotations.csv non si disegna due volte.
     assert_eq!(marks, [("non_valido", "Rumore (automatico)")]);
+}
+
+#[test]
+fn il_cerchio_sta_sul_valore_piu_lontano() {
+    let temp = TempDir::new();
+    let folder = peaks(&temp.0);
+    let (library, detail) = open(&folder);
+    let found = library.anomalies(&detail.chiave).unwrap();
+    let first = &found.proposte[0];
+    assert_eq!(first.inizio, at(300).to_string());
+    assert_eq!(first.punto, Some([(at(301) / 1_000_000) as f64, 82.0]));
+}
+
+/// Cosa lo strumento dice di sapere: proposte, confermate, tratti di rumore.
+fn known(folder: &Path) -> (bool, Option<usize>, Option<usize>, Option<usize>) {
+    let (library, detail) = open(folder);
+    let found = library.anomalies(&detail.chiave).unwrap();
+    (
+        found.incompleta,
+        found.da_decidere,
+        found.confermate,
+        found.tratti_rumore,
+    )
+}
+
+#[test]
+fn con_file_illeggibili_i_conteggi_non_si_sanno() {
+    let temp = TempDir::new();
+    let complete = (false, Some(2), Some(0), Some(0));
+    assert_eq!(known(&peaks(&temp.0)), complete);
+    // Senza battito, R-R o HRV mancano proposte; il rumore viene dagli eventi.
+    for file in ["000_hr.csv", "000_rr.csv", "000_hrv.csv"] {
+        let folder = peaks(&temp.0);
+        fs::write(folder.join(file), "rovinato\n").unwrap();
+        assert_eq!(known(&folder), (true, None, None, Some(0)), "{file}");
+    }
+    // Con eventi persi non si sa nemmeno il rumore.
+    let folder = peaks(&temp.0);
+    fs::write(folder.join("000_events.csv"), "rovinato\n").unwrap();
+    assert_eq!(known(&folder), (true, None, None, None));
+    let (library, detail) = open(&folder);
+    let found = library.anomalies(&detail.chiave).unwrap();
+    assert_eq!(found.rumore_totale, None);
+    // L'ECG non entra nella ricerca.
+    let folder = peaks(&temp.0);
+    fs::write(folder.join("000_ecg.csv"), "rovinato\n").unwrap();
+    assert_eq!(known(&folder), complete);
+}
+
+/// Il battito sale di 0,125 a secondo, con un valore a 200 a `spike`.
+fn ramp(spike: i64) -> Vec<Proposal> {
+    found(400, |w| {
+        for second in 0..400 {
+            let bpm = 60.0 + 0.125 * second as f64;
+            hr(w, second, if second == spike { 200.0 } else { bpm }, 1);
+        }
+    })
+}
+
+#[test]
+fn la_mediana_prende_cinque_minuti() {
+    // Ai bordi conta solo mezza finestra: 150 s compresi. Un secondo in più o in meno
+    // cambia la mediana.
+    assert_eq!(ramp(0), [proposal(Signal::Hr, at(0), None, 200.0, 69.5)]);
+    assert_eq!(
+        ramp(399),
+        [proposal(Signal::Hr, at(399), None, 200.0, 100.5)]
+    );
+}
+
+#[test]
+fn la_mediana_hrv_prende_sei_finestre_per_lato() {
+    for (spike, median) in [(0, 104.0), (19, 116.0)] {
+        let list = found(20 * 300, |w| {
+            for index in 0..20 {
+                let value = 100.0 + index as f64;
+                hrv(w, index, if index == spike { 1000.0 } else { value }, true);
+            }
+        });
+        let start = at(spike * 300);
+        let end = Some(start + 300 * SECOND);
+        assert_eq!(list, [proposal(Signal::Rmssd, start, end, 1000.0, median)]);
+    }
+}
+
+#[test]
+fn bastano_dieci_valori_e_tre_finestre() {
+    let beats_of = |count| found(600, |w| beats(w, count, &[(4, 100.0)]));
+    assert_eq!(beats_of(9), []);
+    assert_eq!(
+        beats_of(10),
+        [proposal(Signal::Hr, at(4), None, 100.0, 60.0)]
+    );
+    let windows = |count| {
+        found(3600, |w| {
+            for index in 0..count {
+                hrv(w, index, if index == 1 { 200.0 } else { 40.0 }, true);
+            }
+        })
+    };
+    assert_eq!(windows(2), []);
+    let third = proposal(Signal::Rmssd, at(300), Some(at(600)), 200.0, 40.0);
+    assert_eq!(windows(3), [third]);
 }

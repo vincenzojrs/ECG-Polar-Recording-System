@@ -170,6 +170,8 @@ Solo di questa app:
 - Il testo scritto nel modulo di un'annotazione e non salvato si perde uscendo dall'app, senza domande.
 - Le soglie delle anomalie non sono validate: vanno provate su notti vere.
 - Le notti registrate con PolarPAP (app Swift) non hanno rumore segnato.
+- Se al rumore segue senza pausa un contatto assente o dati mancanti, tutto il tratto resta segnato come rumore.
+- Se mancano dati di battito, R-R o HRV, o si sono persi eventi, "Anomalie" non dà i conteggi: le proposte possono mancare. Con eventi persi non si sa nemmeno quanto rumore c'è.
 - Il rumore segnato inizia e finisce quando l'app se ne è accorta, circa 5 s dopo il tratto reale.
 - Una copia con scarto fatta dall'app Swift non porta `anomalies.csv`: lì le scartate ricomparirebbero.
 - Sulle anomalie non si decide se `annotations.csv` o `anomalies.csv` sono illeggibili o cambiati sul disco dopo l'apertura.

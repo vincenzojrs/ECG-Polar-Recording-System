@@ -515,10 +515,12 @@ pub struct Anomalie {
     pub proposte: Vec<Anomalia>,
     pub scartate: Vec<Anomalia>,
     pub rumore: Vec<Rumore>,
-    /// `None` se un file illeggibile non permette di saperlo.
+    /// Una parte dei dati o degli eventi non si legge: possono mancare proposte.
+    pub incompleta: bool,
+    /// `None` se ciò che non si legge non permette di saperlo.
     pub da_decidere: Option<usize>,
     pub confermate: Option<usize>,
-    pub tratti_rumore: usize,
+    pub tratti_rumore: Option<usize>,
     pub rumore_totale: Option<String>,
     pub sola_lettura: Option<String>,
     /// Perché il rumore non è stato scritto.
@@ -592,12 +594,8 @@ pub(crate) fn anomalies(night: &Night, error: Option<String>) -> Anomalie {
     };
     let (mut proposte, mut scartate) = (Vec::new(), Vec::new());
     for p in find(night) {
-        let at = match (p.signal, p.end_ns) {
-            (Signal::Rmssd, Some(end)) => middle(p.start_ns, end),
-            _ => p.start_ns,
-        };
         let text = |v: f64| Some(format!("{} {}", v.round(), unit(p.signal)));
-        let point = Some([(at / 1_000_000) as f64, p.value]);
+        let point = Some([(p.at_ns / 1_000_000) as f64, p.value]);
         let mut found = item(p.signal, p.start_ns, text(p.value), text(p.median), point);
         let same = |n: &&Note| n.kind == p.signal.kind() && n.start_ns == p.start_ns;
         let kept = confirmed.iter().position(same);
@@ -660,11 +658,16 @@ pub(crate) fn anomalies(night: &Night, error: Option<String>) -> Anomalie {
     let notes_known =
         !night.annotations_partial && !night.unreadable.iter().any(|f| f == "annotations.csv");
     let waiting = proposte.iter().filter(|a| a.stato == "Da decidere").count();
+    // Il rumore viene dagli eventi; l'ECG non entra nella ricerca.
+    let events_lost = events_lost(night);
+    let incompleta = events_lost || night.lost.iter().any(|l| l.chart != "ecg");
+    let notes_known = notes_known && !incompleta;
     Anomalie {
         da_decidere: (notes_known && !anomalies_lost(night)).then_some(waiting),
         confermate: notes_known.then_some(proposte.len() - waiting),
-        tratti_rumore: rumore.len(),
-        rumore_totale: (!rumore.is_empty()).then(|| duration(total)),
+        incompleta,
+        tratti_rumore: (!events_lost).then_some(rumore.len()),
+        rumore_totale: (!events_lost && !rumore.is_empty()).then(|| duration(total)),
         proposte,
         scartate,
         rumore,

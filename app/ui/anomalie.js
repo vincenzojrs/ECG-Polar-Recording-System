@@ -87,15 +87,19 @@
     $("anom-totale").textContent = data?.rumore_totale ?? "";
     message("anom-bloccata", data?.sola_lettura ?? "");
     message("anom-errore", failed || data?.errore || "");
+    // Ciò che non si legge non è "nessuna anomalia".
     const empty = !data
       ? failed ? "Anomalie non disponibili." : "Cerco le anomalie..."
-      : list.length ? "" : gone.length ? "Nessuna proposta in elenco: le scartate sono qui sotto." : "Nessuna anomalia in questa notte.";
+      : data.incompleta
+        ? `Una parte dei dati non si può leggere: ${list.length ? "possono mancare delle proposte." : "non si sa se ci sono anomalie."}`
+        : list.length ? "" : gone.length ? "Nessuna proposta in elenco: le scartate sono qui sotto." : "Nessuna anomalia in questa notte.";
     message("anom-vuoto", empty);
     $("anom-tabella").hidden = list.length === 0;
     $("anom-righe").replaceChildren(...list.map(proposal));
     $("anom-scartate").hidden = gone.length === 0;
     $("anom-righe-scartate").replaceChildren(...gone.map(proposal));
-    $("anom-rumore-vuoto").hidden = !data || noise.length > 0;
+    const unknown = data?.tratti_rumore === null;
+    message("anom-rumore-vuoto", !data ? "" : unknown ? "Eventi illeggibili: il rumore non è noto per intero." : noise.length ? "" : "Nessun tratto di rumore segnato.");
     $("anom-rumore").hidden = noise.length === 0;
     $("anom-righe-rumore").replaceChildren(...noise.map((row) => cells(row.inizio, [row.fine, row.durata, row.origine])));
     // In sola lettura il rumore si vede ma non viene scritto.

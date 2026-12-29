@@ -55,6 +55,8 @@ pub struct Proposal {
     pub signal: Signal,
     pub start_ns: i64,
     pub end_ns: Option<i64>,
+    /// Dove sta `value`, solo per disegnarlo; per l'HRV a metà finestra.
+    pub at_ns: i64,
     pub value: f64,
     pub median: f64,
 }
@@ -169,7 +171,8 @@ pub fn find(night: &Night) -> Vec<Proposal> {
                     if let Some(open) = found.last_mut() {
                         open.end_ns = Some(sample.start + 1);
                         if far > (open.value - open.median).abs() {
-                            (open.value, open.median) = (sample.value, median);
+                            (open.at_ns, open.value) = (sample.at, sample.value);
+                            open.median = median;
                         }
                         continue;
                     }
@@ -178,6 +181,7 @@ pub fn find(night: &Night) -> Vec<Proposal> {
                     signal,
                     start_ns: sample.start,
                     end_ns: (signal == Signal::Rmssd).then_some(sample.end),
+                    at_ns: sample.at,
                     value: sample.value,
                     median,
                 });

@@ -102,7 +102,9 @@
     text($("post-livello"), alert ? "Allarme" : "Informazione");
     text($("post-titolo"), title);
     const media = `${body} ${GAPS} ${detail.interruzioni === null ? EVENTS_LOST : INVALID}`;
-    text($("post-testo"), tool === "media" ? media : body);
+    // Anche la mediana delle anomalie dipende dai tratti non validi.
+    const lost = anomalies && detail.interruzioni === null;
+    text($("post-testo"), tool === "media" ? media : lost ? `${body} ${EVENTS_LOST}` : body);
     text($("post-giorno"), detail.giorno);
     value("post-durata", detail.durata);
     text($("post-inizio"), `Ora di inizio: ${detail.inizio}`);
