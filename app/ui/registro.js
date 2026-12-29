@@ -263,5 +263,5 @@
   }
   $("cons-voci").hidden = true;
 
-  window.registro = { session, refresh, points, focusNote };
+  window.registro = { session, refresh, points, focusNote, current: () => ({ data, failed }) };
 })();

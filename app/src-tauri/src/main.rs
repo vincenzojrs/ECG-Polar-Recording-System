@@ -5,10 +5,10 @@ mod ble;
 
 use ble::{App, Snapshot};
 use polarpap::anomalies::Signal;
-use polarpap::library::{Decision, Library};
+use polarpap::library::{Decision, Library, Request};
 use polarpap::log::Registro;
 use polarpap::shift::Progress;
-use polarpap::shift_view::{self, Anteprima};
+use polarpap::shift_view::{self, Anteprima, OffsetPreview};
 use polarpap::view::{Annotazione, Anomalie, Averages, Chart, Detail, Listing, Metric, Values};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -308,6 +308,39 @@ fn reveal_export(library: State<Library>, chiave: String) -> Result<(), String> 
     show(library.exported_path(&chiave))
 }
 
+// Esporta: il pacchetto ZIP della sessione aperta, con lo scarto del riquadro Shift.
+
+/// `None` se non c'è una sessione aperta.
+#[tauri::command(async)]
+fn shift_offset(library: State<Library>, scarto_s: i64) -> Option<OffsetPreview> {
+    let summary = library.opened()?;
+    Some(shift_view::offset_preview(&summary, scarto_s))
+}
+
+/// Torna il nome del file creato; la percentuale arriva su `avanzamento`.
+#[tauri::command(async)]
+fn export_package(
+    app: State<Arc<App>>,
+    library: State<Library>,
+    chiave: String,
+    opzioni: Request,
+    avanzamento: Channel<u8>,
+) -> Result<String, String> {
+    library.export_package(&chiave, opzioni, app.recording(), &|percent| {
+        let _ = avanzamento.send(percent);
+    })
+}
+
+#[tauri::command]
+fn cancel_export(library: State<Library>) {
+    library.cancel_export();
+}
+
+#[tauri::command(async)]
+fn reveal_package(library: State<Library>, chiave: String) -> Result<(), String> {
+    show(library.package_path(&chiave))
+}
+
 // Shift: la copia della sessione aperta.
 
 /// `None` se non c'è una sessione aperta.
@@ -442,6 +475,10 @@ fn main() {
             decide_anomaly,
             export_edf,
             reveal_export,
+            shift_offset,
+            export_package,
+            cancel_export,
+            reveal_package,
             shift_preview,
             shift_create,
             shift_progress,
@@ -501,7 +538,10 @@ fn main() {
             }
             // Spegnimento o uscita dal sistema: la sessione si chiude comunque,
             // e le copie in corso finiscono prima di uscire.
+            // Un'esportazione si annulla: non resta il suo file provvisorio.
             RunEvent::Exit => {
+                let library = handle.state::<Library>();
+                let _no_more = library.stop_export();
                 handle.state::<Arc<App>>().quit();
             }
             _ => {}

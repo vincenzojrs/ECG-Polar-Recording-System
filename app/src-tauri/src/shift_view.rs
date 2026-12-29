@@ -1,11 +1,13 @@
 //! L'area Shift: l'anteprima della copia e il controllo prima di crearla. Legge soltanto.
 
+use crate::package;
 use crate::sessions::{scan, State, Summary};
 use crate::shift::folder_name;
 use crate::source::Source;
 use crate::view::{days, duration, hms, zoned};
 use jiff::civil::DateTime;
 use jiff::tz::{AmbiguousOffset, TimeZone};
+use jiff::Timestamp;
 use serde::Serialize;
 use serde_json::Value;
 use std::io::Read as _;
@@ -53,6 +55,8 @@ pub struct OffsetPreview {
     /// Lo scarto scritto nella sessione, se è già una copia, e la somma con il nuovo.
     pub gia_applicato: Option<String>,
     pub in_totale: Option<String>,
+    /// Il nome del pacchetto ZIP, senza l'eventuale `-2`.
+    pub pacchetto: Option<String>,
 }
 
 pub fn offset_preview(summary: &Summary, offset_s: i64) -> OffsetPreview {
@@ -72,6 +76,11 @@ pub fn offset_preview_in(zone: &TimeZone, summary: &Summary, offset_s: i64) -> O
         ),
         gia_applicato: previous.map(signed),
         in_totale: previous.map(|p| signed(p.saturating_add(offset))),
+        pacchetto: summary
+            .start_ns
+            .and_then(|ns| ns.checked_add(offset))
+            .and_then(|ns| Timestamp::from_nanosecond(ns.into()).ok())
+            .map(|start| format!("{}.zip", package::name(start, zone))),
     }
 }
 

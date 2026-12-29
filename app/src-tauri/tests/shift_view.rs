@@ -277,6 +277,7 @@ fn anteprima_dallo_scarto() {
     let shown = offset_preview_in(&rome(), &summary, 150);
     assert_eq!(show(&shown.nuovo_inizio), "22:17:30");
     assert_eq!(show(&shown.nuova_fine), "05:58:50");
+    assert_eq!(show(&shown.pacchetto), "2026-01-15_221730_export.zip");
     assert_eq!((shown.gia_applicato, shown.in_totale), (None, None));
     let back = offset_preview_in(&rome(), &summary, -900);
     assert_eq!(show(&back.nuovo_inizio), "22:00:00");

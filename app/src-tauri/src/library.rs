@@ -5,12 +5,14 @@ use crate::anomalies::{find, Signal};
 use crate::edf;
 use crate::log::{self, Registro};
 use crate::night::{note_id, Night, Note};
+use crate::package;
 use crate::session::{annotation_row, write_annotations, write_anomalies};
 use crate::sessions::{is_zip, scan, State, Summary};
 use crate::source::Source;
 use crate::view::{self, Annotazione, Anomalie, Averages, Chart, Detail, Listing, Metric, Values};
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 /// Un comando successivo ha preso il posto di questo: non c'è nulla da mostrare.
@@ -35,11 +37,21 @@ pub enum Decision {
     Undo,
 }
 
+/// Ciò che si sceglie nella finestra Esporta e nel riquadro Shift.
+#[derive(Clone, Copy, Debug, Deserialize)]
+pub struct Request {
+    pub note: bool,
+    pub medie: Option<Averages>,
+    pub scarto_s: i64,
+    pub filtro: bool,
+}
+
 #[derive(Default)]
 pub struct Library(
     Mutex<Inner>,
     /* le annotazioni si scrivono una alla volta */ Mutex<()>,
     /* e anche le esportazioni */ Mutex<()>,
+    /* il pacchetto in corso va fermato */ AtomicBool,
 );
 
 #[derive(Default)]
@@ -51,6 +63,8 @@ struct Inner {
     night: Option<Arc<Night>>,
     /// Il primo file dell'ultima esportazione, con la sua sessione.
     exported: Option<(String, PathBuf)>,
+    /// L'ultimo pacchetto ZIP, con la sua sessione.
+    package: Option<(String, PathBuf)>,
     /// Numeri d'ordine di elenchi e aperture: vale solo l'ultimo comando.
     listing: u64,
     opening: u64,
@@ -193,12 +207,7 @@ impl Library {
         screened: bool,
         averages: Averages,
     ) -> Result<Chart, String> {
-        let seconds = |s: u32| (10..=300).contains(&s) && s % 10 == 0;
-        if !averages.hr.into_iter().chain(averages.rr).all(seconds)
-            || !averages.hrv.is_none_or(|n| matches!(n, 3 | 5 | 7 | 9))
-        {
-            return Err("Ampiezza non valida.".into());
-        }
+        check(averages)?;
         let Some(night) = self.night() else {
             return Err("Nessuna sessione aperta.".into());
         };
@@ -456,6 +465,59 @@ impl Library {
         found.map(|e| e.1.clone())
     }
 
+    /// Crea il pacchetto ZIP della sessione `chiave` e ne torna il nome. `recording`:
+    /// è in corso una registrazione.
+    pub fn export_package(
+        &self,
+        chiave: &str,
+        request: Request,
+        recording: bool,
+        progress: &dyn Fn(u8),
+    ) -> Result<String, String> {
+        if recording {
+            return Err("Durante una registrazione non si esporta.".into());
+        }
+        let averages = request.medie.unwrap_or_default();
+        check(averages)?;
+        let offset_ns = request.scarto_s.checked_mul(1_000_000_000);
+        let options = package::Options {
+            notes: request.note,
+            averages,
+            offset_ns: offset_ns.ok_or("Scarto fuori dai limiti.")?,
+            drop_backward_rr: request.filtro,
+        };
+        let _one_at_a_time = self.2.lock().unwrap_or_else(|e| e.into_inner());
+        self.3.store(false, Ordering::Relaxed);
+        // Nessuna nota a metà scrittura; poi la sessione resta questa fino alla fine.
+        let night = {
+            let _notes = self.1.lock().unwrap_or_else(|e| e.into_inner());
+            self.current(chiave)?
+        };
+        let made = package::export(&night, &options, progress, &self.3)?;
+        let name = made.file_name().unwrap_or_default().to_string_lossy();
+        let name = name.into_owned();
+        self.lock().package = Some((chiave.into(), made));
+        Ok(name)
+    }
+
+    pub fn cancel_export(&self) {
+        self.3.store(true, Ordering::Relaxed);
+    }
+
+    /// Prima di uscire: ferma l'esportazione e aspetta che abbia tolto il suo file
+    /// provvisorio. Finché si tiene ciò che torna, non ne parte un'altra.
+    pub fn stop_export(&self) -> MutexGuard<'_, ()> {
+        self.cancel_export();
+        self.2.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Il pacchetto creato per la sessione `chiave`.
+    pub fn package_path(&self, chiave: &str) -> Option<PathBuf> {
+        let inner = self.lock();
+        let found = inner.package.as_ref().filter(|e| e.0 == chiave);
+        found.map(|e| e.1.clone())
+    }
+
     /// La sessione aperta, se è ancora quella che la pagina mostra.
     fn current(&self, chiave: &str) -> Result<Arc<Night>, String> {
         let night = self.night().filter(|n| view::key(&n.summary) == chiave);
@@ -535,6 +597,17 @@ impl Library {
             Source::Zip { archive, .. } => Some(archive.clone()),
         }
     }
+}
+
+/// Le sole ampiezze che la pagina offre.
+fn check(averages: Averages) -> Result<(), String> {
+    let seconds = |s: u32| (10..=300).contains(&s) && s % 10 == 0;
+    if !averages.hr.into_iter().chain(averages.rr).all(seconds)
+        || !averages.hrv.is_none_or(|n| matches!(n, 3 | 5 | 7 | 9))
+    {
+        return Err("Ampiezza non valida.".into());
+    }
+    Ok(())
 }
 
 /// Mai sopra a ciò che qualcun altro ha scritto nel frattempo.

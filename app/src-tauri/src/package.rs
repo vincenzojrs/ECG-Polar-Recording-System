@@ -6,6 +6,7 @@ use crate::shift::{self, copy_csv, Counted, RrFilter, BLOCK};
 use crate::source::{zip_error, Source};
 use crate::view::{notes_illegible, Averages};
 use jiff::tz::TimeZone;
+use jiff::Timestamp;
 use serde_json::Value;
 use std::fs::{self, File};
 use std::io::{self, BufReader, BufWriter, Write as _};
@@ -167,8 +168,13 @@ fn write(
         zip.write_all(&serde_json::to_vec_pretty(&adjusted)?)?;
     }
     zip.finish().map_err(zip_error)?.into_inner()?.sync_all()?;
-    let start = zone.to_datetime(start.1);
-    Ok(format!("{}_export", start.strftime("%Y-%m-%d_%H%M%S")))
+    Ok(name(start.1, &zone))
+}
+
+/// Il nome del pacchetto, senza `.zip`, dall'inizio già spostato.
+pub(crate) fn name(start: Timestamp, zone: &TimeZone) -> String {
+    let start = zone.to_datetime(start);
+    format!("{}_export", start.strftime("%Y-%m-%d_%H%M%S"))
 }
 
 /// Il motivo a video: quelli scritti qui e in `shift` sono già in italiano, quelli del

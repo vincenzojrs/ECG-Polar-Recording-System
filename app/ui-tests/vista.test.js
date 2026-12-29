@@ -132,3 +132,41 @@ test("ciò che non si legge non è zero: il conteggio non c'è", () => {
   assert.equal(vista.summary({ ...answer, da_decidere: null }, false), "4 voci, anomalie da confermare: non disponibile");
   assert.equal(vista.summary({ ...answer, eventi_persi: true, da_decidere: null }, false), "Voci: non disponibile, anomalie da confermare: non disponibile");
 });
+
+test("lo scarto scritto: solo interi senza segno, minuti e secondi fino a 59", () => {
+  assert.equal(vista.offsetSeconds("+", "0", "2", "30"), 150);
+  assert.equal(vista.offsetSeconds("-", "1", "0", "5"), -3605);
+  for (const wrong of ["", "-1", "1.5", "60"]) assert.equal(vista.offsetSeconds("+", "0", wrong, "0"), null);
+  assert.equal(vista.offsetSeconds("+", "0", "0", "60"), null);
+});
+
+test("perche' non si esporta: prima la sessione, poi la registrazione", () => {
+  assert.equal(vista.exportBlock("Completata", false, false), "");
+  assert.equal(vista.exportBlock("Completata", false, true), "Durante una registrazione non si esporta.");
+  assert.equal(vista.exportBlock("Interrotta", true, true), "Una sessione interrotta non si esporta.");
+  assert.equal(vista.exportBlock("Chiusa per errore di scrittura", false, false), "Una sessione chiusa per errore di scrittura non si esporta.");
+  assert.equal(vista.exportBlock("Completata", true, false), "Per esportare estrai prima l'archivio.");
+});
+
+test("annotazioni e anomalie del pacchetto", () => {
+  const voce = (categoria, origine) => ({ categoria, origine });
+  const data = {
+    voci: [voce("annotazione", "A mano"), voce("annotazione", "A mano"), voce("anomalia", "Confermata"), voce("anomalia", "Suggerita"), voce("evento", "Evento")],
+    da_decidere: 2,
+  };
+  assert.deepEqual(vista.exportNotes(data), {
+    any: true,
+    text: "2 annotazioni, 1 anomalia confermata. 2 anomalie ancora da decidere restano fuori.",
+  });
+  assert.deepEqual(vista.exportNotes({ voci: [voce("annotazione", "A mano")], da_decidere: 1 }), {
+    any: true,
+    text: "1 annotazione, 0 anomalie confermate. 1 anomalia ancora da decidere resta fuori.",
+  });
+  assert.deepEqual(vista.exportNotes({ voci: [], da_decidere: 0 }), { any: false, text: "0 annotazioni, 0 anomalie confermate." });
+});
+
+test("le medie accese, con la loro ampiezza", () => {
+  assert.equal(vista.exportAverages({ hr: 300, rr: null, hrv: 3 }), "Battito 5 min; HRV 3 finestre, 15 min");
+  assert.equal(vista.exportAverages({ hr: null, rr: 90, hrv: null }), "R-R 1 min 30 s");
+  assert.equal(vista.exportAverages({ hr: null, rr: null, hrv: null }), "");
+});

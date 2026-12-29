@@ -5,7 +5,7 @@
 mod common;
 
 use common::{info, TempDir};
-use polarpap::library::{Library, SUPERSEDED};
+use polarpap::library::{Library, Request, SUPERSEDED};
 use polarpap::recorder::Recorder;
 use polarpap::session::{utc, SessionWriter, Stream};
 use polarpap::signal::{EcgFrame, HrPacket};
@@ -542,4 +542,122 @@ fn media_ammette_solo_le_ampiezze_del_brief() {
     for bad in seconds.chain([0, 4, 11].map(hrv)) {
         assert_eq!(media(bad), Err("Ampiezza non valida.".into()));
     }
+}
+
+/// Una sessione completata di un'ora, aperta; torna anche la chiave per esportarla.
+fn open_one(parent: &Path) -> (Library, String) {
+    session(parent, START);
+    let library = Library::default();
+    let id = library.list(parent, None).unwrap().sessioni[0].id;
+    let key = library.open(id).unwrap().chiave;
+    (library, key)
+}
+
+fn request() -> Request {
+    Request {
+        note: false,
+        medie: None,
+        scarto_s: 0,
+        filtro: false,
+    }
+}
+
+/// Tutto ciò che sta nella cartella delle sessioni, file nascosti compresi.
+fn entries(parent: &Path) -> Vec<String> {
+    let mut names: Vec<String> = fs::read_dir(parent)
+        .unwrap()
+        .map(|e| name(&e.unwrap().path()))
+        .collect();
+    names.sort();
+    names
+}
+
+#[test]
+fn non_si_esporta_durante_una_registrazione() {
+    let temp = TempDir::new();
+    let (library, key) = open_one(&temp.0);
+    let before = entries(&temp.0);
+
+    let refused = library.export_package(&key, request(), true, &|_| {});
+
+    assert_eq!(
+        refused,
+        Err("Durante una registrazione non si esporta.".into())
+    );
+    assert_eq!(entries(&temp.0), before);
+    assert_eq!(library.package_path(&key), None);
+}
+
+#[test]
+fn il_pacchetto_e_della_sessione_confermata() {
+    let temp = TempDir::new();
+    let (library, key) = open_one(&temp.0);
+
+    // Chiusa a metà: si finisce quella che era aperta alla conferma.
+    let made = library
+        .export_package(&key, request(), false, &|_| library.close())
+        .unwrap();
+
+    assert!(made.ends_with("_export.zip"), "{made}");
+    assert_eq!(library.package_path(&key), Some(temp.0.join(&made)));
+    assert_eq!(library.package_path("altra"), None);
+    assert!(library
+        .export_package(&key, request(), false, &|_| {})
+        .is_err());
+}
+
+#[test]
+fn ampiezze_e_scarti_assurdi_non_passano() {
+    let temp = TempDir::new();
+    let (library, key) = open_one(&temp.0);
+    let before = entries(&temp.0);
+    let export = |request| library.export_package(&key, request, false, &|_| {});
+    let averages = |hr, rr, hrv| Request {
+        medie: Some(Averages { hr, rr, hrv }),
+        ..request()
+    };
+
+    for wrong in [
+        averages(Some(5), None, None),
+        averages(None, Some(310), None),
+        averages(None, Some(15), None),
+        averages(None, None, Some(4)),
+    ] {
+        assert_eq!(export(wrong), Err("Ampiezza non valida.".into()));
+    }
+    for scarto_s in [i64::MAX, i64::MIN, i64::MAX / 1_000_000_000] {
+        assert!(export(Request {
+            scarto_s,
+            ..request()
+        })
+        .is_err());
+    }
+    assert_eq!(entries(&temp.0), before);
+}
+
+#[test]
+fn annullata_o_interrotta_dalla_chiusura_non_lascia_file() {
+    let temp = TempDir::new();
+    let (library, key) = open_one(&temp.0);
+    let before = entries(&temp.0);
+
+    let cancelled = library.export_package(&key, request(), false, &|_| library.cancel_export());
+    assert_eq!(cancelled, Err("Esportazione annullata.".into()));
+    assert_eq!(entries(&temp.0), before);
+
+    // All'uscita dall'app: `stop_export` torna solo a esportazione finita.
+    let (started, wait) = std::sync::mpsc::channel();
+    std::thread::scope(|scope| {
+        let library = &library;
+        scope.spawn(move || {
+            let slow = |_| {
+                let _ = started.send(());
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            };
+            let _ = library.export_package(&key, request(), false, &slow);
+        });
+        wait.recv().unwrap();
+        let _stopped = library.stop_export();
+        assert_eq!(entries(&temp.0), before);
+    });
 }

@@ -65,6 +65,7 @@
     // Tabella e modulo valgono per la sessione caricata.
     window.areaAnnotazioni.session(loaded()?.detail ?? null);
     window.registro.session(loaded()?.detail ?? null);
+    window.areaEsporta.session(loaded()?.detail ?? null);
     // Le aree Postprocessing e Shift lavorano sulla stessa sessione.
     window.areaPost?.session(sessionState);
     window.areaShift?.session(sessionState);
@@ -111,6 +112,7 @@
   function updateVisibility() {
     const inSession = !showingList();
     $("cons-dettaglio").hidden = !inSession;
+    $("cons-esporta-box").hidden = !inSession;
     $("cons-nessuna").hidden = inSession || !listingLoaded || listing !== null;
     $("cons-elenco-vuoto").hidden = inSession || !listingLoaded || !listing || listing.sessioni.length > 0;
     $("cons-elenco").hidden = inSession || !listingLoaded || !listing || listing.sessioni.length === 0;
@@ -245,6 +247,9 @@
   const AVERAGED = ["battito", "rr", "hrv"];
   const amplitude = (name) => Number($(`cons-ampiezza-${name}`).value);
   const chosenAverage = (name) => ($(`cons-media-${name}`).checked ? amplitude(name) : null);
+
+  // Le medie accese, come le vuole il motore.
+  const averages = () => ({ hr: chosenAverage("battito"), rr: chosenAverage("rr"), hrv: chosenAverage("hrv") });
 
   // Slider e legenda tengono il loro spazio anche a media spenta: nulla si sposta.
   function renderAverage(name) {
@@ -509,7 +514,7 @@
           colonne: columns(),
           valore: metric,
           filtrati: filtered,
-          medie: { hr: chosenAverage("battito"), rr: chosenAverage("rr"), hrv: chosenAverage("hrv") },
+          medie: averages(),
         });
         if (loaded() !== state) {
           state.stale = true;
@@ -802,6 +807,7 @@
   // Ogni 200 ms: tocca solo l'avviso e la durata della riga in registrazione.
   function tick(view, pageError) {
     registration = view.registrazione;
+    window.areaEsporta.recording(registration.attiva);
     banner(view, pageError);
     if (liveCell) text(liveCell, liveText());
     // Avvio, stop e copia creata cambiano le cartelle: l'elenco si rilegge.
@@ -884,6 +890,8 @@
     drawCharts,
     goTo,
     fromZip,
+    averages,
+    showError,
     clock,
     columns: width,
   };

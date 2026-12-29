@@ -222,5 +222,22 @@ button.ora { min-width: 44px; padding: 0; border: 0; background: none; color: va
 #shift-inizio { display: block; width: 100%; margin: var(--spazio-1) 0 0; }
 #shift-inizio[aria-invalid="true"] { border: 2px solid var(--errore-bordo); }
 .fianco .spunta { margin-top: 0; }
+.shift-campi { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--spazio-2); }
+.shift-campi label { display: flex; flex-direction: column; gap: var(--spazio-1); }
+.shift-campi select, .shift-campi input { width: 100%; min-width: 0; margin: 0; }
+
+/* Esporta: una finestra sola per le scelte, l'avanzamento e l'esito. */
+#finestra-esporta { width: min(560px, calc(100vw - 32px)); box-shadow: var(--ombra-finestra); }
+#finestra-esporta::backdrop { background: var(--velo); }
+.scelte-esporta { display: flex; flex-direction: column; margin: var(--spazio-4) 0; border-top: 1px solid var(--filetto); }
+.scelta-esporta { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: var(--spazio-3); align-items: start; padding: var(--spazio-3) 0; border-bottom: 1px solid var(--filetto); }
+.scelta-esporta input { width: 18px; height: 18px; min-height: 0; margin: 3px 0 0; accent-color: var(--accento); }
+.scelta-esporta strong, .scelta-esporta strong + span { display: block; }
+label.scelta-esporta { cursor: pointer; }
+label.scelta-esporta:has(:disabled) { cursor: default; color: var(--testo-secondario); }
+.avanzamento { display: flex; align-items: center; gap: var(--spazio-3); margin: var(--spazio-4) 0; }
+.avanzamento output { min-width: 5ch; text-align: right; font-variant-numeric: tabular-nums; }
+.azioni-finestra { justify-content: flex-end; margin-top: var(--spazio-4); }
+.applicate { margin: 0; padding-left: 20px; }
 progress { width: 100%; accent-color: var(--accento); }
 #exp-creati { margin: 0 0 var(--spazio-2); padding: 0; list-style: none; }

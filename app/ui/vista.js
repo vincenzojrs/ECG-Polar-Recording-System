@@ -86,7 +86,6 @@
 
   // Il sommario sul riquadro chiuso.
   function summary(data, notesLost) {
-    const several = (n, one, many) => `${n} ${n === 1 ? one : many}`;
     // Il totale manca solo se non si leggono i file che danno le righe.
     const known = !(data.eventi_persi || notesLost || data.scartate_perse);
     const rows = known ? several(rowsOf(data.voci, "all").length, "voce", "voci") : "Voci: non disponibile";
@@ -107,7 +106,40 @@
   // Ogni finestra HRV copre 5 minuti.
   const windows = (n) => `${n} finestre, ${n * 5} min`;
 
-  const vista = { SPANS, night, go, shift, undo, whole, step, around, picked, rowsOf, counts, summary, nextProposal, meanAt, seconds, windows };
+  const several = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+  // Scarto in secondi con il segno; `null` se un campo è vuoto, negativo o con decimali.
+  function offsetSeconds(sign, ...parts) {
+    const valid = parts.every((part) => /^\d{1,4}$/.test(part)) && parts[1] <= 59 && parts[2] <= 59;
+    if (!valid) return null;
+    const [hours, minutes, secs] = parts.map(Number);
+    return (sign === "-" ? -1 : 1) * (hours * 3600 + minutes * 60 + secs);
+  }
+
+  // Perché la sessione non si esporta; vuoto se si può.
+  function exportBlock(state, zip, recording) {
+    if (state === "Interrotta") return "Una sessione interrotta non si esporta.";
+    if (state === "Chiusa per errore di scrittura") return "Una sessione chiusa per errore di scrittura non si esporta.";
+    if (zip) return "Per esportare estrai prima l'archivio.";
+    return recording ? "Durante una registrazione non si esporta." : "";
+  }
+
+  // La voce "Annotazioni e anomalie", dalla risposta di `session_log`.
+  function exportNotes(data) {
+    const notes = rowsOf(data.voci, "annotazione").length;
+    const confirmed = data.voci.filter((row) => row.origine === "Confermata").length;
+    const waiting = data.da_decidere;
+    let text = `${several(notes, "annotazione", "annotazioni")}, ${several(confirmed, "anomalia confermata", "anomalie confermate")}.`;
+    if (waiting === null) text += " Anomalie ancora da decidere: non disponibile.";
+    else if (waiting) text += ` ${several(waiting, "anomalia ancora da decidere resta", "anomalie ancora da decidere restano")} fuori.`;
+    return { any: notes + confirmed > 0, text };
+  }
+
+  // Le medie accese, `{ hr, rr, hrv }` come le vuole il motore.
+  const exportAverages = ({ hr, rr, hrv }) =>
+    [hr && `Battito ${seconds(hr)}`, rr && `R-R ${seconds(rr)}`, hrv && `HRV ${windows(hrv)}`].filter(Boolean).join("; ");
+
+  const vista = { offsetSeconds, exportBlock, exportNotes, exportAverages, SPANS, night, go, shift, undo, whole, step, around, picked, rowsOf, counts, summary, nextProposal, meanAt, seconds, windows };
   if (typeof module === "object") module.exports = vista;
   else window.vista = vista;
 })();

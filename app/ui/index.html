@@ -174,6 +174,10 @@
     <section id="area-consultazione" aria-labelledby="cons-titolo-pagina" hidden>
       <div class="cons-header">
         <h1 id="cons-titolo-pagina" tabindex="-1">Consultazione</h1>
+        <div id="cons-esporta-box" class="row" hidden>
+          <span id="cons-esporta-motivo" class="soft" hidden></span>
+          <button id="cons-esporta" type="button" class="main" aria-describedby="cons-esporta-motivo" disabled>Esporta</button>
+        </div>
       </div>
 
       <p id="cons-errore" class="msg alert" role="alert" hidden></p>
@@ -297,6 +301,37 @@
             <dl id="cons-in-totale-box" hidden><dt>In totale</dt><dd id="cons-in-totale" class="forte"></dd></dl>
           </div>
         </div>
+
+        <details id="cons-shift" class="card strumento" hidden>
+          <summary>
+            <h2 id="sh-titolo">Shift</h2>
+            <span id="sh-sommario" class="soft"></span>
+            <svg class="freccia" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 7 9 11.5 13.5 7"></path></svg>
+          </summary>
+          <div class="strumento-corpo">
+            <p id="sh-motivo" hidden></p>
+            <div id="sh-corpo">
+              <fieldset class="shift-campi" aria-labelledby="sh-titolo">
+                <label>Verso <select id="sh-verso"><option>+</option><option>-</option></select></label>
+                <label>Ore <input id="sh-ore" type="number" min="0" step="1" value="0" autocomplete="off"></label>
+                <label>Minuti <input id="sh-minuti" type="number" min="0" max="59" step="1" value="0" autocomplete="off"></label>
+                <label>Secondi <input id="sh-secondi" type="number" min="0" max="59" step="1" value="0" autocomplete="off"></label>
+              </fieldset>
+              <p class="soft">+ : l'orologio del PAP è avanti rispetto al computer, la copia si sposta in avanti</p>
+              <p id="sh-errore" class="msg alert" role="alert" hidden>Scarto non valido: scrivi numeri interi senza segno, con minuti e secondi da 0 a 59.</p>
+              <dl class="dati">
+                <div><dt>Nuovo inizio</dt><dd id="sh-inizio"></dd></div>
+                <div><dt>Nuova fine</dt><dd id="sh-fine"></dd></div>
+              </dl>
+              <div id="sh-somma" class="msg warn" role="status" hidden>
+                <strong>Scarto già applicato</strong>
+                <p id="sh-somma-testo"></p>
+              </div>
+              <label class="spunta"><input id="sh-filtro" type="checkbox">Escludi gli R-R che tornano indietro nel tempo</label>
+              <p class="soft">Lo scarto si applica a tutto ciò che esporti. La sessione originale resta invariata.</p>
+            </div>
+          </div>
+        </details>
 
         <details id="cons-voci" class="card strumento">
           <summary>
@@ -824,6 +859,28 @@
       <button id="conferma-cartella" type="button" class="main" disabled>Cambia cartella</button>
     </div>
   </dialog>
+  <dialog id="finestra-esporta" aria-labelledby="zip-titolo">
+    <h2 id="zip-titolo" tabindex="-1"></h2>
+    <p id="zip-errore" class="msg alert" role="alert" hidden></p>
+    <p id="zip-testo"></p>
+    <div id="zip-scelte" class="scelte-esporta">
+      <div class="scelta-esporta"><span></span><span><strong>Segnali originali</strong><span id="zip-segnali" class="soft"></span></span></div>
+      <label class="scelta-esporta"><input id="zip-note" type="checkbox" aria-describedby="zip-note-testo"><span><strong>Annotazioni e anomalie</strong><span id="zip-note-testo" class="soft"></span></span></label>
+      <label class="scelta-esporta"><input id="zip-medie" type="checkbox" aria-describedby="zip-medie-testo"><span><strong>Medie mobili</strong><span id="zip-medie-testo" class="soft"></span></span></label>
+    </div>
+    <dl id="zip-orari-box"><dt>Orari</dt><dd id="zip-orari"></dd></dl>
+    <p id="zip-filtro" hidden></p>
+    <div id="zip-avanzamento" class="avanzamento">
+      <progress id="zip-progresso" max="100" aria-label="Avanzamento dell'esportazione"></progress>
+      <output id="zip-percentuale"></output>
+    </div>
+    <dl id="zip-pacchetto-box"><dt id="zip-pacchetto-etichetta">Pacchetto</dt><dd id="zip-pacchetto" class="forte path"></dd></dl>
+    <dl id="zip-contenuto-box"><dt>Contenuto</dt><dd><ul id="zip-contenuto" class="applicate"></ul></dd></dl>
+    <div class="row azioni-finestra">
+      <button id="zip-chiudi" type="button"></button>
+      <button id="zip-conferma" type="button" class="main"></button>
+    </div>
+  </dialog>
   <dialog id="finestra-modulo" aria-labelledby="titolo-finestra-modulo">
     <h2 id="titolo-finestra-modulo">Annotazione non salvata</h2>
     <p>Ciò che hai scritto nel modulo andrà perso.</p>
@@ -840,6 +897,7 @@
   <script src="annotazioni.js"></script>
   <script src="esportazione.js"></script>
   <script src="shift.js"></script>
+  <script src="esporta.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
