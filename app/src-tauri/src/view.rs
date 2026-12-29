@@ -564,7 +564,9 @@ pub(crate) fn noise(night: &Night) -> Vec<(i64, i64)> {
 /// in una copia di una copia gli orari ricalcolati non coincidono con quelli scritti.
 pub(crate) fn noted_noise(night: &Night, start: i64, end: i64) -> bool {
     let mut notes = night.annotations.iter().filter(|n| n.kind == "noise");
-    notes.any(|n| n.start_ns == start || n.start_ns < end && n.end_ns.unwrap_or(n.start_ns) > start)
+    notes.any(|n| {
+        n.start_ns == start || n.start_ns <= end && n.end_ns.unwrap_or(n.start_ns) >= start
+    })
 }
 
 pub(crate) fn anomalies(night: &Night, error: Option<String>) -> Anomalie {
@@ -668,9 +670,9 @@ pub(crate) fn anomalies(night: &Night, error: Option<String>) -> Anomalie {
     // Il rumore viene dagli eventi; l'ECG non entra nella ricerca.
     let events_lost = events_lost(night);
     let incompleta = events_lost || night.lost.iter().any(|l| l.chart != "ecg");
-    let notes_known = notes_known && !incompleta;
+    // Le confermate stanno nelle annotazioni; quante restano da decidere dipende dai dati.
     Anomalie {
-        da_decidere: (notes_known && !anomalies_lost(night)).then_some(waiting),
+        da_decidere: (notes_known && !incompleta && !anomalies_lost(night)).then_some(waiting),
         confermate: notes_known.then_some(proposte.len() - waiting),
         incompleta,
         tratti_rumore: (!events_lost).then_some(rumore.len()),
@@ -929,15 +931,16 @@ pub fn anomaly_chart(night: &Night, signal: Signal, columns: usize) -> Chart {
     chart.media = Some(media);
     // Le annotazioni non si disegnano: le proposte hanno i loro cerchi.
     chart.segni.retain(|s| s.tipo != "annotazione");
-    // I tratti di rumore si spostano dagli orari degli eventi a quelli veri.
-    let invalid = anomaly_invalid(night);
-    for span in invalid.iter().filter(|s| reason(s.open) == "noise") {
+    // I tratti non validi si spostano dagli orari degli eventi a quelli veri.
+    for span in anomaly_invalid(night) {
         let event = span.open.ns / 1_000_000;
         let mut marks = chart.segni.iter_mut();
         if let Some(mark) = marks.find(|m| m.tipo == "non_valido" && m.da_ms == event) {
             mark.da_ms = span.from / 1_000_000;
             mark.a_ms = span.end.map(|ns| ns / 1_000_000);
-            mark.testo = "Rumore (automatico)".into();
+            if reason(span.open) == "noise" {
+                mark.testo = "Rumore (automatico)".into();
+            }
         }
     }
     chart
@@ -1210,7 +1213,7 @@ fn touches(spans: &[Span], from: i64, to: i64) -> bool {
 }
 
 /// Quanto un evento di qualità può essere scritto dopo l'istante che descrive.
-const LATE_NS: i64 = 60 * SECOND;
+const LATE_NS: i64 = 20 * SECOND;
 
 /// L'istante vero di un evento di qualità, `since_unix_ns`, spostato come la copia, che
 /// non lo riscrive. Se manca, o non sta poco prima dell'evento, vale l'ora dell'evento:
@@ -1225,10 +1228,10 @@ fn since(night: &Night, event: &EventRow) -> i64 {
         .unwrap_or(event.ns)
 }
 
-/// I tratti non validi per le anomalie: quelli di rumore agli orari veri.
+/// I tratti non validi per le anomalie, agli orari veri qualunque sia il motivo.
 pub(crate) fn anomaly_invalid(night: &Night) -> Vec<Span<'_>> {
     let mut invalid = spans(night, "invalid_data_start", "invalid_data_end");
-    for span in invalid.iter_mut().filter(|s| reason(s.open) == "noise") {
+    for span in &mut invalid {
         span.from = since(night, span.open);
         if let Some(close) = span.close {
             span.end = Some(since(night, close));

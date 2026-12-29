@@ -761,15 +761,21 @@ fn con_file_illeggibili_i_conteggi_non_si_sanno() {
     for file in ["000_hr.csv", "000_rr.csv", "000_hrv.csv"] {
         let folder = peaks(&temp.0);
         fs::write(folder.join(file), "rovinato\n").unwrap();
-        assert_eq!(known(&folder), (true, None, None, Some(0)), "{file}");
+        assert_eq!(known(&folder), (true, None, Some(0), Some(0)), "{file}");
     }
     // Con eventi persi non si sa nemmeno il rumore.
     let folder = peaks(&temp.0);
     fs::write(folder.join("000_events.csv"), "rovinato\n").unwrap();
-    assert_eq!(known(&folder), (true, None, None, None));
+    assert_eq!(known(&folder), (true, None, Some(0), None));
     let (library, detail) = open(&folder);
     let found = library.anomalies(&detail.chiave).unwrap();
     assert_eq!(found.rumore_totale, None);
+    // Una conferma resta contata anche se il battito non si legge più.
+    let folder = peaks(&temp.0);
+    let (library, detail) = open(&folder);
+    decide(&library, &detail.chiave, 300, Decision::Confirm).unwrap();
+    fs::write(folder.join("000_hr.csv"), "rovinato\n").unwrap();
+    assert_eq!(known(&folder), (true, None, Some(1), Some(0)));
     // L'ECG non entra nella ricerca.
     let folder = peaks(&temp.0);
     fs::write(folder.join("000_ecg.csv"), "rovinato\n").unwrap();
@@ -866,4 +872,35 @@ fn nel_rumore_vero_non_si_propone_nulla() {
     let page = polarpap::view::chart(&night, from, to, 600, metric, true);
     let invalid = page.segni.iter().find(|s| s.tipo == "non_valido").unwrap();
     assert_eq!((invalid.da_ms, invalid.a_ms), (ms(400), Some(ms(500))));
+}
+
+#[test]
+fn ogni_dato_non_valido_vale_agli_orari_veri() {
+    for reason in ["flat", "no_contact", "missing_data"] {
+        let temp = TempDir::new();
+        let folder = session(&temp.0, 700, |w| {
+            beats(w, 700, &[(396, 100.0), (497, 90.0)]);
+            let detail = format!("reason={reason}; since_unix_ns={}", at(395));
+            w.event(at(400), "invalid_data_start", &detail).unwrap();
+            let detail = format!("since_unix_ns={}", at(495));
+            w.event(at(500), "invalid_data_end", &detail).unwrap();
+        });
+        assert_eq!(
+            find(&load(&folder)),
+            [proposal(Signal::Hr, at(497), None, 90.0, 60.0)],
+            "{reason}"
+        );
+        let (library, detail) = open(&folder);
+        library.anomalies(&detail.chiave).unwrap();
+        // Si salva solo il rumore.
+        assert!(!folder.join("annotations.csv").exists(), "{reason}");
+        let chart = library.anomaly_chart(Signal::Hr, 600).unwrap();
+        let marks: Vec<_> = chart
+            .segni
+            .iter()
+            .map(|s| (s.da_ms, s.a_ms, &*s.testo))
+            .collect();
+        let ms = |second| at(second) / 1_000_000;
+        assert_eq!(marks, [(ms(395), Some(ms(495)), "Dati non validi")]);
+    }
 }

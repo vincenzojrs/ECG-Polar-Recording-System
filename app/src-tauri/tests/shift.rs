@@ -581,3 +581,57 @@ fn nella_copia_il_rumore_vero_e_spostato() {
     assert_eq!(found.rumore.len(), 1);
     assert_eq!(read(&again, "annotations.csv").lines().count(), 2);
 }
+
+/// Una sessione con un tratto di rumore tra i secondi veri `from` e `to`, scritto negli
+/// eventi 5 s dopo.
+fn noisy(parent: &Path, start: i64, from: i64, to: i64) -> PathBuf {
+    let at = |second: i64| start + second * 1_000_000_000;
+    let mut w = SessionWriter::new(parent, start, "Polar H10 finta", &info()).unwrap();
+    let detail = format!("reason=noise; since_unix_ns={}", at(from));
+    w.event(at(from + 5), "invalid_data_start", &detail)
+        .unwrap();
+    let detail = format!("since_unix_ns={}", at(to));
+    w.event(at(to + 5), "invalid_data_end", &detail).unwrap();
+    w.finish(at(600), "completed").unwrap();
+    w.directory().to_path_buf()
+}
+
+fn open_anomalies(library: &Library, folder: &Path) {
+    let detail = library.open_path(folder).unwrap();
+    library.anomalies(&detail.chiave).unwrap();
+}
+
+#[test]
+fn in_una_copia_di_una_copia_il_rumore_ha_l_ora_dell_evento() {
+    let temp = TempDir::new();
+    let start = 1_790_000_000_000_000_000;
+    let second = 1_000_000_000;
+    let source = noisy(&temp.0, start, 95, 195);
+    // Con il primo scarto perso, `since` cadrebbe 35 s prima dell'evento.
+    let copy = create_shifted_copy(&source, 30 * second).unwrap();
+    let again = create_shifted_copy(&copy, 3600 * second).unwrap();
+    open_anomalies(&Library::default(), &again);
+    let moved = start + 3630 * second;
+    assert_eq!(
+        read(&again, "annotations.csv").lines().nth(1).unwrap(),
+        format!(
+            "{},noise,{},\"\",automatic,1",
+            moved + 100 * second,
+            moved + 200 * second
+        )
+    );
+}
+
+#[test]
+fn un_rumore_che_tocca_quello_scritto_non_si_duplica() {
+    let temp = TempDir::new();
+    let second = 1_000_000_000;
+    // Dura quanto il ritardo degli eventi: il ricalcolato comincia dove finisce lo scritto.
+    let source = noisy(&temp.0, 1_790_000_000_000_000_000, 95, 100);
+    let library = Library::default();
+    let copy = create_shifted_copy(&source, 3600 * second).unwrap();
+    open_anomalies(&library, &copy);
+    let again = create_shifted_copy(&copy, 3600 * second).unwrap();
+    open_anomalies(&library, &again);
+    assert_eq!(read(&again, "annotations.csv").lines().count(), 2);
+}
