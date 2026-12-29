@@ -7,6 +7,7 @@ pub mod hrv;
 pub mod library;
 pub mod log;
 pub mod night;
+pub mod package;
 pub mod pmd;
 pub mod quality;
 pub mod recorder;

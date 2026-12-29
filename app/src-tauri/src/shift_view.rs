@@ -45,6 +45,36 @@ pub struct Anteprima {
     pub offset_ns: Option<i64>,
 }
 
+/// Che cosa diventa la sessione con uno scarto di `offset_s`; `None` è "non disponibile".
+#[derive(Debug, Serialize)]
+pub struct OffsetPreview {
+    pub nuovo_inizio: Option<String>,
+    pub nuova_fine: Option<String>,
+    /// Lo scarto scritto nella sessione, se è già una copia, e la somma con il nuovo.
+    pub gia_applicato: Option<String>,
+    pub in_totale: Option<String>,
+}
+
+pub fn offset_preview(summary: &Summary, offset_s: i64) -> OffsetPreview {
+    offset_preview_in(&TimeZone::system(), summary, offset_s)
+}
+
+pub fn offset_preview_in(zone: &TimeZone, summary: &Summary, offset_s: i64) -> OffsetPreview {
+    let offset = offset_s.saturating_mul(SECOND);
+    let moved = |ns: Option<i64>| Some(hms(zone, ns?.checked_add(offset)?));
+    let previous = applied(summary);
+    OffsetPreview {
+        nuovo_inizio: moved(summary.start_ns),
+        nuova_fine: moved(
+            summary
+                .end_ns
+                .filter(|_| summary.state != State::Interrupted),
+        ),
+        gia_applicato: previous.map(signed),
+        in_totale: previous.map(|p| signed(p.saturating_add(offset))),
+    }
+}
+
 /// `text` è `gg/mm/aaaa, hh:mm:ss` nel fuso del computer; `None` è l'inizio attuale.
 pub fn preview(summary: &Summary, text: Option<&str>, filtro: bool) -> Anteprima {
     preview_in(&TimeZone::system(), summary, text, filtro)

@@ -26,6 +26,7 @@ fn at(local: &str) -> i64 {
 /// Sessione completata e senza dati.
 fn night(start: i64, end: i64) -> Night {
     Night {
+        stamps: Default::default(),
         summary: Summary {
             source: Source::Folder("sintetica".into()),
             name: "sintetica".into(),

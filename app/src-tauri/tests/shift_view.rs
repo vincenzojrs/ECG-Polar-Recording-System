@@ -6,7 +6,7 @@ use common::{json, read, TempDir};
 use jiff::tz::TimeZone;
 use polarpap::sessions::{scan, Summary};
 use polarpap::shift::{Copies, ManualState};
-use polarpap::shift_view::{preview_in, request_in, Anteprima};
+use polarpap::shift_view::{offset_preview_in, preview_in, request_in, Anteprima};
 use polarpap::source::Source;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -268,4 +268,30 @@ fn copia_creata_con_il_nome_vero() {
         "1000000000"
     );
     assert_eq!(summary.name, "originale");
+}
+
+#[test]
+fn anteprima_dallo_scarto() {
+    let temp = TempDir::new();
+    let summary = night(&temp);
+    let shown = offset_preview_in(&rome(), &summary, 150);
+    assert_eq!(show(&shown.nuovo_inizio), "22:17:30");
+    assert_eq!(show(&shown.nuova_fine), "05:58:50");
+    assert_eq!((shown.gia_applicato, shown.in_totale), (None, None));
+    let back = offset_preview_in(&rome(), &summary, -900);
+    assert_eq!(show(&back.nuovo_inizio), "22:00:00");
+
+    let folder = temp.0.join("copia");
+    let extra = "\"time_shift_offset_ns\":\"150000000000\",";
+    let start = at("2026-01-15T22:17:30");
+    write(
+        &folder,
+        "completed",
+        start,
+        at("2026-01-16T05:58:50"),
+        extra,
+    );
+    let shown = offset_preview_in(&rome(), &one(&folder), 30);
+    assert_eq!(show(&shown.gia_applicato), "+2 min 30 s");
+    assert_eq!(show(&shown.in_totale), "+3 min 0 s");
 }

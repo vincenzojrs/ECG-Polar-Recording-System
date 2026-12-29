@@ -1,6 +1,7 @@
 //! Esportazione EDF+C di ECG e annotazioni. La sessione si legge soltanto.
 
 use crate::night::{Night, Note, Point};
+use crate::package::publish;
 use crate::sessions::{State, Summary};
 use crate::source::Source;
 use crate::view::{kind, notes_illegible, zoned};
@@ -122,22 +123,6 @@ fn write(
         let _ = fs::remove_file(path);
     }
     written.map(|()| made)
-}
-
-/// Dà a `temporary` il nome `path` solo se è libero.
-fn publish(temporary: &Path, path: &Path) -> io::Result<()> {
-    match fs::hard_link(temporary, path) {
-        Err(error) if error.kind() != io::ErrorKind::AlreadyExists => {
-            // Dischi senza collegamenti fisici (exFAT, rete).
-            // shortcut: tra il controllo e la rinomina un altro programma potrebbe
-            // creare lo stesso nome; servirebbe una chiamata diversa per ogni sistema.
-            match path.symlink_metadata() {
-                Ok(_) => Err(error),
-                Err(_) => fs::rename(temporary, path),
-            }
-        }
-        other => other,
-    }
 }
 
 /// Il contenuto dei file, uno per ogni tratto continuo di ECG. `samples` è nell'ordine

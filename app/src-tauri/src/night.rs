@@ -4,7 +4,7 @@ use crate::csv;
 use crate::session::{Stream, ANNOTATIONS_HEADER, ANOMALIES_HEADER, STREAMS};
 use crate::sessions::{read_events, stream, State, Summary};
 use crate::source::Source;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, BufRead, Read as _};
 use std::str::FromStr;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
@@ -143,6 +143,20 @@ pub struct Night {
     /// L'ora più recente scritta in un file qualsiasi.
     pub last_ns: Option<i64>,
     pub lost: Vec<Lost>,
+    /// I file della sessione com'erano quando si è iniziato a leggerli.
+    pub stamps: Stamps,
+}
+
+/// Dimensione e data di modifica, per nome.
+pub type Stamps = BTreeMap<String, (u64, SystemTime)>;
+
+/// Di `session.json` e dei CSV orari tra `names`.
+pub(crate) fn stamps(source: &Source, names: &[String]) -> Stamps {
+    names
+        .iter()
+        .filter(|name| *name == "session.json" || stream(name).is_some())
+        .filter_map(|name| Some((name.clone(), source.stamp(name).ok()?)))
+        .collect()
 }
 
 /// Il contenuto di un file.
@@ -206,9 +220,9 @@ impl Night {
         if summary.state == State::Unreadable {
             return Err(invalid());
         }
-        let mut jobs: Vec<Job> = summary
-            .source
-            .names()?
+        let names = summary.source.names()?;
+        let stamps = stamps(&summary.source, &names);
+        let mut jobs: Vec<Job> = names
             .into_iter()
             .filter_map(|name| {
                 let stream = stream(&name);
@@ -367,6 +381,7 @@ impl Night {
             unreadable,
             last_ns: all.last_ns,
             lost,
+            stamps,
         })
     }
 
