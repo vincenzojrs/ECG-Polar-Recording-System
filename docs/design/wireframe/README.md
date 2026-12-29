@@ -2,6 +2,8 @@
 
 Versione approvata il 27/12/2026. Definisce struttura, comandi e testi delle schermate; i grigi non sono lo stile definitivo.
 
+**Superato in parte il 29/12/2026:** per Consultazione, Postprocessing e Shift vale il [prototipo](../prototipo/README.md). Le schermate `Cons-*`, `Post-*` e `Shift-*` restano qui come storia.
+
 Apri `index.html` in un browser. Non serve la rete. I collegamenti tra le schermate funzionano.
 
 - Colori, caratteri e spaziature non sono decisi: se ne occupa PP-18 (#20).
