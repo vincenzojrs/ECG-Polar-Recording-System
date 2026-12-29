@@ -280,6 +280,8 @@
                     <option value="all">Tutta la notte</option>
                     <option value="3600">1 ora</option>
                     <option value="300">5 minuti</option>
+                    <option value="30">30 secondi</option>
+                    <option value="10">10 secondi</option>
                     <option value="altro" disabled>Altro</option>
                   </select>
                 </label>
@@ -374,6 +376,7 @@
               <h3 id="cons-hrv-titolo">HRV - RMSSD (ms)</h3>
               <span class="soft">Finestre di 5 minuti</span>
               <span id="cons-hrv-nota-rr" class="soft" hidden></span>
+              <span id="cons-hrv-una" class="soft" hidden>Una sola finestra di 5 minuti copre tutto questo intervallo.</span>
             </div>
             <div class="chart">
               <canvas id="cons-grafico-hrv" role="img" aria-label="Grafico HRV"></canvas>
@@ -384,7 +387,8 @@
           <section class="card">
             <div class="titolo-grafico">
               <h3>ECG (mV)</h3>
-              <p class="soft"><strong>Panoramica ridotta</strong>: non mostra con affidabilità i singoli battiti.</p>
+              <p id="cons-ecg-ridotta" class="soft"><strong>Panoramica ridotta</strong>: non mostra con affidabilità i singoli battiti.</p>
+              <p id="cons-ecg-originale" class="soft" hidden><strong>Campioni originali</strong>, 130 al secondo</p>
             </div>
             <div class="chart">
               <canvas id="cons-grafico-ecg" role="img" aria-label="Grafico ECG, mV"></canvas>
