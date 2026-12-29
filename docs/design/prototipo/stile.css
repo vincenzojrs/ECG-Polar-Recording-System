@@ -309,5 +309,10 @@ button.ora { min-width: 44px; padding: 0; border: 0; background: none; color: va
 .piede { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--spazio-4); margin-top: var(--spazio-2); }
 .piede .legenda { padding-left: 48px; }
 .nota-grafico { margin: 0 30px 0 auto; font-size: 12px; line-height: 20px; text-align: right; color: var(--testo-secondario); }
+.fissa-inclusa { cursor: default; }
+.fissa-inclusa svg { margin-top: 3px; color: var(--accento); }
+.avanzamento { display: flex; align-items: center; gap: var(--spazio-3); margin: var(--spazio-4) 0; }
+.avanzamento progress { flex: 1; }
+.avanzamento output { min-width: 5ch; text-align: right; font-variant-numeric: tabular-nums; }
 .applicate { margin: 0; padding-left: 20px; font-weight: 400; }
 .cons-header > .row p { margin: 0; }

@@ -145,17 +145,32 @@ Durate: Notte intera, 1 ora, 10 minuti, 5 minuti, 2 minuti, 30 secondi, 10 secon
 
 Scopo: dare a Sleep Guardian un solo file con tutti i dati. È l'unica esportazione.
 
-- Si sceglie che cosa mettere nel pacchetto. Almeno una voce.
+- I segnali originali ci sono sempre. Si sceglie che cosa aggiungere; si può esportare anche senza aggiungere nulla.
 
 | Voce | Contenuto | Quando è spenta |
 |---|---|---|
-| Segnali originali | ECG, battito, R-R e HRV con i valori registrati. Scelta all'apertura | Mai |
+| Segnali originali | ECG, battito, R-R e HRV con i valori registrati, più eventi e orologio | Mai: è una riga fissa, "Sempre inclusi" |
 | Annotazioni e anomalie | Annotazioni e anomalie confermate. Le anomalie da decidere restano fuori, e la finestra dice quante sono | Se non ce ne sono |
-| Medie mobili | Le curve medie accese, con la loro ampiezza, accanto agli originali. Non li sostituiscono | Se nessuna media è accesa |
+| Medie mobili | Le impostazioni delle medie accese (segnale e ampiezza), non le curve: Sleep Guardian le ricalcola dagli originali | Se nessuna media è accesa |
 
 - Lo **Shift non è una scelta**: se nel riquadro c'è uno scarto, vale per tutto il pacchetto. La riga "Orari" lo dice.
 - Nome: `AAAA-MM-GG_hhmmss_export.zip`, con l'ora di inizio già spostata.
-- Senza i segnali originali la finestra avvisa che manca l'ECG. Oggi Sleep Guardian rifiuta un pacchetto senza ECG, battito, R-R e HRV.
+- Il pacchetto nasce accanto alla cartella della sessione. Si scrive con un nome provvisorio e prende quello definitivo solo alla fine: se fallisce o si annulla non resta nessun file incompleto.
+- "Riprova" riparte con le stesse scelte.
+- Contenuto dello ZIP: `session.json`, i file `NNN_*.csv` e, se scelte, le annotazioni in `annotations.csv`. `anomalies.csv` (le scartate) resta fuori.
+- Con uno scarto `session.json` ha i campi `time_shift_*` di oggi.
+- Le medie stanno in un campo facoltativo di `session.json`; `schema_version` resta 1. Deciso il 29/12/2026:
+
+```json
+"moving_averages": [
+  {"signal": "hr", "window_seconds": 300},
+  {"signal": "rr", "window_seconds": 60},
+  {"signal": "hrv", "window_seconds": 900}
+]
+```
+
+- `signal` è `hr`, `rr` o `hrv`; per l'HRV la finestra è il numero di valori per 300 secondi. Senza medie il campo non c'è. Per l'HRV vale solo l'RMSSD sugli R-R filtrati, l'unico che Sleep Guardian mostra.
+- Vicino alle interruzioni la curva di Sleep Guardian può differire di poco: le due app hanno regole diverse.
 - La sessione di partenza resta invariata.
 - Non si esporta una sessione interrotta né una aperta da ZIP: il pulsante è disattivato, con il motivo accanto.
 - In Sleep Guardian la lettura di annotazioni e medie è la [issue #94](https://github.com/vincenzojrs/SleepGuardian/issues/94).
@@ -228,11 +243,11 @@ Dopo il ritorno al segnale buono, lo stato torna quello normale di registrazione
 
 | Stato | Titolo | Testo e azioni |
 |---|---|---|
-| Scelta | Esporta per SleepGuardian | Scegli che cosa mettere nel pacchetto. SleepGuardian riceve un solo file con tutti i dati; la sessione di partenza resta invariata. Annulla, Esporta. |
+| Scelta | Esporta per SleepGuardian | SleepGuardian riceve un solo file con tutti i dati. Scegli che cosa aggiungere ai segnali originali; la sessione di partenza resta invariata. Annulla, Esporta. |
 | Orari | Orari | Come registrati: nessuno scarto nella box Shift. Oppure: Shift di +2 min 30 s: si applica a tutto il pacchetto. |
-| Senza originali | (avviso) | Senza i segnali originali nel pacchetto manca l'ECG. |
-| Nessuna voce | (avviso) | Scegli almeno una voce da mettere nel pacchetto. Esporta disattivato. |
 | Scarto non valido | (errore) | Scarto non valido: correggilo nella box Shift prima di esportare. Esporta disattivato. |
+| In corso | Esportazione in corso... | Preparo il pacchetto. La sessione di partenza resta invariata. Barra con percentuale. Annulla esportazione. |
+| Non riuscita | Esportazione non riuscita | Motivo e rimedio, per esempio: Non riesco a scrivere il pacchetto: lo spazio sul disco non basta. Libera spazio, poi riprova. Poi: La sessione di partenza è invariata e non è rimasto nessun file incompleto. Le tue scelte sono ancora qui. Chiudi, Riprova. |
 | Riuscita | Esportazione riuscita | La sessione di partenza è invariata. Importa questo file in SleepGuardian. Pacchetto, contenuto. Chiudi, Mostra nella cartella. |
 | Interrotta | (accanto al pulsante) | Una sessione interrotta non si esporta. |
 | Da ZIP | (accanto al pulsante) | Per esportare estrai prima l'archivio. |
@@ -270,9 +285,8 @@ Mancano:
 
 Da decidere (non inventare una risposta; il designer può proporre, dichiarandolo):
 
-- Formato del file delle medie mobili nel pacchetto, insieme a Sleep Guardian: va deciso prima del codice.
-- Testi per esportazione in corso e non riuscita: il prototipo non li mostra.
-- Se i segnali originali possono davvero restare fuori dal pacchetto o sono sempre inclusi.
+- Esportare durante una registrazione: oggi lo Shift non crea copie mentre si registra. Proposta: stessa regola per Esporta, con il motivo accanto al pulsante.
+- Sessione che ha già uno scarto: oggi lo Shift avvisa e mostra la somma. Proposta: stesso avviso nel riquadro Shift.
 - Livello (informazione, attenzione, allarme) di ogni stato di Registrazione: quello in tabella è la proposta del wireframe.
 - Tema scuro e leggibilità a distanza.
 - Priorità tra problemi simultanei, per esempio rumore e ECG interrotto insieme.
