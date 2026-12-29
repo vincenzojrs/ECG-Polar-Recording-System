@@ -487,12 +487,8 @@ fn unchanged(
 
 /// I tratti di rumore degli eventi non ancora scritti.
 fn missing_noise(night: &Night) -> Vec<(i64, i64)> {
-    let written = |start| {
-        let mut notes = night.annotations.iter();
-        notes.any(|n| n.kind == "noise" && n.start_ns == start)
-    };
     let mut noise = view::noise(night);
-    noise.retain(|&(start, _)| !written(start));
+    noise.retain(|&(start, end)| !view::noted_noise(night, start, end));
     noise
 }
 

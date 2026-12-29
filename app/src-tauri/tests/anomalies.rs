@@ -421,7 +421,8 @@ fn noisy(parent: &Path) -> PathBuf {
         ] {
             let detail = format!("reason={reason}; since_unix_ns={}", at(from - 5));
             w.event(at(from), "invalid_data_start", &detail).unwrap();
-            w.event(at(to), "invalid_data_end", "").unwrap();
+            let detail = format!("since_unix_ns={}", at(to - 5));
+            w.event(at(to), "invalid_data_end", &detail).unwrap();
         }
     })
 }
@@ -434,7 +435,7 @@ fn rumore_scritto_una_volta() {
     // Aprire la sessione non scrive.
     assert!(!folder.join("annotations.csv").exists());
     let found = library.anomalies(&detail.chiave).unwrap();
-    let written = format!("{HEADER}{},noise,{},\"\",automatic,1\n", at(100), at(520));
+    let written = format!("{HEADER}{},noise,{},\"\",automatic,1\n", at(95), at(515));
     assert_eq!(read(&folder, "annotations.csv"), written);
     let noise: Vec<_> = found
         .rumore
@@ -458,12 +459,8 @@ fn rumore_scritto_una_volta() {
 fn rumore_fino_alla_chiusura() {
     let temp = TempDir::new();
     let folder = session(&temp.0, 600, |w| {
-        w.event(
-            at(300),
-            "invalid_data_start",
-            "reason=noise; since_unix_ns=0",
-        )
-        .unwrap();
+        let detail = format!("reason=noise; since_unix_ns={}", at(295));
+        w.event(at(300), "invalid_data_start", &detail).unwrap();
         w.event(at(600), "invalid_data_end", "session_closed")
             .unwrap();
     });
@@ -473,7 +470,7 @@ fn rumore_fino_alla_chiusura() {
     }
     assert_eq!(
         read(&folder, "annotations.csv"),
-        format!("{HEADER}{},noise,{},\"\",automatic,1\n", at(300), at(600))
+        format!("{HEADER}{},noise,{},\"\",automatic,1\n", at(295), at(600))
     );
 }
 
@@ -833,4 +830,40 @@ fn bastano_dieci_valori_e_tre_finestre() {
     assert_eq!(windows(2), []);
     let third = proposal(Signal::Rmssd, at(300), Some(at(600)), 200.0, 40.0);
     assert_eq!(windows(3), [third]);
+}
+
+#[test]
+fn nel_rumore_vero_non_si_propone_nulla() {
+    // Il rumore vero va da 395 a 495 s; gli eventi sono scritti 5 s dopo.
+    let temp = TempDir::new();
+    let folder = session(&temp.0, 700, |w| {
+        beats(w, 700, &[(396, 100.0), (497, 90.0)]);
+        let detail = format!("reason=noise; since_unix_ns={}", at(395));
+        w.event(at(400), "invalid_data_start", &detail).unwrap();
+        let detail = format!("since_unix_ns={}", at(495));
+        w.event(at(500), "invalid_data_end", &detail).unwrap();
+    });
+    assert_eq!(
+        find(&load(&folder)),
+        [proposal(Signal::Hr, at(497), None, 90.0, 60.0)]
+    );
+    let (library, detail) = open(&folder);
+    let found = library.anomalies(&detail.chiave).unwrap();
+    assert_eq!(found.rumore_totale.as_deref(), Some("1 min 40 s"));
+    let chart = library.anomaly_chart(Signal::Hr, 600).unwrap();
+    let marks: Vec<_> = chart
+        .segni
+        .iter()
+        .map(|s| (s.da_ms, s.a_ms, &*s.testo))
+        .collect();
+    let ms = |second| at(second) / 1_000_000;
+    assert_eq!(marks, [(ms(395), Some(ms(495)), "Rumore (automatico)")]);
+    assert_eq!(chart.media.unwrap().battito.tratti.len(), 2);
+    // Consultazione resta agli orari degli eventi.
+    let night = load(&folder);
+    let (from, to) = polarpap::view::bounds(&night);
+    let metric = polarpap::view::Metric::Rmssd;
+    let page = polarpap::view::chart(&night, from, to, 600, metric, true);
+    let invalid = page.segni.iter().find(|s| s.tipo == "non_valido").unwrap();
+    assert_eq!((invalid.da_ms, invalid.a_ms), (ms(400), Some(ms(500))));
 }

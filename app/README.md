@@ -154,7 +154,7 @@ Le decisioni si scrivono solo per sessioni da cartella completate o chiuse per e
 | Anomalia confermata | `anomaly_hr`, `anomaly_rr`, `anomaly_rmssd` | esclusa; vuota per un solo valore; per l'HRV la fine della finestra | es. `72 bpm, mediana 60 bpm` | `confirmed` |
 | Rumore | `noise` | fine del tratto | vuoto | `automatic` |
 
-Le scartate stanno a parte, in `anomalies.csv` (`start_unix_ns,type`), che nasce al primo scarto. Una proposta si riconosce da tipo e istante di inizio. Il rumore si scrive quando si apre lo strumento, dagli eventi `invalid_data_start` con `reason=noise` (non contatto assente, dati mancanti o segnale piatto). `schema_version` resta 1.
+Le scartate stanno a parte, in `anomalies.csv` (`start_unix_ns,type`), che nasce al primo scarto. Una proposta si riconosce da tipo e istante di inizio. Il rumore si scrive quando si apre lo strumento, dagli eventi `invalid_data_start` con `reason=noise` (non contatto assente, dati mancanti o segnale piatto). Inizio e fine sono quelli veri, `since_unix_ns` degli eventi di inizio e di fine (in una copia con scarto, più lo scarto); se manca, per esempio alla chiusura della sessione, vale l'ora dell'evento. Agli stessi orari, in "Anomalie", non si propone nulla e la mediana si interrompe. `schema_version` resta 1.
 
 ## Limiti
 
@@ -172,7 +172,8 @@ Solo di questa app:
 - Le notti registrate con PolarPAP (app Swift) non hanno rumore segnato.
 - Se al rumore segue senza pausa un contatto assente o dati mancanti, tutto il tratto resta segnato come rumore.
 - Se mancano dati di battito, R-R o HRV, o si sono persi eventi, "Anomalie" non dà i conteggi: le proposte possono mancare. Con eventi persi non si sa nemmeno quanto rumore c'è.
-- Il rumore segnato inizia e finisce quando l'app se ne è accorta, circa 5 s dopo il tratto reale.
+- In una copia di una copia con scarto, per il rumore non ancora scritto valgono le ore degli eventi, circa 5 s dopo il tratto reale: lo scarto della prima copia non si sa più. Se quello scarto è sotto il minuto, gli orari possono risultare sbagliati di altrettanto.
+- I grafici di Consultazione e la media mobile mostrano i tratti non validi alle ore degli eventi: per il rumore differiscono di circa 5 s da quelli di "Anomalie".
 - Una copia con scarto fatta dall'app Swift non porta `anomalies.csv`: lì le scartate ricomparirebbero.
 - Sulle anomalie non si decide se `annotations.csv` o `anomalies.csv` sono illeggibili o cambiati sul disco dopo l'apertura.
 - L'app non scrive `annotations.csv` se è illeggibile (anche per una riga finale incompleta o un'intestazione diversa) o se è cambiato sul disco dopo l'apertura: in questo caso va riaperta la sessione.

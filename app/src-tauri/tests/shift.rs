@@ -538,3 +538,46 @@ fn copia_porta_le_scartate_spostate() {
     assert!(found.proposte.is_empty());
     assert_eq!(found.scartate.len(), 1);
 }
+
+#[test]
+fn nella_copia_il_rumore_vero_e_spostato() {
+    let temp = TempDir::new();
+    let start = 1_790_000_000_000_000_000;
+    let at = |second: i64| start + second * 1_000_000_000;
+    let mut w = SessionWriter::new(&temp.0, start, "Polar H10 finta", &info()).unwrap();
+    let detail = format!("reason=noise; since_unix_ns={}", at(95));
+    w.event(at(100), "invalid_data_start", &detail).unwrap();
+    let detail = format!("since_unix_ns={}", at(195));
+    w.event(at(200), "invalid_data_end", &detail).unwrap();
+    w.finish(at(600), "completed").unwrap();
+    // Oltre il minuto: senza sommare lo scarto `since` non sarebbe credibile.
+    let offset = 3_600_000_000_000;
+    let expected = format!(
+        "start_unix_ns,type,end_unix_ns,value,quality,segment\n{},noise,{},\"\",automatic,1\n",
+        at(95) + offset,
+        at(195) + offset
+    );
+    let library = Library::default();
+    // Copiata prima di aprire le anomalie: il rumore si calcola sulla copia.
+    let copy = create_shifted_copy(w.directory(), offset).unwrap();
+    let moved = library.open_path(&copy).unwrap();
+    library.anomalies(&moved.chiave).unwrap();
+    assert_eq!(read(&copy, "annotations.csv"), expected);
+
+    // Copiata dopo: la riga spostata non si duplica.
+    let detail = library.open_path(w.directory()).unwrap();
+    library.anomalies(&detail.chiave).unwrap();
+    let copy = create_shifted_copy(w.directory(), offset).unwrap();
+    let moved = library.open_path(&copy).unwrap();
+    let found = library.anomalies(&moved.chiave).unwrap();
+    assert_eq!(found.rumore.len(), 1);
+    assert_eq!(read(&copy, "annotations.csv").lines().count(), 2);
+
+    // In una copia di una copia lo scarto di prima non si sa: restano le ore degli
+    // eventi, ma il rumore già scritto non si duplica.
+    let again = create_shifted_copy(&copy, offset).unwrap();
+    let moved = library.open_path(&again).unwrap();
+    let found = library.anomalies(&moved.chiave).unwrap();
+    assert_eq!(found.rumore.len(), 1);
+    assert_eq!(read(&again, "annotations.csv").lines().count(), 2);
+}

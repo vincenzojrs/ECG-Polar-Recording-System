@@ -553,11 +553,18 @@ pub struct Rumore {
 
 /// I tratti di rumore segnati negli eventi. Senza sapere dove finisce, non c'è tratto.
 pub(crate) fn noise(night: &Night) -> Vec<(i64, i64)> {
-    spans(night, "invalid_data_start", "invalid_data_end")
+    anomaly_invalid(night)
         .iter()
         .filter(|s| reason(s.open) == "noise")
-        .filter_map(|s| Some((s.open.ns, s.end.filter(|&end| end > s.open.ns)?)))
+        .filter_map(|s| Some((s.from, s.end.filter(|&end| end > s.from)?)))
         .collect()
+}
+
+/// Se il tratto `[start, end)` è già tra le righe di rumore. Basta che si sovrappongano:
+/// in una copia di una copia gli orari ricalcolati non coincidono con quelli scritti.
+pub(crate) fn noted_noise(night: &Night, start: i64, end: i64) -> bool {
+    let mut notes = night.annotations.iter().filter(|n| n.kind == "noise");
+    notes.any(|n| n.start_ns == start || n.start_ns < end && n.end_ns.unwrap_or(n.start_ns) > start)
 }
 
 pub(crate) fn anomalies(night: &Night, error: Option<String>) -> Anomalie {
@@ -638,7 +645,7 @@ pub(crate) fn anomalies(night: &Night, error: Option<String>) -> Anomalie {
         .map(|n| (n.start_ns, n.end_ns, origin(&n.quality)))
         .collect();
     for (start, end) in noise(night) {
-        if !tracts.iter().any(|t| t.0 == start) {
+        if !noted_noise(night, start, end) {
             tracts.push((start, Some(end), origin("automatic")));
         }
     }
@@ -922,9 +929,14 @@ pub fn anomaly_chart(night: &Night, signal: Signal, columns: usize) -> Chart {
     chart.media = Some(media);
     // Le annotazioni non si disegnano: le proposte hanno i loro cerchi.
     chart.segni.retain(|s| s.tipo != "annotazione");
-    let noise: Vec<i64> = noise(night).iter().map(|t| t.0 / 1_000_000).collect();
-    for mark in &mut chart.segni {
-        if mark.tipo == "non_valido" && noise.contains(&mark.da_ms) {
+    // I tratti di rumore si spostano dagli orari degli eventi a quelli veri.
+    let invalid = anomaly_invalid(night);
+    for span in invalid.iter().filter(|s| reason(s.open) == "noise") {
+        let event = span.open.ns / 1_000_000;
+        let mut marks = chart.segni.iter_mut();
+        if let Some(mark) = marks.find(|m| m.tipo == "non_valido" && m.da_ms == event) {
+            mark.da_ms = span.from / 1_000_000;
+            mark.a_ms = span.end.map(|ns| ns / 1_000_000);
             mark.testo = "Rumore (automatico)".into();
         }
     }
@@ -1030,7 +1042,7 @@ pub(crate) fn tracts<'a>(points: &'a [Point], invalid: &[Span]) -> Vec<Vec<&'a P
     // Quanti tratti non validi sono già iniziati, e quanti al punto di prima.
     let (mut started, mut before) = (0, None::<(&Point, usize)>);
     for p in points {
-        while invalid.get(started).is_some_and(|s| s.open.ns <= p.ns) {
+        while invalid.get(started).is_some_and(|s| s.from <= p.ns) {
             started += 1;
         }
         let excluded = started
@@ -1142,9 +1154,11 @@ pub fn original_ecg(chart: &mut Chart, from_ns: i64, to_ns: i64, samples: &[Poin
 /// Da un evento che apre al successivo che chiude.
 pub(crate) struct Span<'a> {
     pub(crate) open: &'a EventRow,
+    /// L'ora di `open`, salvo per il rumore nella ricerca delle anomalie.
+    pub(crate) from: i64,
     /// Senza chiusura, la fine della notte; `None` se con gli eventi persi non si sa.
     pub(crate) end: Option<i64>,
-    closed: bool,
+    close: Option<&'a EventRow>,
 }
 
 impl Span<'_> {
@@ -1152,9 +1166,9 @@ impl Span<'_> {
     /// nessuno; con la fine ignota solo l'istante d'inizio è nel tratto.
     fn excluded_until(&self) -> i64 {
         match self.end {
-            Some(end) if self.closed => end,
+            Some(end) if self.close.is_some() => end,
             Some(_) => i64::MAX,
-            None => self.open.ns + 1,
+            None => self.from + 1,
         }
     }
 }
@@ -1164,10 +1178,11 @@ pub(crate) fn spans<'a>(night: &'a Night, open: &str, close: &str) -> Vec<Span<'
     let mut current = None;
     let events_lost = events_lost(night);
     let open_end = (!events_lost).then(|| bounds(night).1);
-    let span = |open, close: Option<&'a EventRow>| Span {
+    let span = |open: &'a EventRow, close: Option<&'a EventRow>| Span {
         open,
+        from: open.ns,
         end: close.map(|e| e.ns).or(open_end),
-        closed: close.is_some(),
+        close,
     };
     for event in &night.events {
         if event.name == open {
@@ -1191,7 +1206,35 @@ pub(crate) fn interruptions(night: &Night) -> Vec<Span<'_>> {
 fn touches(spans: &[Span], from: i64, to: i64) -> bool {
     spans
         .iter()
-        .any(|s| s.open.ns < to && s.end.unwrap_or(s.open.ns) > from)
+        .any(|s| s.from < to && s.end.unwrap_or(s.from) > from)
+}
+
+/// Quanto un evento di qualità può essere scritto dopo l'istante che descrive.
+const LATE_NS: i64 = 60 * SECOND;
+
+/// L'istante vero di un evento di qualità, `since_unix_ns`, spostato come la copia, che
+/// non lo riscrive. Se manca, o non sta poco prima dell'evento, vale l'ora dell'evento:
+/// succede in una copia di una copia, dove lo scarto di prima non si sa più.
+fn since(night: &Night, event: &EventRow) -> i64 {
+    let mut fields = event.detail.split(';').map(str::trim);
+    let written = fields.find_map(|f| f.strip_prefix("since_unix_ns="));
+    written
+        .and_then(|text| text.parse::<i64>().ok())
+        .and_then(|ns| ns.checked_add(night.summary.shift_ns))
+        .filter(|&ns| ns <= event.ns && event.ns.saturating_sub(ns) <= LATE_NS)
+        .unwrap_or(event.ns)
+}
+
+/// I tratti non validi per le anomalie: quelli di rumore agli orari veri.
+pub(crate) fn anomaly_invalid(night: &Night) -> Vec<Span<'_>> {
+    let mut invalid = spans(night, "invalid_data_start", "invalid_data_end");
+    for span in invalid.iter_mut().filter(|s| reason(s.open) == "noise") {
+        span.from = since(night, span.open);
+        if let Some(close) = span.close {
+            span.end = Some(since(night, close));
+        }
+    }
+    invalid
 }
 
 /// Le finestre che toccano l'intervallo. I valori filtrati valgono solo se usabili.

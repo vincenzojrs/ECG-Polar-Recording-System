@@ -37,6 +37,7 @@ fn night(start: i64, end: i64) -> Night {
                 total_ns: Some(0),
             },
             auto_stop_ns: None,
+            shift_ns: 0,
             unreadable: Vec::new(),
         },
         hr: Vec::new(),

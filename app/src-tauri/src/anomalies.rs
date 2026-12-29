@@ -73,7 +73,7 @@ pub(crate) struct Sample {
 
 /// I valori di un segnale, divisi nei tratti che la mediana non attraversa.
 pub(crate) fn series(night: &Night, signal: Signal) -> Vec<Vec<Sample>> {
-    let invalid = view::spans(night, "invalid_data_start", "invalid_data_end");
+    let invalid = view::anomaly_invalid(night);
     let points = match signal {
         Signal::Hr => &night.hr,
         Signal::Rr => &night.rr,

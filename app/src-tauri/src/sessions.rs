@@ -40,6 +40,8 @@ pub struct Summary {
     pub zone: TimeZone,
     pub interruptions: Interruptions,
     pub auto_stop_ns: Option<i64>,
+    /// Di quanto una copia ha spostato gli orari; zero per un originale.
+    pub shift_ns: i64,
     pub unreadable: Vec<String>,
 }
 
@@ -164,6 +166,7 @@ fn unreadable(source: Source, name: String) -> Summary {
             total_ns: None,
         },
         auto_stop_ns: None,
+        shift_ns: 0,
         unreadable: vec!["session.json".into()],
     }
 }
@@ -249,6 +252,7 @@ fn summary(
         state,
         device: json["device_name"].as_str().unwrap_or_default().into(),
         zone: zone(&json),
+        shift_ns: time("time_shift_offset_ns").unwrap_or(0),
         unreadable: Vec::new(),
         ..unreadable(source, name)
     };
