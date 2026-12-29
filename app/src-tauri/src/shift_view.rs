@@ -10,6 +10,7 @@ use serde_json::Value;
 use std::io::Read as _;
 
 const SECOND: i64 = 1_000_000_000;
+
 /// Che cosa diventa la sessione con uno scarto di `offset_s`; `None` è "non disponibile".
 #[derive(Debug, Serialize)]
 pub struct OffsetPreview {

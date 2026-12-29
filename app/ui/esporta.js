@@ -51,7 +51,7 @@
     if (!detail) return;
     const why = detail.stato !== "Completata"
       ? NOT_COMPLETED
-      : zip() ? "La copia nasce accanto all'originale: estrai prima l'archivio in una cartella." : "";
+      : zip() ? "Per esportare estrai prima l'archivio." : "";
     show("sh-motivo", why);
     $("sh-corpo").hidden = Boolean(why);
     if (why) return text($("sh-sommario"), "Non disponibile");

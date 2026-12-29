@@ -232,7 +232,7 @@ fn refused(library: &Library, folder: &Path, key: &str, id: u64) -> String {
     let save = library.save_annotation(key, None, "23:00:00", "", "manual", "no");
     let remove = library.remove_annotation(key, id);
     assert_eq!(contents(folder), before);
-    let reason = save.err().expect("salvata");
+    let reason = save.expect_err("salvata");
     assert!(remove.is_err());
     reason
 }
@@ -414,8 +414,7 @@ fn le_righe_non_manuali_non_si_modificano_e_restano_identiche() {
 fn refused_edit(library: &Library, detail: &Detail, id: u64) -> String {
     library
         .save_annotation(&detail.chiave, Some(id), "23:00:00", "", "manual", "no")
-        .err()
-        .expect("modificata")
+        .expect_err("modificata")
 }
 
 #[test]

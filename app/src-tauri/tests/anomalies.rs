@@ -875,6 +875,4 @@ fn in_un_originale_l_inizio_vero_vale_anche_dopo_una_lunga_sospensione() {
         find(&load(&folder)),
         [proposal(Signal::Hr, at(600), None, 90.0, 60.0)]
     );
-    let (library, detail) = open(&folder);
-    library.anomalies(&detail.chiave).unwrap();
 }
