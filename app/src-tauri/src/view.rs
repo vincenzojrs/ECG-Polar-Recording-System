@@ -132,7 +132,7 @@ fn first_at(zone: &TimeZone, from: i64, time: Time) -> Option<i64> {
     None
 }
 
-fn zoned(zone: &TimeZone, ns: i64) -> ZonedDateTime {
+pub(crate) fn zoned(zone: &TimeZone, ns: i64) -> ZonedDateTime {
     // Ogni `i64` di nanosecondi sta nei limiti di `Timestamp`.
     Timestamp::from_nanosecond(ns.into())
         .unwrap_or_default()
@@ -531,7 +531,7 @@ const MONTHS: [&str; 12] = [
 ];
 
 /// "15-16 gennaio 2026", con mese e anno ripetuti solo se cambiano.
-fn days(start: &ZonedDateTime, end: &ZonedDateTime) -> String {
+pub(crate) fn days(start: &ZonedDateTime, end: &ZonedDateTime) -> String {
     let month = |t: &ZonedDateTime| MONTHS[(t.month() - 1) as usize];
     let full = |t: &ZonedDateTime| format!("{} {} {}", t.day(), month(t), t.year());
     if start.date() == end.date() {
@@ -546,7 +546,7 @@ fn days(start: &ZonedDateTime, end: &ZonedDateTime) -> String {
 }
 
 /// Durata con le unità, come in `app.js`: "6 min 12 s", "1 h 12 min 44 s".
-fn duration(ns: i64) -> String {
+pub(crate) fn duration(ns: i64) -> String {
     let seconds = ns / SECOND;
     let (hours, minutes) = (seconds / 3600, seconds / 60 % 60);
     let mut text = format!("{} s", seconds % 60);
@@ -560,7 +560,7 @@ fn duration(ns: i64) -> String {
 }
 
 /// L'ora del giorno, `hh:mm:ss`.
-fn hms(zone: &TimeZone, ns: i64) -> String {
+pub(crate) fn hms(zone: &TimeZone, ns: i64) -> String {
     zoned(zone, ns).strftime("%H:%M:%S").to_string()
 }
 

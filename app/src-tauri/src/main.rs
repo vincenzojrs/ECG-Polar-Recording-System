@@ -5,6 +5,8 @@ mod ble;
 
 use ble::{App, Snapshot};
 use polarpap::library::Library;
+use polarpap::shift::Progress;
+use polarpap::shift_view::{self, Anteprima};
 use polarpap::view::{Chart, Detail, Listing, Metric};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -197,6 +199,49 @@ fn reveal_sessions_folder(app: State<Arc<App>>, library: State<Library>) -> Resu
     show(library.folder().or_else(|| app.folder()))
 }
 
+// Shift: la copia della sessione aperta.
+
+/// `None` se non c'è una sessione aperta.
+#[tauri::command(async)]
+fn shift_preview(
+    library: State<Library>,
+    nuovo_inizio: Option<String>,
+    filtro: bool,
+) -> Option<Anteprima> {
+    let summary = library.opened()?;
+    Some(shift_view::preview(
+        &summary,
+        nuovo_inizio.as_deref(),
+        filtro,
+    ))
+}
+
+/// `chiave` è la sessione mostrata al clic.
+#[tauri::command(async)]
+fn shift_create(
+    app: State<Arc<App>>,
+    library: State<Library>,
+    chiave: String,
+    nuovo_inizio: String,
+    filtro: bool,
+) -> Result<(), String> {
+    let Some(summary) = library.opened() else {
+        return Err("Nessuna sessione aperta.".into());
+    };
+    let (source, offset_ns) = shift_view::request(&summary, &chiave, &nuovo_inizio, filtro)?;
+    app.create_shift_copy(source, offset_ns, filtro)
+}
+
+#[tauri::command(async)]
+fn shift_progress(app: State<Arc<App>>) -> Option<Progress> {
+    app.shift_progress()
+}
+
+#[tauri::command(async)]
+fn shift_reveal(app: State<Arc<App>>) -> Result<(), String> {
+    show(app.shift_folder())
+}
+
 /// Vero dalla domanda di conferma fino a quando sessione e copie sono chiuse.
 static ASKING: AtomicBool = AtomicBool::new(false);
 
@@ -277,7 +322,11 @@ fn main() {
             session_chart,
             close_session,
             reveal_session,
-            reveal_sessions_folder
+            reveal_sessions_folder,
+            shift_preview,
+            shift_create,
+            shift_progress,
+            shift_reveal
         ]);
     // Il menu predefinito di macOS ha voci (Modifica, Aiuto) che qui non farebbero nulla.
     // "Esci" è una voce propria: quella predefinita chiude senza chiedere.

@@ -1,14 +1,17 @@
 //! Copia di una sessione completata con tutti gli orari spostati di uno scarto costante,
-//! come Sources/TimeShift.swift senza il filtro R-R. L'originale non viene toccato; i CSV
-//! si leggono a flusso, perché una notte arriva a centinaia di MB.
+//! come Sources/TimeShift.swift, con il suo filtro facoltativo degli R-R che tornano
+//! indietro. L'originale non viene toccato; i CSV si leggono a flusso, perché una notte
+//! arriva a centinaia di MB.
 
 use crate::session::utc;
 use jiff::tz::TimeZone;
 use jiff::Timestamp;
+use serde::Serialize;
 use serde_json::Value;
 use std::fs::{self, File};
-use std::io::{self, BufReader, BufWriter, Write as _};
+use std::io::{self, BufReader, BufWriter, Read, Write as _};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::thread::JoinHandle;
 
@@ -22,10 +25,38 @@ fn invalid(message: impl Into<String>) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, message.into())
 }
 
-/// Crea accanto a `source` la copia spostata di `offset_ns` e ne restituisce la cartella.
-/// Se qualcosa va storto non resta nessuna cartella nuova.
+/// Una copia riuscita.
+#[derive(Clone, Debug)]
+pub struct Created {
+    pub folder: PathBuf,
+    /// Righe R-R escluse dal filtro; zero senza filtro.
+    pub dropped_rr: u64,
+}
+
+/// La copia senza filtro, quella dello stop della registrazione.
 pub fn create_shifted_copy(source: &Path, offset_ns: i64) -> io::Result<PathBuf> {
-    if offset_ns == 0 {
+    create_copy(source, offset_ns, false, &|_, _| {}).map(|made| made.folder)
+}
+
+/// Il nome, senza l'eventuale `-2`, di una copia che inizia a `start`.
+pub(crate) fn folder_name(zone: &TimeZone, start: Timestamp) -> String {
+    format!(
+        "{}_shifted",
+        zone.to_datetime(start).strftime("%Y-%m-%d_%H%M%S")
+    )
+}
+
+/// Crea accanto a `source` la copia spostata di `offset_ns`. Con `drop_backward_rr` nei
+/// soli `*_rr.csv` si scarta ogni riga con orario minore dell'ultimo accettato, e lo
+/// scarto può essere zero. `progress` riceve i byte dei CSV letti e il totale.
+/// Se qualcosa va storto non resta nessuna cartella nuova.
+pub fn create_copy(
+    source: &Path,
+    offset_ns: i64,
+    drop_backward_rr: bool,
+    progress: &dyn Fn(u64, u64),
+) -> io::Result<Created> {
+    if offset_ns == 0 && !drop_backward_rr {
         return Err(invalid("Scarto zero: non c'è niente da copiare."));
     }
     let metadata: Value = serde_json::from_slice(&fs::read(source.join("session.json"))?)?;
@@ -42,58 +73,87 @@ pub fn create_shifted_copy(source: &Path, offset_ns: i64) -> io::Result<PathBuf>
     let target_time = Timestamp::from_nanosecond(target.into())
         .map_err(|_| invalid("Scarto fuori dai limiti."))?;
     let zone = TimeZone::system();
-    let base = format!(
-        "{}_shifted",
-        zone.to_datetime(target_time).strftime("%Y-%m-%d_%H%M%S")
-    );
+    let base = folder_name(&zone, target_time);
     let parent = source
         .parent()
         .ok_or_else(|| invalid("Cartella non valida."))?;
     let staging = parent.join(format!(".PolarPAP-shift-{}", uuid::Uuid::new_v4()));
     fs::create_dir(&staging)?;
 
-    let finished = write_copy(
-        source,
-        &staging,
-        &metadata,
-        offset_ns,
-        start,
-        target_time,
-        &zone,
-    )
-    .and_then(|()| publish(&staging, parent, &base));
+    let mut filter = drop_backward_rr.then(RrFilter::default);
+    let finished = copy_csv_files(source, &staging, offset_ns, filter.as_mut(), progress)
+        .and_then(|()| {
+            let mut adjusted = shift_times(&metadata, offset_ns)?;
+            if let Some(filter) = &filter {
+                adjusted["rr_timestamp_filter"] = serde_json::json!({
+                    "method": "drop_before_last_accepted_v1",
+                    "dropped_rows": filter.dropped,
+                    "hrv_source": "original_unfiltered_rr",
+                    "original_files_preserved": true,
+                });
+            }
+            // A scarto zero la copia solo filtrata non è una copia spostata.
+            if offset_ns != 0 {
+                mark_shifted(
+                    &mut adjusted,
+                    &metadata,
+                    offset_ns,
+                    start,
+                    target_time,
+                    &zone,
+                );
+            }
+            let mut file = File::create(staging.join("session.json"))?;
+            file.write_all(&serde_json::to_vec_pretty(&adjusted)?)?;
+            file.sync_all()
+        })
+        .and_then(|()| publish(&staging, parent, &base));
     if finished.is_err() {
         let _ = fs::remove_dir_all(&staging);
     }
-    finished
+    finished.map(|folder| Created {
+        folder,
+        dropped_rr: filter.map_or(0, |f| f.dropped),
+    })
 }
 
-fn write_copy(
-    source: &Path,
-    staging: &Path,
+fn mark_shifted(
+    adjusted: &mut Value,
     metadata: &Value,
     offset_ns: i64,
     start: i64,
     target_time: Timestamp,
     zone: &TimeZone,
-) -> io::Result<()> {
-    copy_csv_files(source, staging, offset_ns)?;
-    let mut adjusted = shift_times(metadata, offset_ns)?;
-    let old_zone = metadata.get("time_zone").and_then(Value::as_str);
+) {
     adjusted["time_shift_applied"] = true.into();
     adjusted["time_shift_tool_version"] = "0.1.4".into();
     adjusted["time_shift_source_start_unix_ns"] = start.to_string().into();
     adjusted["time_shift_target_start_unix_ns"] = target_time.as_nanosecond().to_string().into();
     adjusted["time_shift_offset_ns"] = offset_ns.to_string().into();
     adjusted["time_shift_created_at_unix_ns"] = crate::system::wall_ns().to_string().into();
-    if let Some(old_zone) = old_zone {
+    if let Some(old_zone) = metadata.get("time_zone").and_then(Value::as_str) {
         adjusted["time_shift_source_time_zone"] = old_zone.into();
     }
     adjusted["time_zone"] = zone.iana_name().unwrap_or("Etc/Unknown").into();
     adjusted["utc_offset_at_start_s"] = zone.to_offset(target_time).seconds().into();
-    let mut file = File::create(staging.join("session.json"))?;
-    file.write_all(&serde_json::to_vec_pretty(&adjusted)?)?;
-    file.sync_all()
+}
+
+/// Stato del filtro R-R, che vale attraverso i file in ordine di nome.
+#[derive(Default)]
+struct RrFilter {
+    last: Option<i64>,
+    dropped: u64,
+}
+
+impl RrFilter {
+    fn accepts(&mut self, time: i64) -> bool {
+        if self.last.is_some_and(|last| time < last) {
+            self.dropped += 1;
+            return false;
+        }
+        self.last = Some(time);
+        true
+    }
 }
 
 /// Dà alla cartella finita il primo nome libero: `base`, poi `base-2`, `base-3`.
@@ -108,18 +168,29 @@ fn publish(staging: &Path, parent: &Path, base: &str) -> io::Result<PathBuf> {
     Ok(destination)
 }
 
-fn copy_csv_files(source: &Path, destination: &Path, offset_ns: i64) -> io::Result<()> {
+/// Il tipo di `NNN_tipo.csv`, come lo ricava TimeShift.swift.
+fn csv_kind(name: &str) -> Option<String> {
+    let (stem, extension) = name.rsplit_once('.')?;
+    let kind: Vec<&str> = stem.split('_').filter(|p| !p.is_empty()).skip(1).collect();
+    extension
+        .eq_ignore_ascii_case("csv")
+        .then(|| kind.join("_"))
+}
+
+fn copy_csv_files(
+    source: &Path,
+    destination: &Path,
+    offset_ns: i64,
+    mut filter: Option<&mut RrFilter>,
+    progress: &dyn Fn(u64, u64),
+) -> io::Result<()> {
     let mut names = Vec::new();
     for entry in fs::read_dir(source)? {
         let name = entry?.file_name();
         let Some(text) = name.to_str().filter(|n| !n.starts_with('.')) else {
             continue;
         };
-        let Some((stem, extension)) = text.rsplit_once('.') else {
-            continue;
-        };
-        let kind: Vec<&str> = stem.split('_').filter(|p| !p.is_empty()).skip(1).collect();
-        if extension.eq_ignore_ascii_case("csv") && CSV_KINDS.contains(&kind.join("_").as_str()) {
+        if csv_kind(text).is_some_and(|kind| CSV_KINDS.contains(&kind.as_str())) {
             names.push(name);
         }
     }
@@ -130,16 +201,54 @@ fn copy_csv_files(source: &Path, destination: &Path, offset_ns: i64) -> io::Resu
         names.push(ANNOTATIONS.into());
     }
     names.sort();
+    let mut total = 0;
+    for name in &names {
+        total += fs::metadata(source.join(name))?.len();
+    }
+    let mut done = 0;
     for name in names {
-        copy_csv(&source.join(&name), &destination.join(&name), offset_ns)?;
+        let kind = name.to_str().and_then(csv_kind);
+        let filter = filter
+            .as_deref_mut()
+            .filter(|_| kind.as_deref() == Some("rr"));
+        let mut count = |bytes: usize| {
+            done += bytes as u64;
+            progress(done, total);
+        };
+        let from = source.join(&name);
+        copy_csv(
+            &from,
+            &destination.join(&name),
+            offset_ns,
+            filter,
+            &mut count,
+        )?;
     }
     Ok(())
 }
 
-fn copy_csv(source: &Path, destination: &Path, offset_ns: i64) -> io::Result<()> {
+/// Un file che dice quanti byte ha letto.
+struct Counted<'a>(File, &'a mut dyn FnMut(usize));
+
+impl Read for Counted<'_> {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        let length = self.0.read(buffer)?;
+        (self.1)(length);
+        Ok(length)
+    }
+}
+
+fn copy_csv(
+    source: &Path,
+    destination: &Path,
+    offset_ns: i64,
+    filter: Option<&mut RrFilter>,
+    count: &mut dyn FnMut(usize),
+) -> io::Result<()> {
     let name = source.file_name().unwrap_or_default().to_string_lossy();
-    let mut input = BufReader::with_capacity(BLOCK, File::open(source)?);
+    let mut input = BufReader::with_capacity(BLOCK, Counted(File::open(source)?, count));
     let mut table = Table {
+        filter,
         output: BufWriter::with_capacity(BLOCK, File::create_new(destination)?),
         header: Vec::new(),
         offset_ns,
@@ -154,6 +263,7 @@ struct Table<'a> {
     output: BufWriter<File>,
     header: Vec<String>,
     offset_ns: i64,
+    filter: Option<&'a mut RrFilter>,
     name: &'a str,
 }
 
@@ -167,6 +277,17 @@ impl Table<'_> {
             self.header.clone_from(&fields);
         } else {
             self.shift(&mut fields)?;
+            if let Some(filter) = self.filter.as_deref_mut() {
+                let time = self
+                    .header
+                    .iter()
+                    .position(|h| h == "timestamp_unix_ns")
+                    .and_then(|i| fields[i].parse().ok())
+                    .ok_or_else(|| invalid(format!("Orario R-R non valido in {name}.")))?;
+                if !filter.accepts(time) {
+                    return Ok(());
+                }
+            }
         }
         for (i, field) in fields.iter().enumerate() {
             if i > 0 {
@@ -265,6 +386,39 @@ pub struct Copies {
     failures: Arc<Mutex<Vec<CopyFailure>>>,
 }
 
+/// La copia chiesta dall'area Shift: sta a parte da quelle dello stop.
+struct Manual {
+    number: u64,
+    source: PathBuf,
+    filtered: bool,
+    percent: AtomicU8,
+    result: OnceLock<io::Result<Created>>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ManualState {
+    InCorso,
+    Creata,
+    Fallita,
+}
+
+/// L'ultima copia chiesta dall'area Shift, come la mostra la pagina.
+#[derive(Clone, Debug, Serialize)]
+pub struct Progress {
+    /// Cambia a ogni copia.
+    pub numero: u64,
+    /// La cartella di partenza, come `Anteprima::chiave`.
+    pub chiave: String,
+    pub stato: ManualState,
+    pub percentuale: u8,
+    /// Il nome della cartella creata.
+    pub cartella: Option<String>,
+    /// Solo con il filtro R-R.
+    pub rr_esclusi: Option<u64>,
+    pub motivo: Option<String>,
+}
+
 /// Una copia non riuscita, con il nome della cartella di partenza.
 #[derive(Clone, Debug, PartialEq)]
 pub struct CopyFailure {
@@ -276,6 +430,7 @@ pub struct CopyFailure {
 struct Running {
     threads: Vec<JoinHandle<()>>,
     last: Option<Arc<OnceLock<io::Result<PathBuf>>>>,
+    manual: Option<Arc<Manual>>,
 }
 
 impl Copies {
@@ -299,7 +454,7 @@ impl Copies {
                 let mut failures = failures.lock().unwrap_or_else(|e| e.into_inner());
                 failures.push(CopyFailure {
                     session: session.to_string_lossy().into_owned(),
-                    reason: failure_reason(error, source.join(ANNOTATIONS).exists()),
+                    reason: message(error),
                 });
             }
             let _ = slot.set(copy);
@@ -316,6 +471,80 @@ impl Copies {
             Some(Some(Ok(folder))) => CopyState::Done(folder.clone()),
             Some(Some(Err(error))) => CopyState::Failed(message(error)),
         }
+    }
+
+    /// Avvia la copia dell'area Shift; `false` se ne è già in corso una.
+    pub fn start_manual(&self, source: PathBuf, offset_ns: i64, drop_backward_rr: bool) -> bool {
+        let mut running = self.lock();
+        let previous = running.manual.as_ref();
+        if previous.is_some_and(|m| m.result.get().is_none()) {
+            return false;
+        }
+        let manual = Arc::new(Manual {
+            number: previous.map_or(1, |m| m.number + 1),
+            source,
+            filtered: drop_backward_rr,
+            percent: AtomicU8::new(0),
+            result: OnceLock::new(),
+        });
+        let job = manual.clone();
+        running.threads.push(std::thread::spawn(move || {
+            let made = create_copy(&job.source, offset_ns, job.filtered, &|done, total| {
+                let percent = done.saturating_mul(100) / total.max(1);
+                job.percent.store(percent.min(100) as u8, Ordering::Relaxed);
+            });
+            let _ = job.result.set(made);
+        }));
+        running.manual = Some(manual);
+        true
+    }
+
+    pub fn manual(&self) -> Option<Progress> {
+        let manual = self.lock().manual.clone()?;
+        let mut progress = Progress {
+            numero: manual.number,
+            chiave: manual.source.display().to_string(),
+            stato: ManualState::InCorso,
+            percentuale: manual.percent.load(Ordering::Relaxed),
+            cartella: None,
+            rr_esclusi: None,
+            motivo: None,
+        };
+        match manual.result.get() {
+            None => {}
+            Some(Ok(made)) => {
+                progress.stato = ManualState::Creata;
+                let name = made.folder.file_name().unwrap_or_default();
+                progress.cartella = Some(name.to_string_lossy().into_owned());
+                progress.rr_esclusi = manual.filtered.then_some(made.dropped_rr);
+            }
+            Some(Err(error)) => {
+                progress.stato = ManualState::Fallita;
+                progress.motivo = Some(manual_reason(error));
+            }
+        }
+        Some(progress)
+    }
+
+    /// Aggiunge la copia dell'area Shift, se è fallita, a `failures`.
+    pub fn report_manual_failure(&self) {
+        let manual = self.lock().manual.clone();
+        let (Some(manual), Some(reason)) = (manual, self.manual().and_then(|p| p.motivo)) else {
+            return;
+        };
+        let session = manual.source.file_name().unwrap_or_default();
+        let mut failures = self.failures.lock().unwrap_or_else(|e| e.into_inner());
+        failures.push(CopyFailure {
+            session: session.to_string_lossy().into_owned(),
+            reason,
+        });
+    }
+
+    /// La cartella creata dall'ultima copia dell'area Shift.
+    pub fn manual_folder(&self) -> Option<PathBuf> {
+        let manual = self.lock().manual.clone()?;
+        let made = manual.result.get()?.as_ref().ok()?;
+        Some(made.folder.clone())
     }
 
     /// Tutte le copie non riuscite dall'avvio dell'app.
@@ -337,19 +566,29 @@ impl Copies {
 /// Il testo a video di una copia fallita.
 fn message(error: &io::Error) -> String {
     if error.kind() == io::ErrorKind::StorageFull {
-        "Spazio su disco insufficiente per la copia: liberalo e creala con PolarPAP.".into()
+        "Spazio su disco insufficiente per la copia: liberalo e creala dall'area Shift.".into()
     } else {
         error.to_string()
     }
 }
 
-/// Il motivo in elenco: se rimanda a PolarPAP, avvisa di ciò che la sua copia non ha.
-fn failure_reason(error: &io::Error, annotated: bool) -> String {
-    let mut reason = message(error);
-    if annotated && error.kind() == io::ErrorKind::StorageFull {
-        reason.push_str(" La copia fatta con PolarPAP non contiene le annotazioni.");
+/// Il motivo a video di una copia dell'area Shift: quelli scritti qui sono già in
+/// italiano, quelli del sistema no.
+fn manual_reason(error: &io::Error) -> String {
+    match error.kind() {
+        io::ErrorKind::StorageFull => {
+            "Spazio su disco insufficiente per la copia: liberalo e riprova.".into()
+        }
+        io::ErrorKind::PermissionDenied => {
+            "Permesso negato: controlla di poter leggere la sessione e scrivere accanto a essa."
+                .into()
+        }
+        _ if error.raw_os_error().is_some() => {
+            "Errore di sistema durante la copia: controlla il disco e la cartella, poi riprova."
+                .into()
+        }
+        _ => error.to_string(),
     }
-    reason
 }
 
 #[cfg(test)]
@@ -365,17 +604,8 @@ mod tests {
         let full = io::Error::from(io::ErrorKind::StorageFull);
         assert_eq!(
             message(&full),
-            "Spazio su disco insufficiente per la copia: liberalo e creala con PolarPAP."
+            "Spazio su disco insufficiente per la copia: liberalo e creala dall'area Shift."
         );
         assert_eq!(message(&invalid("altro motivo")), "altro motivo");
-        assert_eq!(
-            failure_reason(&full, true),
-            "Spazio su disco insufficiente per la copia: liberalo e creala con PolarPAP. La copia fatta con PolarPAP non contiene le annotazioni."
-        );
-        assert_eq!(failure_reason(&full, false), message(&full));
-        assert_eq!(
-            failure_reason(&invalid("altro motivo"), true),
-            "altro motivo"
-        );
     }
 }

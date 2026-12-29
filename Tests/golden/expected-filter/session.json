@@ -1,0 +1,24 @@
+{
+  "device_name" : "SYNTHETIC H10",
+  "end_unix_ns" : "1789999856000000000",
+  "mac_clock_unix_anchor_ns" : "1789999850000000000",
+  "rr_timestamp_filter" : {
+    "dropped_rows" : 2,
+    "hrv_source" : "original_unfiltered_rr",
+    "method" : "drop_before_last_accepted_v1",
+    "original_files_preserved" : true
+  },
+  "schema_version" : 1,
+  "start_unix_ns" : "1789999850000000000",
+  "status" : "completed",
+  "synthetic" : true,
+  "time_shift_applied" : true,
+  "time_shift_created_at_unix_ns" : "variabile",
+  "time_shift_offset_ns" : "-150000000000",
+  "time_shift_source_start_unix_ns" : "1790000000000000000",
+  "time_shift_source_time_zone" : "variabile",
+  "time_shift_target_start_unix_ns" : "1789999850000000000",
+  "time_shift_tool_version" : "0.1.4",
+  "time_zone" : "variabile",
+  "utc_offset_at_start_s" : "variabile"
+}

@@ -53,13 +53,14 @@ extension Recorder {
 @main struct Golden {
     static func main() throws {
         let args = CommandLine.arguments
-        // Copia con scarto di circa -150 s della sessione appena prodotta.
-        if args[1] == "shift" {
+        // Copia con scarto di circa -150 s della sessione appena prodotta;
+        // "filter" aggiunge il filtro degli R-R che tornano indietro.
+        if args[1] == "shift" || args[1] == "filter" {
             let source = URL(fileURLWithPath: args[2], isDirectory: true)
             let data = try Data(contentsOf: source.appendingPathComponent("session.json"))
             let metadata = try JSONSerialization.jsonObject(with: data) as! [String: Any]
             let start = Double(metadata["start_unix_ns"] as! String)! / 1e9
-            print(try TimeShiftProcessor.createShiftedCopy(source: source, targetStart: Date(timeIntervalSince1970: start - 150)).path)
+            print(try TimeShiftProcessor.createShiftedCopy(source: source, targetStart: Date(timeIntervalSince1970: start - 150), dropBackwardRR: args[1] == "filter").path)
             return
         }
         let lines = try String(contentsOfFile: args[1], encoding: .utf8).split(separator: "\n")

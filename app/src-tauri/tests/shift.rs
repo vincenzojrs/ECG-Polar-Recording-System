@@ -3,7 +3,7 @@
 mod common;
 
 use common::{json, read, TempDir};
-use polarpap::shift::{create_shifted_copy, Copies, CopyState};
+use polarpap::shift::{create_copy, create_shifted_copy, Copies, CopyState, ManualState};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -232,5 +232,238 @@ fn orario_vuoto_negli_altri_file_resta_un_errore() {
     // Nelle annotazioni l'inizio resta obbligatorio.
     fs::write(source.join("annotations.csv"), format!("{header},\n")).unwrap();
     assert!(create_shifted_copy(&source, 1_000_000_000).is_err());
+    assert_eq!(names(&temp.0), ["originale"]);
+}
+
+const RR: &str = "timestamp_unix_ns,timestamp_utc,rr_ms\n";
+
+/// Righe R-R sintetiche con i soli orari indicati.
+fn rr(folder: &Path, file: &str, times: &[i64]) {
+    let rows: String = times.iter().map(|t| format!("{t},x,1000\n")).collect();
+    fs::write(folder.join(file), format!("{RR}{rows}")).unwrap();
+}
+
+fn first_column(folder: &Path, file: &str) -> Vec<i64> {
+    let text = read(folder, file);
+    let rows = text.lines().skip(1);
+    rows.map(|l| l.split(',').next().unwrap().parse().unwrap())
+        .collect()
+}
+
+fn contents(folder: &Path) -> Vec<(String, Vec<u8>)> {
+    let files = names(folder).into_iter();
+    files
+        .map(|n| (n.clone(), fs::read(folder.join(n)).unwrap()))
+        .collect()
+}
+
+fn silent(_: u64, _: u64) {}
+
+#[test]
+fn il_filtro_scarta_gli_rr_indietro_anche_a_cavallo_di_due_file() {
+    let temp = TempDir::new();
+    let source = source(&temp);
+    rr(&source, "000_rr.csv", &[1000, 3000, 2000, 3000]);
+    rr(&source, "001_rr.csv", &[2500, 4000]);
+    let before = contents(&source);
+
+    let made = create_copy(&source, 1_000_000_000, true, &silent).unwrap();
+
+    assert_eq!(made.dropped_rr, 2);
+    // Un orario uguale all'ultimo accettato resta.
+    assert_eq!(
+        first_column(&made.folder, "000_rr.csv"),
+        [1_000_001_000, 1_000_003_000, 1_000_003_000]
+    );
+    assert_eq!(first_column(&made.folder, "001_rr.csv"), [1_000_004_000]);
+    assert_eq!(
+        json(&made.folder)["rr_timestamp_filter"],
+        serde_json::json!({
+            "method": "drop_before_last_accepted_v1",
+            "dropped_rows": 2,
+            "hrv_source": "original_unfiltered_rr",
+            "original_files_preserved": true
+        })
+    );
+    assert!(contents(&source) == before, "originale modificato");
+}
+
+#[test]
+fn scarto_zero_solo_con_il_filtro() {
+    let temp = TempDir::new();
+    let source = source(&temp);
+    rr(&source, "000_rr.csv", &[2000, 1000]);
+    rr(&source, "001_rr.csv", &[3000]);
+    assert!(create_copy(&source, 0, false, &silent).is_err());
+    assert_eq!(names(&temp.0), ["originale"]);
+
+    let made = create_copy(&source, 0, true, &silent).unwrap();
+
+    assert_eq!(made.dropped_rr, 1);
+    assert_eq!(first_column(&made.folder, "000_rr.csv"), [2000]);
+    let (mut have, want) = (json(&made.folder), json(&source));
+    let filter = have.as_object_mut().unwrap().remove("rr_timestamp_filter");
+    assert_eq!(filter.unwrap()["dropped_rows"], 1);
+    // Nessun campo time_shift_* e fuso invariato.
+    assert_eq!(have, want);
+}
+
+#[test]
+fn avanzamento_non_decrescente_fino_al_totale() {
+    let temp = TempDir::new();
+    let source = source(&temp);
+    let seen = std::cell::RefCell::new(Vec::new());
+    create_copy(&source, 1_000_000_000, false, &|done, total| {
+        seen.borrow_mut().push((done, total))
+    })
+    .unwrap();
+    let seen = seen.into_inner();
+    let total: u64 = names(&source)
+        .iter()
+        .filter(|n| n.ends_with(".csv"))
+        .map(|n| fs::metadata(source.join(n)).unwrap().len())
+        .sum();
+    assert!(seen.iter().all(|&(_, t)| t == total), "{seen:?}");
+    assert!(seen.windows(2).all(|w| w[0].0 <= w[1].0), "{seen:?}");
+    assert_eq!(seen.last(), Some(&(total, total)));
+}
+
+#[test]
+fn righe_windows_e_campi_tra_virgolette_tengono_i_valori() {
+    let temp = TempDir::new();
+    let source = source(&temp);
+    fs::write(
+        source.join("000_rr.csv"),
+        "\"timestamp_unix_ns\",timestamp_utc,screen_reason\r\n\"5000\",x,\"a, \"\"b\"\"\"\r\n4000,x,c\r\n",
+    )
+    .unwrap();
+    rr(&source, "001_rr.csv", &[6000]);
+    let made = create_copy(&source, 1_000_000_000, true, &silent).unwrap();
+    assert_eq!(made.dropped_rr, 1);
+    assert_eq!(
+        read(&made.folder, "000_rr.csv"),
+        "timestamp_unix_ns,timestamp_utc,screen_reason\n\
+         1000005000,1970-01-01T00:00:01.000Z,\"a, \"\"b\"\"\"\n"
+    );
+}
+
+#[test]
+fn copia_filtrata_come_quella_dell_app_swift() {
+    let temp = TempDir::new();
+    let source = temp.0.join("originale");
+    fs::create_dir(&source).unwrap();
+    let input = repo("Tests/golden/filter-source");
+    for name in names(&input) {
+        fs::copy(input.join(&name), source.join(&name)).unwrap();
+    }
+    let swift = repo("Tests/golden/expected-filter");
+    let mut want = json(&swift);
+    let offset = ns(&want["time_shift_offset_ns"]);
+
+    let made = create_copy(&source, offset, true, &silent).unwrap();
+
+    assert_eq!(made.dropped_rr, 2);
+    assert_eq!(names(&made.folder), names(&swift));
+    for name in names(&swift).iter().filter(|n| n.ends_with(".csv")) {
+        assert_eq!(read(&made.folder, name), read(&swift, name), "{name}");
+    }
+    let mut have = json(&made.folder);
+    assert_eq!(have["time_shift_source_time_zone"], "UTC");
+    for key in [
+        "time_shift_source_time_zone",
+        "time_zone",
+        "utc_offset_at_start_s",
+        "time_shift_created_at_unix_ns",
+    ] {
+        want.as_object_mut().unwrap().remove(key).unwrap();
+        have.as_object_mut().unwrap().remove(key).unwrap();
+    }
+    assert_eq!(have, want);
+}
+
+/// Una copia chiesta dall'area Shift non tocca l'esito di quella dello stop.
+#[cfg(unix)]
+#[test]
+fn una_sola_copia_dall_area_shift_per_volta() {
+    let temp = TempDir::new();
+    let source = source(&temp);
+    let pipe = source.join("002_ecg.csv");
+    assert!(Command::new("mkfifo")
+        .arg(&pipe)
+        .status()
+        .unwrap()
+        .success());
+    let copies = Copies::default();
+    assert!(copies.manual().is_none());
+    assert!(copies.start_manual(source.clone(), 1_000_000_000, true));
+    let running = copies.manual().unwrap();
+    assert_eq!(running.stato, ManualState::InCorso);
+    assert_eq!(running.chiave, source.display().to_string());
+    assert!(!copies.start_manual(source.clone(), 2_000_000_000, false));
+    fs::write(&pipe, "timestamp_unix_ns\n").unwrap();
+    copies.wait();
+
+    let done = copies.manual().unwrap();
+    assert_eq!(done.stato, ManualState::Creata);
+    assert_eq!(done.percentuale, 100);
+    assert_eq!(done.rr_esclusi, Some(0));
+    let folder = copies.manual_folder().unwrap();
+    assert_eq!(
+        folder.file_name().unwrap().to_str(),
+        done.cartella.as_deref()
+    );
+    assert_eq!(json(&folder)["time_shift_offset_ns"], "1000000000");
+    assert_eq!(copies.state(), CopyState::None);
+    assert!(copies.failures().is_empty());
+}
+
+#[test]
+fn copia_dall_area_shift_non_riuscita() {
+    let temp = TempDir::new();
+    let source = source(&temp);
+    fs::write(source.join("001_rr.csv"), "x\n").unwrap();
+    let copies = Copies::default();
+    assert!(copies.start_manual(source, 1_000_000_000, false));
+    copies.wait();
+    let failed = copies.manual().unwrap();
+    assert_eq!(failed.stato, ManualState::Fallita);
+    assert!(failed.motivo.unwrap().contains("001_rr.csv"));
+    assert_eq!(failed.cartella, None);
+    assert!(copies.manual_folder().is_none());
+    assert!(copies.failures().is_empty());
+    assert_eq!(names(&temp.0), ["originale"]);
+    // Dopo un errore si può riprovare.
+    assert!(copies.start_manual(temp.0.join("originale"), 1_000_000_000, false));
+}
+
+/// Il motivo a video di una copia dall'area Shift di `source`.
+fn manual_reason(source: PathBuf) -> String {
+    let copies = Copies::default();
+    assert!(copies.start_manual(source, 1_000_000_000, false));
+    copies.wait();
+    copies.manual().unwrap().motivo.unwrap()
+}
+
+#[cfg(unix)]
+#[test]
+fn errori_di_sistema_in_italiano() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let temp = TempDir::new();
+    let source = source(&temp);
+    let locked = source.join("000_ecg.csv");
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
+    assert_eq!(
+        manual_reason(source.clone()),
+        "Permesso negato: controlla di poter leggere la sessione e scrivere accanto a essa."
+    );
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o600)).unwrap();
+
+    // Una cartella al posto di un CSV: la lettura fallisce con un errore del sistema.
+    fs::create_dir(source.join("002_ecg.csv")).unwrap();
+    assert_eq!(
+        manual_reason(source),
+        "Errore di sistema durante la copia: controlla il disco e la cartella, poi riprova."
+    );
     assert_eq!(names(&temp.0), ["originale"]);
 }

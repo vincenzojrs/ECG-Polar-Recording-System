@@ -1,6 +1,6 @@
 # PolarPAP 2.0 (in sviluppo)
 
-App Tauri che collega un Polar H10, mostra ECG, battito, contatto e batteria e registra negli stessi file di PolarPAP (`schema_version` 1). In Consultazione rilegge le sessioni registrate, da cartella o da archivio ZIP, senza modificare nessun file. PolarPAP (cartella principale della repository) resta in uso finché questa app non raggiunge la parità. Non è per diagnosi.
+App Tauri che collega un Polar H10, mostra ECG, battito, contatto e batteria e registra negli stessi file di PolarPAP (`schema_version` 1). In Consultazione rilegge le sessioni registrate, da cartella o da archivio ZIP, senza modificare nessun file. In Shift crea una copia di una sessione completata con l'orario corretto. PolarPAP (cartella principale della repository) resta in uso finché questa app non raggiunge la parità. Non è per diagnosi.
 
 La versione Windows si compila nei controlli automatici ma **non è provata**.
 
@@ -65,9 +65,19 @@ Lo scarto è quanto l'orologio del PAP è avanti (+) o indietro (-) rispetto al 
 6. Con uno scarto diverso da zero lascia la fascia staccata fino allo stop automatico: la copia nasce comunque.
 7. Dalla cartella principale: `python3 Tests/validate_session.py <cartella della copia>` non deve dare errori.
 
-Le annotazioni ("Segna adesso", nome facoltativo) si salvano dal vivo in `annotations.csv` nella cartella della sessione; la copia con scarto di questa app le sposta, quella fatta con PolarPAP non le contiene.
+Le annotazioni ("Segna adesso", nome facoltativo) si salvano dal vivo in `annotations.csv` nella cartella della sessione; la copia con scarto di questa app le sposta.
 
-La copia sposta tutti gli orari e non filtra gli R-R. Se la copia fallisce (per esempio disco pieno) l'originale resta intatto e compare "Sessione salvata, copia con scarto non riuscita" con il nome della sessione; l'avviso resta fino alla chiusura dell'app. Se succede dopo "Ferma e chiudi", l'app resta aperta: la chiusura successiva esce.
+La copia fatta allo stop sposta tutti gli orari e non filtra gli R-R. Se la copia fallisce (per esempio disco pieno) l'originale resta intatto e compare "Sessione salvata, copia con scarto non riuscita" con il nome della sessione; l'avviso resta fino alla chiusura dell'app. Se succede dopo "Ferma e chiudi", l'app resta aperta: la chiusura successiva esce.
+
+## Prova dello Shift
+
+1. Senza una sessione aperta, "Shift" dice "Nessuna sessione aperta". Apri in Consultazione una sessione completata e torna in Shift: il campo mostra il suo inizio, lo scarto è "0 s" e "Crea copia" è spento.
+2. Scrivi un nuovo inizio (`gg/mm/aaaa, hh:mm:ss`, fuso del computer): controlla inizio, fine, scarto e nome della nuova cartella. Con una data che non esiste compare l'avviso sotto il campo.
+3. "Crea copia": nasce la cartella accanto all'originale; "Mostra nella cartella" la apre. Dalla cartella principale: `python3 Tests/validate_session.py <cartella della copia>` non deve dare errori, e l'originale resta com'era.
+4. Con lo stesso nuovo inizio crea la copia anche con l'area Shift di PolarPAP e confronta i file CSV (le annotazioni le ha solo quella di questa app).
+5. Spunta "Escludi gli R-R che tornano indietro nel tempo": la copia si può creare anche con scarto zero e a video compare il numero di R-R esclusi.
+6. Su una notte intera controlla che la percentuale avanzi. Durante una registrazione "Crea copia" è spento.
+7. Apri uno ZIP, una sessione interrotta e una copia già spostata: la schermata dice perché non si può, o quale scarto è già applicato.
 
 ## Prova della consultazione
 
@@ -94,8 +104,11 @@ Uguali a PolarPAP:
 
 Solo di questa app:
 
-- Se la copia è in corso, l'uscita aspetta che finisca: senza conferma (nessuna registrazione, o "Esci" dal Dock) la finestra può non rispondere per qualche secondo e un fallimento non viene mostrato. Un'uscita forzata può lasciare una cartella nascosta `.PolarPAP-shift-*` incompleta; l'originale resta intatto.
-- Una copia non riuscita non si può ripetere da questa app: si crea con l'area Shift di PolarPAP, senza le annotazioni.
+- Se la copia è in corso, l'uscita aspetta che finisca. Con "Ferma e chiudi", se fallisce una copia chiesta dall'area Shift l'app resta aperta e il motivo compare in Registrazione, come per la copia allo stop. Se però fallisce mentre è ancora aperta la domanda "Fermare la registrazione e chiudere?", l'app esce senza dirlo. Senza conferma (nessuna registrazione, o "Esci" dal Dock) la finestra può non rispondere per qualche secondo e un fallimento non viene mostrato. Un'uscita forzata può lasciare una cartella nascosta `.PolarPAP-shift-*` incompleta; l'originale resta intatto.
+- In Shift il nuovo inizio si scrive al secondo intero: rifare da lì una copia fallita allo stop può dare orari diversi di meno di 1 s da quelli che avrebbe avuto.
+- In Shift un'ora che si ripete (ritorno all'ora solare) vale la seconda delle due, come in PolarPAP; la prima si può avere solo lasciando l'inizio com'è.
+- Lo "scarto già applicato" è quello scritto in `session.json`, cioè dell'ultima copia: dopo più copie una dall'altra non è la somma di tutte.
+- Una sessione aperta da ZIP va estratta a mano prima dello Shift.
 - Se dei battiti si perdono con il collegamento attivo, quelli successivi hanno un orario stimato in anticipo di quanto è lungo il vuoto. Se il ritardo supera 1,5 secondi per almeno 5 secondi, l'orario viene riancorato all'arrivo; uno scarto più piccolo (per esempio un solo battito perso) può restare fino alla riconnessione. Una differenza tra battiti successivi può scavalcare il vuoto ed entrare nell'HRV.
 - In Consultazione, dalla notte intera, il trascinamento è grossolano (un pixel vale circa 30 secondi): per un punto preciso servono "Da" e "A" o un secondo ingrandimento.
 - "Da" e "A" sono a secondi interi: l'ultima frazione di secondo della notte non si può ingrandire e si vede solo nella panoramica.

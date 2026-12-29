@@ -10,6 +10,7 @@ pub mod recorder;
 pub mod session;
 pub mod sessions;
 pub mod shift;
+pub mod shift_view;
 pub mod signal;
 pub mod source;
 pub mod system;
