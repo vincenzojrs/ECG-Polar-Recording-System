@@ -124,20 +124,32 @@
     return recording ? "Durante una registrazione non si esporta." : "";
   }
 
-  // La voce "Annotazioni e anomalie", dalla risposta di `session_log`.
-  function exportNotes(data) {
+  // La voce "Annotazioni e anomalie", dalla risposta di `session_log` (`null` se non si è
+  // letta) e dalle righe di annotations.csv, che entra intero.
+  function exportNotes(data, annotations) {
+    const any = annotations.length > 0;
+    const unknown = "Anomalie ancora da decidere: non disponibile.";
+    if (!data) return { any, text: `annotations.csv intero. ${unknown}` };
     const notes = rowsOf(data.voci, "annotazione").length;
     const confirmed = data.voci.filter((row) => row.origine === "Confermata").length;
     const waiting = data.da_decidere;
-    let text = `${several(notes, "annotazione", "annotazioni")}, ${several(confirmed, "anomalia confermata", "anomalie confermate")}.`;
-    if (waiting === null) text += " Anomalie ancora da decidere: non disponibile.";
+    const noise = annotations.some((note) => note.codice === "noise") ? ", rumore compreso" : "";
+    let text = `${several(notes, "annotazione", "annotazioni")}, ${several(confirmed, "anomalia confermata", "anomalie confermate")}${noise}.`;
+    if (waiting === null) text += ` ${unknown}`;
     else if (waiting) text += ` ${several(waiting, "anomalia ancora da decidere resta", "anomalie ancora da decidere restano")} fuori.`;
-    return { any: notes + confirmed > 0, text };
+    return { any, text };
   }
 
-  // Le medie accese, `{ hr, rr, hrv }` come le vuole il motore.
-  const exportAverages = ({ hr, rr, hrv }) =>
-    [hr && `Battito ${seconds(hr)}`, rr && `R-R ${seconds(rr)}`, hrv && `HRV ${windows(hrv)}`].filter(Boolean).join("; ");
+  // Le medie accese che entrano nel pacchetto. Sleep Guardian mostra solo l'RMSSD sugli R-R
+  // filtrati: con un altro valore a video (`rmssd` falso) la media HRV resta fuori.
+  function exportAverages({ hr, rr, hrv }, rmssd) {
+    const kept = rmssd ? hrv : null;
+    return {
+      medie: hr || rr || kept ? { hr, rr, hrv: kept } : null,
+      text: [hr && `Battito ${seconds(hr)}`, rr && `R-R ${seconds(rr)}`, kept && `HRV ${windows(kept)}`].filter(Boolean).join("; "),
+      left: hrv && !rmssd ? "HRV esclusa: vale solo per RMSSD su R-R filtrati." : "",
+    };
+  }
 
   const vista = { offsetSeconds, exportBlock, exportNotes, exportAverages, SPANS, night, go, shift, undo, whole, step, around, picked, rowsOf, counts, summary, nextProposal, meanAt, seconds, windows };
   if (typeof module === "object") module.exports = vista;

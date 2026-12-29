@@ -75,37 +75,35 @@
     }
   }
 
-  // La voce delle annotazioni: ciò che la tabella sa, o che non sa ancora.
-  function notesChoice() {
+  // La voce delle annotazioni, con la tabella già letta o non riuscita.
+  function notesChoice(data) {
     if (detail.annotazioni_illeggibili) return { any: false, text: "annotations.csv non si può leggere." };
-    const { data, failed } = window.registro.current();
-    if (data) return window.vista.exportNotes(data);
-    return { any: detail.annotazioni.length > 0, text: failed ? "Anomalie non disponibili." : "Cerco le anomalie..." };
+    return window.vista.exportNotes(data, detail.annotazioni);
   }
 
   async function open() {
     if (opening || !detail || blocked()) return;
     opening = true;
     try {
-      const offset = typed();
       const session = detail;
+      // Senza la tabella non si sa quante anomalie restano fuori.
+      const data = await window.registro.settled();
+      const offset = typed();
       const found = offset === null ? null : await invoke("shift_offset", { scartoS: offset });
-      if (session !== detail) return;
-      const notes = notesChoice();
-      const averages = window.consultazione.averages();
-      const averagesText = window.vista.exportAverages(averages);
+      if (session !== detail || blocked()) return;
+      const notes = notesChoice(data);
+      const averages = window.vista.exportAverages(window.consultazione.averages(), window.consultazione.showsRmssd());
       job = {
         chiave: session.chiave,
         offset,
         filtro: $("sh-filtro").checked,
         notes,
         averages,
-        averagesText,
         name: found?.pacchetto ?? null,
       };
       for (const [id, on, label] of [
         ["zip-note", notes.any, notes.text],
-        ["zip-medie", Boolean(averagesText), averagesText || "Nessuna media mobile accesa."],
+        ["zip-medie", Boolean(averages.medie), [averages.text, averages.left].filter(Boolean).join(". ") || "Nessuna media mobile accesa."],
       ]) {
         $(id).checked = on;
         $(id).disabled = !on;
@@ -129,7 +127,7 @@
       job.offset && `Shift: ${signed(job.offset)}`,
       opzioni.filtro && FILTER,
       opzioni.note && `Annotazioni e anomalie: ${job.notes.text}`,
-      opzioni.medie && `Medie mobili: ${job.averagesText}`,
+      opzioni.medie && `Medie mobili: ${job.averages.text}`,
     ].filter(Boolean);
   }
 
@@ -208,14 +206,13 @@
   function close() {
     phase = "scelta";
     $("finestra-esporta").close();
-    $("cons-esporta").focus();
   }
 
   async function confirm() {
     if (phase === "scelta") {
       job.opzioni = {
         note: $("zip-note").checked,
-        medie: $("zip-medie").checked ? job.averages : null,
+        medie: $("zip-medie").checked ? job.averages.medie : null,
         scarto_s: job.offset,
         filtro: job.filtro,
       };
@@ -245,7 +242,9 @@
   $("zip-chiudi").addEventListener("click", (e) => e.detail <= 1 && leave());
   // Con l'esportazione in corso Esc non chiude: si annulla con il suo pulsante.
   $("finestra-esporta").addEventListener("cancel", (e) => phase === "corso" && e.preventDefault());
-  $("finestra-esporta").addEventListener("close", () => phase === "corso" && $("finestra-esporta").showModal());
+  // Anche chiusa con Esc il focus torna al pulsante.
+  $("finestra-esporta").addEventListener("close", () =>
+    phase === "corso" ? $("finestra-esporta").showModal() : $("cons-esporta").focus());
   $("cons-esporta").addEventListener("click", open);
   for (const id of ["verso", "ore", "minuti", "secondi"]) $(`sh-${id}`).addEventListener("input", renderShift);
 

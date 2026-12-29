@@ -140,8 +140,18 @@
     $("voci-righe").replaceChildren(...shown.map(line));
   }
 
+  // L'ultima lettura chiesta.
+  let loading = Promise.resolve();
+  const refresh = () => (loading = read());
+
+  // La tabella quando non c'è più una lettura in corso.
+  async function settled() {
+    for (let seen; seen !== loading; ) await (seen = loading);
+    return data;
+  }
+
   // Rilegge la tabella; vale l'ultima richiesta. Aprendo la sessione il motore segna il rumore.
-  async function refresh() {
+  async function read() {
     const target = detail;
     const order = ++asked;
     try {
@@ -263,5 +273,5 @@
   }
   $("cons-voci").hidden = true;
 
-  window.registro = { session, refresh, points, focusNote, current: () => ({ data, failed }) };
+  window.registro = { session, refresh, points, focusNote, settled };
 })();

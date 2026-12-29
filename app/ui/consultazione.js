@@ -891,6 +891,7 @@
     goTo,
     fromZip,
     averages,
+    showsRmssd: () => hrvMetric === "rmssd" && hrvFiltered,
     showError,
     clock,
     columns: width,

@@ -150,23 +150,30 @@ test("perche' non si esporta: prima la sessione, poi la registrazione", () => {
 
 test("annotazioni e anomalie del pacchetto", () => {
   const voce = (categoria, origine) => ({ categoria, origine });
+  const manual = { codice: "manual" };
+  const noise = { codice: "noise" };
   const data = {
     voci: [voce("annotazione", "A mano"), voce("annotazione", "A mano"), voce("anomalia", "Confermata"), voce("anomalia", "Suggerita"), voce("evento", "Evento")],
     da_decidere: 2,
   };
-  assert.deepEqual(vista.exportNotes(data), {
+  assert.deepEqual(vista.exportNotes(data, [manual, manual, manual]), {
     any: true,
     text: "2 annotazioni, 1 anomalia confermata. 2 anomalie ancora da decidere restano fuori.",
   });
-  assert.deepEqual(vista.exportNotes({ voci: [voce("annotazione", "A mano")], da_decidere: 1 }), {
-    any: true,
-    text: "1 annotazione, 0 anomalie confermate. 1 anomalia ancora da decidere resta fuori.",
-  });
-  assert.deepEqual(vista.exportNotes({ voci: [], da_decidere: 0 }), { any: false, text: "0 annotazioni, 0 anomalie confermate." });
+  assert.equal(vista.exportNotes({ voci: [voce("annotazione", "A mano")], da_decidere: 1 }, [manual]).text, "1 annotazione, 0 anomalie confermate. 1 anomalia ancora da decidere resta fuori.");
+  assert.deepEqual(vista.exportNotes({ voci: [], da_decidere: 0 }, []), { any: false, text: "0 annotazioni, 0 anomalie confermate." });
+  // Solo rumore: annotations.csv si può includere.
+  assert.deepEqual(vista.exportNotes({ voci: [], da_decidere: 0 }, [noise]), { any: true, text: "0 annotazioni, 0 anomalie confermate, rumore compreso." });
+  // Tabella non letta: ciò che entra e ciò che non si sa.
+  assert.deepEqual(vista.exportNotes(null, [manual]), { any: true, text: "annotations.csv intero. Anomalie ancora da decidere: non disponibile." });
 });
 
-test("le medie accese, con la loro ampiezza", () => {
-  assert.equal(vista.exportAverages({ hr: 300, rr: null, hrv: 3 }), "Battito 5 min; HRV 3 finestre, 15 min");
-  assert.equal(vista.exportAverages({ hr: null, rr: 90, hrv: null }), "R-R 1 min 30 s");
-  assert.equal(vista.exportAverages({ hr: null, rr: null, hrv: null }), "");
+test("le medie accese: l'HRV solo con l'RMSSD sugli R-R filtrati", () => {
+  const on = { hr: 300, rr: null, hrv: 3 };
+  assert.deepEqual(vista.exportAverages(on, true), { medie: on, text: "Battito 5 min; HRV 3 finestre, 15 min", left: "" });
+  const left = "HRV esclusa: vale solo per RMSSD su R-R filtrati.";
+  assert.deepEqual(vista.exportAverages(on, false), { medie: { hr: 300, rr: null, hrv: null }, text: "Battito 5 min", left });
+  assert.deepEqual(vista.exportAverages({ hr: null, rr: null, hrv: 3 }, false), { medie: null, text: "", left });
+  assert.equal(vista.exportAverages({ hr: null, rr: 90, hrv: null }, false).text, "R-R 1 min 30 s");
+  assert.deepEqual(vista.exportAverages({ hr: null, rr: null, hrv: null }, false), { medie: null, text: "", left: "" });
 });
