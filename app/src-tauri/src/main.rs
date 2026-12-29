@@ -8,7 +8,7 @@ use polarpap::anomalies::Signal;
 use polarpap::library::{Decision, Library};
 use polarpap::shift::Progress;
 use polarpap::shift_view::{self, Anteprima};
-use polarpap::view::{Annotazione, Anomalie, Chart, Detail, Listing, Metric, Values};
+use polarpap::view::{Annotazione, Anomalie, Averages, Chart, Detail, Listing, Metric, Values};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -182,8 +182,10 @@ fn session_chart(
     colonne: usize,
     valore: Metric,
     filtrati: bool,
+    medie: Option<Averages>,
 ) -> Result<Chart, String> {
-    library.chart(da.zip(a), colonne, valore, filtrati)
+    let averages = medie.unwrap_or_default();
+    library.chart(da.zip(a), colonne, valore, filtrati, averages)
 }
 
 #[tauri::command(async)]

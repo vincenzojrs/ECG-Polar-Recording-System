@@ -60,9 +60,17 @@ pub struct Chart {
     pub nota_hrv: &'static str,
     /// Da mostrare accanto all'R-R medio, anche con i filtrati.
     pub nota_rr_medio: &'static str,
-    /// Le medie mobili, solo per Postprocessing.
+    /// Le medie mobili chieste, per l'intervallo disegnato.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub media: Option<Media>,
+}
+
+/// Le ampiezze delle medie mobili accese: secondi per battito e R-R, finestre per l'HRV.
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq)]
+pub struct Averages {
+    pub hr: Option<u32>,
+    pub rr: Option<u32>,
+    pub hrv: Option<usize>,
 }
 
 #[derive(Default, Serialize)]
@@ -925,7 +933,8 @@ pub fn chart(
     hrv: Metric,
     screened: bool,
 ) -> Chart {
-    draw(night, from_ns, to_ns, columns, hrv, screened, None)
+    let none = Averages::default();
+    draw(night, from_ns, to_ns, columns, hrv, screened, none)
 }
 
 /// Tutta la notte, con le medie mobili: battito e R-R su `seconds` centrati, HRV
@@ -939,7 +948,11 @@ pub fn average(
     windows: usize,
 ) -> Chart {
     let (from, to) = bounds(night);
-    let average = Some((seconds, windows));
+    let average = Averages {
+        hr: Some(seconds),
+        rr: Some(seconds),
+        hrv: Some(windows),
+    };
     draw(night, from, to, columns, hrv, screened, average)
 }
 
@@ -948,7 +961,15 @@ pub fn average(
 /// gli accettati.
 pub fn anomaly_chart(night: &Night, signal: Signal, columns: usize) -> Chart {
     let (from, to) = bounds(night);
-    let mut chart = draw(night, from, to, columns, Metric::Rmssd, true, None);
+    let mut chart = draw(
+        night,
+        from,
+        to,
+        columns,
+        Metric::Rmssd,
+        true,
+        Averages::default(),
+    );
     let grid = Grid::new(from, to, columns);
     if signal == Signal::Rr {
         let accepted = grid
@@ -997,14 +1018,15 @@ pub fn anomaly_chart(night: &Night, signal: Signal, columns: usize) -> Chart {
     chart
 }
 
-fn draw(
+/// Come [`chart`], con le medie mobili di `average`.
+pub fn draw(
     night: &Night,
     from_ns: i64,
     to_ns: i64,
     columns: usize,
     hrv: Metric,
     screened: bool,
-    average: Option<(u32, usize)>,
+    average: Averages,
 ) -> Chart {
     let grid = Grid::new(from_ns, to_ns, columns);
     let point = |p: &Point| (p.ns, p.value, p.value, p.segment);
@@ -1014,24 +1036,36 @@ fn draw(
     let ecg = grid.inside(&night.ecg, |b| b.ns).iter().map(bucket);
     let gaps = interruptions(night);
     let mut finestre = windows(night, &grid, screened, &gaps);
-    let valued: Vec<(i64, i64, f64)> = finestre
-        .iter()
-        .filter_map(|w| {
-            let value = w.value(hrv)?;
-            Some((w.da_ms * 1_000_000, w.a_ms * 1_000_000, value))
-        })
-        .collect();
-    let media = average.map(|(seconds, windows)| {
+    let values = |list: &[Finestra]| -> Vec<(i64, i64, f64)> {
+        list.iter()
+            .filter_map(|w| {
+                let value = w.value(hrv)?;
+                Some((w.da_ms * 1_000_000, w.a_ms * 1_000_000, value))
+            })
+            .collect()
+    };
+    let valued = values(&finestre);
+    let media = (average != Averages::default()).then(|| {
         let invalid = spans(night, "invalid_data_start", "invalid_data_end");
-        let half = i64::from(seconds) * SECOND / 2;
-        let mean = |points| moving_average(&grid, points, half, &invalid);
+        let mean = |points, seconds: Option<u32>| {
+            seconds.map_or_else(Curva::default, |seconds| {
+                let half = i64::from(seconds) * SECOND / 2;
+                moving_average(&grid, points, half, &invalid)
+            })
+        };
         Media {
-            battito: mean(&night.hr),
-            rr: mean(&night.rr),
-            hrv: hrv_curve(&grid, &valued, &gaps, &invalid, windows / 2),
+            battito: mean(&night.hr, average.hr),
+            rr: mean(&night.rr, average.rr),
+            // Anche le finestre fuori dall'intervallo entrano nella media.
+            hrv: average.hrv.map_or_else(Curva::default, |count| {
+                let (from, to) = bounds(night);
+                let all = Grid::new(from, to, columns);
+                let valued = values(&windows(night, &all, screened, &gaps));
+                hrv_curve(&grid, &all, &valued, &gaps, &invalid, count / 2)
+            }),
         }
     });
-    let original_hrv = hrv_curve(&grid, &valued, &gaps, &[], 0);
+    let original_hrv = hrv_curve(&grid, &grid, &valued, &gaps, &[], 0);
     // La tabella mostra numeri interi; la curva no.
     for w in &mut finestre {
         for value in [&mut w.rr_medio, &mut w.sdrr, &mut w.rmssd, &mut w.pnn50] {
@@ -1059,12 +1093,15 @@ fn draw(
     }
 }
 
-/// Per ogni punto la media di quelli del suo tratto a non più di `half`. Un tratto
+/// Per ogni punto di `grid` la media di quelli del suo tratto a non più di `half`,
+/// anche fuori dall'intervallo. Un tratto
 /// finisce dove finisce quello della curva originale e a ogni tratto non valido,
 /// i cui punti non hanno media. Il costo cresce in modo lineare con i punti.
 fn moving_average(grid: &Grid, points: &[Point], half: i64, invalid: &[Span]) -> Curva {
     let mut means = Vec::new();
-    let tracts = tracts(grid.inside(points, |p| p.ns), invalid);
+    let from = grid.from.saturating_sub(half);
+    let wide = Grid::new(from, grid.to.saturating_add(half), 1);
+    let tracts = tracts(wide.inside(points, |p| p.ns), invalid);
     for (tract, id) in tracts.iter().zip(0..) {
         let (mut low, mut high, mut sum) = (0, 0, 0.0);
         for p in tract {
@@ -1077,7 +1114,9 @@ fn moving_average(grid: &Grid, points: &[Point], half: i64, invalid: &[Span]) ->
                 low += 1;
             }
             let mean = sum / (high - low) as f64;
-            means.push((p.ns, mean, mean, id));
+            if (grid.from..=grid.to).contains(&p.ns) {
+                means.push((p.ns, mean, mean, id));
+            }
         }
     }
     grid.curve(means.into_iter(), |_, _| false)
@@ -1116,32 +1155,41 @@ pub(crate) fn tracts<'a>(points: &'a [Point], invalid: &[Span]) -> Vec<Vec<&'a P
 }
 
 /// La curva HRV di finestre `(inizio, fine, valore)`, ognuna mediata con le `side`
-/// prima e dopo del suo tratto: con 0 è la curva originale. Una finestra che tocca un
-/// tratto di `invalid` non ha valore e spezza il tratto.
+/// prima e dopo del suo tratto: con 0 è la curva originale. Si disegna in `grid`, ma
+/// tratti e medie sono quelli di `all`: ingrandendo i valori non cambiano. Una finestra
+/// che tocca un tratto di `invalid` non ha valore e spezza il tratto.
 fn hrv_curve(
     grid: &Grid,
+    all: &Grid,
     windows: &[(i64, i64, f64)],
     gaps: &[Span],
     invalid: &[Span],
     side: usize,
 ) -> Curva {
-    let short = grid.to - grid.from < HRV_WINDOW_NS;
+    let short = |g: &Grid| g.to - g.from < HRV_WINDOW_NS;
+    let inside = |ns: i64| (grid.from..=grid.to).contains(&ns);
     let shown = windows
         .iter()
         .copied()
-        .filter(|&(from, to, _)| short || (grid.from..=grid.to).contains(&middle(from, to)));
-    let tracts = window_tracts(shown, gaps, invalid, short);
+        .filter(|&(from, to, _)| short(all) || (all.from..=all.to).contains(&middle(from, to)));
+    let tracts = window_tracts(shown, gaps, invalid, short(all));
     let mut points = Vec::new();
+    // Ogni linea piatta è un tratto a sé.
+    let mut line = 0;
     for (tract, id) in tracts.iter().zip(0..) {
         for (i, &(from, to, _)) in tract.iter().enumerate() {
             let near = &tract[i.saturating_sub(side)..(i + side + 1).min(tract.len())];
             let mean = near.iter().map(|w| w.2).sum::<f64>() / near.len() as f64;
-            if short {
+            if !short(grid) {
+                let at = middle(from, to);
+                if inside(at) {
+                    points.push((at, mean, mean, id));
+                }
+            } else if to > grid.from && from < grid.to {
                 // Una linea piatta, tagliata ai bordi.
+                line += 1;
                 let ends = [from, to].map(|ns| ns.clamp(grid.from, grid.to));
-                points.extend(ends.map(|ns| (ns, mean, mean, id)));
-            } else {
-                points.push((middle(from, to), mean, mean, id));
+                points.extend(ends.map(|ns| (ns, mean, mean, line)));
             }
         }
     }

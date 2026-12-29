@@ -8,7 +8,9 @@ use polarpap::session::SessionWriter;
 use polarpap::sessions::scan;
 use polarpap::sessions::{Interruptions, State, Summary};
 use polarpap::source::Source;
-use polarpap::view::{average, bounds, chart, detail, values as at_cursor, window, Curva, Metric};
+use polarpap::view::{
+    average, bounds, chart, detail, draw, values as at_cursor, window, Averages, Curva, Metric,
+};
 use std::io::Write;
 use std::process::{Command, Stdio};
 
@@ -1164,8 +1166,8 @@ fn un_tratto_non_valido_mai_chiuso_resta_senza_media() {
     assert_eq!(media.battito.tratti[0][0][0], ms(start) as f64);
 }
 
-#[test]
-fn media_dell_hrv_come_il_calcolo_indipendente() {
+/// Venti finestre HRV, con un'interruzione e un tratto non valido.
+fn hrv_night() -> Night {
     let start = at("2026-01-15T22:15:00");
     // L'ultima delle 20 finestre ha il punto oltre la fine: non si disegna.
     let mut night = night(start, start + 5800 * SECOND);
@@ -1187,35 +1189,162 @@ fn media_dell_hrv_come_il_calcolo_indipendente() {
         event(second(4000), "invalid_data_start", "reason=noise"),
         event(second(4010), "invalid_data_end", "reason=noise"),
     ];
+    night
+}
+
+/// La media HRV di `hrv_night` secondo il calcolo indipendente.
+fn hrv_reference(night: &Night, screened: bool, windows: usize) -> Vec<Vec<(f64, f64)>> {
+    let (start, end) = bounds(night);
+    let second = |s: i64| start + s * SECOND;
+    let rows: Vec<_> = night
+        .hrv
+        .iter()
+        .map(|w| {
+            let value = if screened {
+                w.rmssd_candidate_ms
+            } else {
+                w.mean_rr_ms
+            };
+            serde_json::json!([w.window_start_ns, w.window_end_ns, value])
+        })
+        .collect();
+    reference(serde_json::json!({
+        "finestre": rows,
+        "interruzioni": [[second(2390), second(2410)]],
+        "non_validi": [[second(4000), second(4010)]],
+        "inizio": start,
+        "fine": end,
+        "lato": windows / 2,
+    }))
+}
+
+#[test]
+fn media_dell_hrv_come_il_calcolo_indipendente() {
+    let night = hrv_night();
+    let (start, end) = bounds(&night);
     for (metric, screened) in [(Metric::Rmssd, true), (Metric::MeanRr, false)] {
-        let rows: Vec<_> = night
-            .hrv
-            .iter()
-            .map(|w| {
-                let value = if screened {
-                    w.rmssd_candidate_ms
-                } else {
-                    w.mean_rr_ms
-                };
-                serde_json::json!([w.window_start_ns, w.window_end_ns, value])
-            })
-            .collect();
         for windows in [3, 5] {
-            let expected = reference(serde_json::json!({
-                "finestre": rows,
-                "interruzioni": [[second(2390), second(2410)]],
-                "non_validi": [[second(4000), second(4010)]],
-                "inizio": start,
-                "fine": second(5800),
-                "lato": windows / 2,
-            }));
+            let expected = hrv_reference(&night, screened, windows);
             assert_eq!(expected.len(), if screened { 4 } else { 3 });
             let page = average(&night, 4000, metric, screened, 60, windows);
             assert_means(&page.media.unwrap().hrv, &expected);
-            let original = chart(&night, start, second(5800), 4000, metric, screened);
+            let original = chart(&night, start, end, 4000, metric, screened);
             assert_eq!(page.hrv.tratti, original.hrv.tratti);
         }
     }
+}
+
+#[test]
+fn media_hrv_a_9_finestre_uguale_al_riferimento() {
+    let night = hrv_night();
+    let (start, end) = bounds(&night);
+    let averages = Averages {
+        hrv: Some(9),
+        ..Default::default()
+    };
+    let media = draw(&night, start, end, 4000, Metric::Rmssd, true, averages)
+        .media
+        .unwrap();
+    assert_means(&media.hrv, &hrv_reference(&night, true, 9));
+    // Le medie spente restano senza curva.
+    assert!(media.battito.tratti.is_empty() && media.rr.tratti.is_empty());
+}
+
+#[test]
+fn media_a_10_e_300_secondi_uguale_al_riferimento() {
+    let night = broken_night();
+    let (start, end) = bounds(&night);
+    let invalid: Vec<_> = night.events.chunks(2).map(|p| [p[0].ns, p[1].ns]).collect();
+    for (hr, rr) in [(10, 300), (300, 10)] {
+        let averages = Averages {
+            hr: Some(hr),
+            rr: Some(rr),
+            hrv: None,
+        };
+        let media = draw(&night, start, end, 4000, Metric::Rmssd, true, averages)
+            .media
+            .unwrap();
+        for (curve, points, seconds) in
+            [(&media.battito, &night.hr, hr), (&media.rr, &night.rr, rr)]
+        {
+            let points: Vec<_> = points
+                .iter()
+                .map(|p| serde_json::json!([p.ns, p.value, p.segment]))
+                .collect();
+            let expected = reference(serde_json::json!({
+                "punti": points,
+                "non_validi": invalid,
+                "meta_ns": i64::from(seconds) * SECOND / 2,
+            }));
+            assert_means(curve, &expected);
+        }
+        assert!(media.hrv.tratti.is_empty());
+    }
+}
+
+#[test]
+fn media_ingrandita_uguale_alla_notte_intera_ai_bordi() {
+    let averages = Averages {
+        hr: Some(300),
+        rr: Some(60),
+        hrv: Some(9),
+    };
+    let media = |night: &Night, from: i64, to: i64| {
+        let page = draw(night, from, to, 4000, Metric::Rmssd, true, averages);
+        page.media.unwrap()
+    };
+    let points = |curve: &Curva| -> Vec<(f64, f64)> {
+        let points = curve.tratti.iter().flatten();
+        points.map(|p| (p[0], p[1])).collect()
+    };
+    let same = |got: &[(f64, f64)], want: &[(f64, f64)]| {
+        assert_eq!(got.len(), want.len(), "{got:?} {want:?}");
+        for (got, want) in got.iter().zip(want) {
+            assert_eq!(got.0, want.0);
+            assert!((got.1 - want.1).abs() < 1e-9, "{got:?} {want:?}");
+        }
+    };
+
+    let night = broken_night();
+    let (start, end) = bounds(&night);
+    let whole = media(&night, start, end);
+    for (a, b) in [(350, 450), (550, 720), (60, 70)] {
+        let (from, to) = (start + a * SECOND, start + b * SECOND);
+        let zoomed = media(&night, from, to);
+        for (got, all) in [(&zoomed.battito, &whole.battito), (&zoomed.rr, &whole.rr)] {
+            let mut want = points(all);
+            want.retain(|p| (ms(from) as f64..=ms(to) as f64).contains(&p.0));
+            assert!(!want.is_empty());
+            same(&points(got), &want);
+        }
+    }
+
+    let night = hrv_night();
+    let (start, end) = bounds(&night);
+    let whole = points(&media(&night, start, end).hrv);
+    // Cinque minuti o più: gli stessi punti della notte intera.
+    let (from, to) = (start + 1000 * SECOND, start + 2000 * SECOND);
+    let mut want = whole.clone();
+    want.retain(|p| (ms(from) as f64..=ms(to) as f64).contains(&p.0));
+    assert_eq!(want.len(), 3);
+    same(&points(&media(&night, from, to).hrv), &want);
+    // Sotto i cinque minuti: una linea per finestra, al valore della notte intera.
+    let (from, to) = (start + 800 * SECOND, start + 1000 * SECOND);
+    let value = |middle: i64| {
+        let at = ms(start + middle * SECOND) as f64;
+        whole.iter().find(|p| p.0 == at).unwrap().1
+    };
+    let (first, second) = (value(750), value(1050));
+    let at = |s: i64| ms(start + s * SECOND) as f64;
+    same(
+        &points(&media(&night, from, to).hrv),
+        &[
+            (at(800), first),
+            (at(900), first),
+            (at(900), second),
+            (at(1000), second),
+        ],
+    );
 }
 
 #[test]

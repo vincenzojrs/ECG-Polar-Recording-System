@@ -7,7 +7,7 @@ use crate::night::{note_id, Night, Note};
 use crate::session::{annotation_row, write_annotations, write_anomalies};
 use crate::sessions::{is_zip, scan, State, Summary};
 use crate::source::Source;
-use crate::view::{self, Annotazione, Anomalie, Chart, Detail, Listing, Metric, Values};
+use crate::view::{self, Annotazione, Anomalie, Averages, Chart, Detail, Listing, Metric, Values};
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -190,7 +190,14 @@ impl Library {
         columns: usize,
         hrv: Metric,
         screened: bool,
+        averages: Averages,
     ) -> Result<Chart, String> {
+        let seconds = |s: u32| (10..=300).contains(&s) && s % 10 == 0;
+        if !averages.hr.into_iter().chain(averages.rr).all(seconds)
+            || !averages.hrv.is_none_or(|n| matches!(n, 3 | 5 | 7 | 9))
+        {
+            return Err("Ampiezza non valida.".into());
+        }
         let Some(night) = self.night() else {
             return Err("Nessuna sessione aperta.".into());
         };
@@ -198,7 +205,7 @@ impl Library {
             None => view::bounds(&night),
             Some((da, a)) => view::window(&night, da, a),
         };
-        let mut chart = view::chart(&night, from, to, columns, hrv, screened);
+        let mut chart = view::draw(&night, from, to, columns, hrv, screened, averages);
         if to - from <= view::ORIGINAL_ECG_NS {
             let samples = night.ecg_samples(from, to).map_err(|_| {
                 "Non riesco a leggere i campioni originali di questo intervallo.".to_string()

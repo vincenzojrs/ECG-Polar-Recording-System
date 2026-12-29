@@ -9,7 +9,7 @@ use polarpap::library::{Library, SUPERSEDED};
 use polarpap::recorder::Recorder;
 use polarpap::session::{utc, SessionWriter, Stream};
 use polarpap::signal::{EcgFrame, HrPacket};
-use polarpap::view::Metric;
+use polarpap::view::{Averages, Metric};
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -293,7 +293,7 @@ fn apertura_da_percorso_e_grafico_di_tutta_la_notte() {
     let temp = TempDir::new();
     let folder = session(&temp.0, START);
     let library = Library::default();
-    let chart = |range| library.chart(range, 800, Metric::Rmssd, false);
+    let chart = |range| library.chart(range, 800, Metric::Rmssd, false, Averages::default());
     let span = |c: polarpap::view::Chart| (c.da_ms, c.a_ms);
     assert_eq!(
         chart(None).map(span),
@@ -405,7 +405,7 @@ fn opened(parent: &Path, samples: &[(i64, i64, u32)]) -> (Library, PathBuf) {
 fn until(library: &Library, seconds: i64) -> Result<polarpap::view::Chart, String> {
     let start = START / 1_000_000;
     let range = Some((start, start + seconds * 1000));
-    library.chart(range, 100, Metric::Rmssd, true)
+    library.chart(range, 100, Metric::Rmssd, true, Averages::default())
 }
 
 #[test]
@@ -500,5 +500,46 @@ fn media_della_sessione_aperta() {
             average(seconds, windows),
             Err("Ampiezza non valida.".into())
         );
+    }
+}
+
+#[test]
+fn media_ammette_solo_le_ampiezze_del_brief() {
+    let temp = TempDir::new();
+    let folder = session(&temp.0, START);
+    let library = Library::default();
+    library.open_path(&folder).unwrap();
+    let media = |averages| {
+        let page = library.chart(None, 800, Metric::Rmssd, true, averages);
+        page.map(|page| page.media.is_some())
+    };
+    let hr = |s| Averages {
+        hr: Some(s),
+        ..Default::default()
+    };
+    let rr = |s| Averages {
+        rr: Some(s),
+        ..Default::default()
+    };
+    let hrv = |n| Averages {
+        hrv: Some(n),
+        ..Default::default()
+    };
+    assert_eq!(media(Averages::default()), Ok(false));
+    for good in [
+        hr(10),
+        hr(300),
+        rr(10),
+        rr(300),
+        hrv(3),
+        hrv(5),
+        hrv(7),
+        hrv(9),
+    ] {
+        assert_eq!(media(good), Ok(true));
+    }
+    let seconds = [0, 5, 15, 310].into_iter().flat_map(|s| [hr(s), rr(s)]);
+    for bad in seconds.chain([0, 4, 11].map(hrv)) {
+        assert_eq!(media(bad), Err("Ampiezza non valida.".into()));
     }
 }

@@ -187,7 +187,9 @@ fn last_thirty_seconds(path: &Path, what: &str) {
     let end = (START + SECONDS * SECOND) / 1_000_000;
     let last = (end - 30_000, end);
     let clock = Instant::now();
-    let page = library.chart(Some(last), 800, Metric::Rmssd, true).unwrap();
+    let page = library
+        .chart(Some(last), 800, Metric::Rmssd, true, Default::default())
+        .unwrap();
     let elapsed = clock.elapsed();
     println!("ultimi 30 secondi da {what}: {elapsed:?}");
     assert!(page.ecg_originale);
