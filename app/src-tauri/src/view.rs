@@ -763,10 +763,34 @@ fn draw(
 /// finisce dove finisce quello della curva originale e a ogni tratto non valido,
 /// i cui punti non hanno media. Il costo cresce in modo lineare con i punti.
 fn moving_average(grid: &Grid, points: &[Point], half: i64, invalid: &[Span]) -> Curva {
+    let mut means = Vec::new();
+    let tracts = tracts(grid.inside(points, |p| p.ns), invalid);
+    for (tract, id) in tracts.iter().zip(0..) {
+        let (mut low, mut high, mut sum) = (0, 0, 0.0);
+        for p in tract {
+            while high < tract.len() && tract[high].ns - p.ns <= half {
+                sum += tract[high].value;
+                high += 1;
+            }
+            while p.ns - tract[low].ns > half {
+                sum -= tract[low].value;
+                low += 1;
+            }
+            let mean = sum / (high - low) as f64;
+            means.push((p.ns, mean, mean, id));
+        }
+    }
+    grid.curve(means.into_iter(), |_, _| false)
+}
+
+/// I tratti che media e mediana mobile non attraversano: finiscono a un cambio di
+/// collegamento, dopo più di 4 s senza punti e a ogni tratto di `invalid`, i cui punti
+/// restano fuori.
+pub(crate) fn tracts<'a>(points: &'a [Point], invalid: &[Span]) -> Vec<Vec<&'a Point>> {
     let mut tracts: Vec<Vec<&Point>> = Vec::new();
     // Quanti tratti non validi sono già iniziati, e quanti al punto di prima.
     let (mut started, mut before) = (0, None::<(&Point, usize)>);
-    for p in grid.inside(points, |p| p.ns) {
+    for p in points {
         while invalid.get(started).is_some_and(|s| s.open.ns <= p.ns) {
             started += 1;
         }
@@ -788,23 +812,7 @@ fn moving_average(grid: &Grid, points: &[Point], half: i64, invalid: &[Span]) ->
         }
         before = Some((p, started));
     }
-    let mut means = Vec::new();
-    for (tract, id) in tracts.iter().zip(0..) {
-        let (mut low, mut high, mut sum) = (0, 0, 0.0);
-        for p in tract {
-            while high < tract.len() && tract[high].ns - p.ns <= half {
-                sum += tract[high].value;
-                high += 1;
-            }
-            while p.ns - tract[low].ns > half {
-                sum -= tract[low].value;
-                low += 1;
-            }
-            let mean = sum / (high - low) as f64;
-            means.push((p.ns, mean, mean, id));
-        }
-    }
-    grid.curve(means.into_iter(), |_, _| false)
+    tracts
 }
 
 /// La curva HRV di finestre `(inizio, fine, valore)`, ognuna mediata con le `side`
@@ -818,30 +826,11 @@ fn hrv_curve(
     side: usize,
 ) -> Curva {
     let short = grid.to - grid.from < HRV_WINDOW_NS;
-    // Il punto di una finestra sta a metà.
-    let middle = |from: i64, to: i64| (from / 1_000_000 + to / 1_000_000) / 2 * 1_000_000;
-    let mut tracts: Vec<Vec<(i64, i64, f64)>> = Vec::new();
-    let mut before = None;
-    for &(from, to, value) in windows {
-        let at = middle(from, to);
-        if !short && !(grid.from..=grid.to).contains(&at) {
-            continue;
-        }
-        if touches(invalid, from, to) {
-            before = None;
-            continue;
-        }
-        // Tra due finestre di fila i punti distano 5 minuti, con un secondo di margine.
-        // Sotto i 5 minuti di grafico ogni finestra è un tratto a sé.
-        let broken = short || before.is_none_or(|b| at - b > 301 * SECOND || touches(gaps, b, at));
-        if broken {
-            tracts.push(Vec::new());
-        }
-        if let Some(tract) = tracts.last_mut() {
-            tract.push((from, to, value));
-        }
-        before = Some(at);
-    }
+    let shown = windows
+        .iter()
+        .copied()
+        .filter(|&(from, to, _)| short || (grid.from..=grid.to).contains(&middle(from, to)));
+    let tracts = window_tracts(shown, gaps, invalid, short);
     let mut points = Vec::new();
     for (tract, id) in tracts.iter().zip(0..) {
         for (i, &(from, to, _)) in tract.iter().enumerate() {
@@ -857,6 +846,40 @@ fn hrv_curve(
         }
     }
     grid.curve(points.into_iter(), |_, _| false)
+}
+
+/// Il punto di una finestra sta a metà.
+pub(crate) fn middle(from: i64, to: i64) -> i64 {
+    (from / 1_000_000 + to / 1_000_000) / 2 * 1_000_000
+}
+
+/// I tratti di finestre `(inizio, fine, valore)` di fila. Con `short` ognuna è un tratto
+/// a sé.
+pub(crate) fn window_tracts(
+    windows: impl Iterator<Item = (i64, i64, f64)>,
+    gaps: &[Span],
+    invalid: &[Span],
+    short: bool,
+) -> Vec<Vec<(i64, i64, f64)>> {
+    let mut tracts: Vec<Vec<(i64, i64, f64)>> = Vec::new();
+    let mut before = None;
+    for (from, to, value) in windows {
+        let at = middle(from, to);
+        if touches(invalid, from, to) {
+            before = None;
+            continue;
+        }
+        // Tra due finestre di fila i punti distano 5 minuti, con un secondo di margine.
+        let broken = short || before.is_none_or(|b| at - b > 301 * SECOND || touches(gaps, b, at));
+        if broken {
+            tracts.push(Vec::new());
+        }
+        if let Some(tract) = tracts.last_mut() {
+            tract.push((from, to, value));
+        }
+        before = Some(at);
+    }
+    tracts
 }
 
 /// Più di 4 s senza battiti o R-R: la curva si spezza.
@@ -878,10 +901,10 @@ pub fn original_ecg(chart: &mut Chart, from_ns: i64, to_ns: i64, samples: &[Poin
 }
 
 /// Da un evento che apre al successivo che chiude.
-struct Span<'a> {
-    open: &'a EventRow,
+pub(crate) struct Span<'a> {
+    pub(crate) open: &'a EventRow,
     /// Senza chiusura, la fine della notte; `None` se con gli eventi persi non si sa.
-    end: Option<i64>,
+    pub(crate) end: Option<i64>,
     closed: bool,
 }
 
@@ -897,7 +920,7 @@ impl Span<'_> {
     }
 }
 
-fn spans<'a>(night: &'a Night, open: &str, close: &str) -> Vec<Span<'a>> {
+pub(crate) fn spans<'a>(night: &'a Night, open: &str, close: &str) -> Vec<Span<'a>> {
     let mut spans: Vec<Span> = Vec::new();
     let mut current = None;
     let events_lost = events_lost(night);
@@ -922,7 +945,7 @@ fn spans<'a>(night: &'a Night, open: &str, close: &str) -> Vec<Span<'a>> {
     spans
 }
 
-fn interruptions(night: &Night) -> Vec<Span<'_>> {
+pub(crate) fn interruptions(night: &Night) -> Vec<Span<'_>> {
     spans(night, "disconnected", "connected")
 }
 

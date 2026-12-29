@@ -122,6 +122,8 @@ pub struct Night {
     pub summary: Summary,
     pub hr: Vec<Point>,
     pub rr: Vec<Point>,
+    /// Gli orari degli R-R con `screen_accepted` falso.
+    pub rr_rejected: BTreeSet<i64>,
     pub ecg: Vec<Bucket>,
     pub ecg_files: Vec<EcgFile>,
     pub hrv: Vec<HrvRow>,
@@ -142,6 +144,7 @@ pub struct Night {
 struct Part {
     hr: Vec<Point>,
     rr: Vec<Point>,
+    rr_rejected: Vec<i64>,
     ecg: Vec<Bucket>,
     ecg_file: Option<EcgFile>,
     hrv: Vec<HrvRow>,
@@ -248,6 +251,7 @@ impl Night {
         let mut lost = Vec::new();
         let mut hrv = Vec::new();
         let mut ecg_files = Vec::new();
+        let mut rr_rejected = BTreeSet::new();
         for (index, part, read) in results {
             let Job { name, stream } = &jobs[index];
             if let Err(error) = read {
@@ -293,6 +297,7 @@ impl Night {
             }
             all.hr.extend(part.hr);
             all.rr.extend(part.rr);
+            rr_rejected.extend(part.rr_rejected);
             all.ecg.extend(part.ecg);
             ecg_files.extend(part.ecg_file);
             all.events.extend(part.events);
@@ -335,6 +340,7 @@ impl Night {
             summary,
             hr: all.hr,
             rr: all.rr,
+            rr_rejected,
             ecg: all.ecg,
             ecg_files,
             hrv: all.hrv,
@@ -437,10 +443,18 @@ fn read_file(source: &Source, job: &Job, part: &mut Part) -> io::Result<()> {
             },
         ),
         k if k == Stream::Rr as usize => (
-            &["timestamp_unix_ns", "rr_ms", "connection_segment"],
+            &[
+                "timestamp_unix_ns",
+                "rr_ms",
+                "connection_segment",
+                "screen_accepted",
+            ],
             |f, part| {
                 let point = point(f)?;
                 part.seen(point.ns);
+                if f[3] == "false" {
+                    part.rr_rejected.push(point.ns);
+                }
                 part.rr.push(point);
                 Ok(())
             },

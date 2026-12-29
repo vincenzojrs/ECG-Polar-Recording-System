@@ -41,6 +41,7 @@ fn night(start: i64, end: i64) -> Night {
         },
         hr: Vec::new(),
         rr: Vec::new(),
+        rr_rejected: Default::default(),
         ecg: Vec::new(),
         ecg_files: Vec::new(),
         hrv: Vec::new(),
