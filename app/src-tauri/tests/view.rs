@@ -40,6 +40,7 @@ fn night(start: i64, end: i64) -> Night {
         hr: Vec::new(),
         rr: Vec::new(),
         ecg: Vec::new(),
+        ecg_files: Vec::new(),
         hrv: Vec::new(),
         events: Vec::new(),
         annotations: Vec::new(),

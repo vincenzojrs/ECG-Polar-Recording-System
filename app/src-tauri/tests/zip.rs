@@ -312,3 +312,26 @@ fn csv_corrotto_nello_zip_lascia_gli_altri() {
     assert!(night.hr.is_empty());
     assert_eq!(night.ecg.len(), 600);
 }
+
+#[test]
+fn campioni_da_zip_uguali_alla_cartella() {
+    let temp = TempDir::new();
+    let folder = session(&temp.0, START);
+    let box_dir = temp.0.join("archivi");
+    fs::create_dir(&box_dir).unwrap();
+    let zip = archive(&box_dir.join("notte.zip"), &entries(&folder, "notte/"));
+    let samples = |path: &Path| {
+        let night = Night::load(scan(path, None).unwrap().remove(0)).unwrap();
+        night
+            .ecg_samples(START + 100 * SECOND, START + 130 * SECOND)
+            .unwrap()
+    };
+    let before = fs::read(&zip).unwrap();
+
+    let found = samples(&zip);
+
+    assert_eq!(found.len(), 31);
+    assert_eq!(found, samples(&folder));
+    assert_eq!(fs::read(&zip).unwrap(), before);
+    assert_eq!(fs::read_dir(&box_dir).unwrap().count(), 1);
+}
