@@ -210,9 +210,11 @@
       btn.textContent = "Apri";
       btn.disabled = !riga.apribile;
       btn.dataset.nome = riga.nome;
+      // Con l'ora: nello stesso giorno le sessioni possono essere più d'una.
+      const when = riga.inizio ? `${riga.data}, inizio ${riga.inizio}` : riga.data;
       btn.setAttribute(
         "aria-label",
-        riga.data ? `Apri la sessione del ${riga.data}` : `Apri la sessione ${riga.nome}`,
+        riga.data ? `Apri la sessione del ${when}` : `Apri la sessione ${riga.nome}`,
       );
       btn.addEventListener("click", () => openSession(riga));
       actionCell.append(btn);
@@ -328,17 +330,22 @@
     const inside = (ms) => Math.max(LEFT, Math.min(LEFT + plotWidth, x(ms)));
 
     // Ogni scritta nella prima riga in cui non ne copre un'altra.
+    // Una scritta che ne coprirebbe una uguale non si ripete: il segno resta disegnato.
     const ends = [];
+    const written_to = new Map();
     const labels = [...marks]
       .sort((a, b) => a.da_ms - b.da_ms)
-      .map((mark) => {
-        let label = mark.testo;
+      .flatMap((mark) => {
+        // Una nota lunghissima si taglia prima di misurarla.
+        let label = mark.testo.slice(0, 200);
         if (g.measureText(label).width > width - 4) {
           while (label && g.measureText(`${label}...`).width > width - 4) label = label.slice(0, -1);
           label += "...";
         }
         const size = g.measureText(label).width;
         const left = Math.max(0, Math.min(inside(mark.da_ms), width - size - 2));
+        if (written_to.get(label) + 8 > left) return [];
+        written_to.set(label, left + size);
         let row = ends.findIndex((end) => end + 8 <= left);
         if (row < 0) row = ends.push(0) - 1;
         ends[row] = left + size;
@@ -356,7 +363,8 @@
 
     // Con un solo valore la curva sta a metà.
     const flat = curve.alto - curve.basso < (name === "ecg" ? 0.1 : 1);
-    const low = flat ? curve.basso - 1 : curve.basso;
+    // Solo l'ECG scende sotto zero.
+    const low = !flat ? curve.basso : name === "ecg" ? curve.basso - 1 : Math.max(curve.basso - 1, 0);
     const high = flat ? curve.alto + 1 : curve.alto;
     const y = (v) => top + PLOT - 6 - ((v - low) / (high - low)) * (PLOT - 12);
 
@@ -371,7 +379,8 @@
       g.lineTo(x2, y2);
       g.stroke();
     };
-    const digits = { ecg: 2, hrv: 1 }[name] ?? 0;
+    // Su una scala stretta senza decimali due tacche avrebbero lo stesso numero.
+    const digits = { ecg: 2, hrv: 1 }[name] ?? (high - low < 3 ? 1 : 0);
     g.textAlign = "right";
     g.textBaseline = "middle";
     for (const v of [high, (high + low) / 2, low]) {
@@ -811,9 +820,11 @@
       const res = await invoke("list_sessions");
       if (seq !== listSeq) return;
       listing = res;
+      text($("cons-nessuna-titolo"), "Nessuna cartella scelta");
     } catch (err) {
       if (seq !== listSeq || String(err) === SUPERSEDED) return;
       listing = null;
+      text($("cons-nessuna-titolo"), "Cartella non leggibile");
       showError(err);
     }
     listingLoaded = true;
@@ -933,11 +944,13 @@
   }
 
   // L'avviso di ciò che succede in Registrazione, visibile da Consultazione.
-  function banner(view) {
+  function banner(view, pageError) {
     const r = view.registrazione;
     const autoStop = !r.attiva && view.collegamento === "chiusa";
     const copyFailed = r.copie_fallite.length > 0;
-    const shown = r.attiva || autoStop || r.errore !== null || copyFailed;
+    // Errori di Registrazione che vivono solo nella sua pagina.
+    const local = r.errore?.includes(pageError) ? "" : pageError;
+    const shown = r.attiva || autoStop || r.errore !== null || copyFailed || local !== "";
     const box = $("avviso-registrazione");
     const hadFocus = box.contains(document.activeElement);
     hide(box, !shown);
@@ -953,7 +966,7 @@
       // L'errore resta fino al prossimo avvio, il titolo dello stato no.
       title = r.scritta ? "Registrazione fermata: errore di scrittura" : "Errore di scrittura";
     } else if (!r.attiva) {
-      title = COPY_FAILED;
+      title = copyFailed ? COPY_FAILED : "Errore in Registrazione";
     } else if (problem && view.stato.titolo !== title) {
       title = `${title} - ${view.stato.titolo}`;
     }
@@ -966,6 +979,7 @@
       ["avviso-reg-scarto", r.attiva && r.scarto !== null ? `Scarto ${signed(r.scarto)}` : ""],
       ["avviso-reg-dettaglio", r.attiva ? (problem ? countdown(r) : "") : ended],
     ];
+    lines.push(["avviso-reg-errore", local]);
     for (const [id, value] of lines) {
       hide($(id), !value);
       text($(id), value);
@@ -973,9 +987,9 @@
   }
 
   // Ogni 200 ms: tocca solo l'avviso e la durata della riga in registrazione.
-  function tick(view) {
+  function tick(view, pageError) {
     registration = view.registrazione;
-    banner(view);
+    banner(view, pageError);
     if (liveCell) text(liveCell, liveText());
     // Avvio, stop e copia creata cambiano le cartelle: l'elenco si rilegge.
     const key = `${registration.attiva}|${registration.copia?.esito}`;

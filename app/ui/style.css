@@ -97,6 +97,8 @@ tbody td, tbody th[scope="row"] { font-weight: 400; }
 /* A 900 px le colonne sono strette: le parole non si spezzano. */
 .tabella-sessioni :is(th, td), .tabella-hrv :is(th, td), .tabella-eventi :is(th, td) { overflow-wrap: normal; }
 .tabella-annotazioni th[scope="row"], .tabella-annotazioni td:nth-child(2) { white-space: nowrap; }
+/* Solo la nota va a capo dentro le parole: le altre colonne non si schiacciano. */
+.tabella-annotazioni :is(th, td):not(:nth-child(4)) { overflow-wrap: normal; }
 .tabella-hrv :is(th, td) { padding-left: var(--spazio-1); padding-right: var(--spazio-1); font-size: 14px; }
 .row { display: flex; flex-wrap: wrap; gap: var(--spazio-2) var(--spazio-4); align-items: center; }
 .big { font-size: 28px; line-height: 36px; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }

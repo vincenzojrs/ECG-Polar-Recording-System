@@ -414,7 +414,8 @@ function render(view) {
   value("rr", view.rr_ms, " ms");
   value("batteria", view.batteria, " %");
   draw(view.ecg);
-  window.consultazione.tick(view);
+  // Consultazione mostra anche gli errori scritti solo in questa pagina.
+  window.consultazione.tick(view, [$("errore-annotazione").textContent, failed].filter(Boolean).join(" "));
 }
 
 // Una risposta superata da una richiesta successiva si scarta: toglierebbe la riga
