@@ -1,6 +1,6 @@
 //! Ciò che la pagina disegna di una notte: intervalli, curve ridotte, tabelle e testi.
 
-use crate::night::{Bucket, EventRow, Night, Point};
+use crate::night::{Bucket, EventRow, Night, Note, Point};
 use crate::sessions::{State, Summary};
 use crate::source::Source;
 use jiff::civil::Time;
@@ -253,6 +253,10 @@ fn interruptions_text(count: usize) -> String {
 
 #[derive(Serialize)]
 pub struct Detail {
+    /// La cartella o l'archivio: la pagina la rimanda con ogni modifica.
+    pub chiave: String,
+    /// Perché non si può annotare; `None` se si può.
+    pub non_annotabile: Option<&'static str>,
     /// Nome della cartella o dell'archivio.
     pub nome: String,
     pub giorno: String,
@@ -279,11 +283,16 @@ pub struct Detail {
 
 #[derive(Serialize)]
 pub struct Annotazione {
+    pub id: u64,
     pub inizio: String,
     pub fine: Option<String>,
     pub tipo: String,
+    /// Il tipo com'è scritto nel file.
+    pub codice: String,
     pub nota: Option<String>,
     pub origine: String,
+    /// Solo le righe scritte a mano.
+    pub modificabile: bool,
 }
 
 #[derive(Serialize)]
@@ -454,6 +463,97 @@ fn unreadable_text(night: &Night, unreadable: &BTreeSet<&str>) -> String {
     format!("{subject}. Gli altri dati restano disponibili{rr}. Nessun file è stato modificato.")
 }
 
+/// Che cosa identifica la sessione aperta.
+pub(crate) fn key(summary: &Summary) -> String {
+    match &summary.source {
+        Source::Folder(path) => path.display().to_string(),
+        Source::Zip { archive, .. } => archive.display().to_string(),
+    }
+}
+
+/// Perché le annotazioni di questa sessione non si possono scrivere.
+pub(crate) fn not_annotatable(night: &Night) -> Option<&'static str> {
+    let file = "annotations.csv";
+    let unreadable = night.unreadable.iter().any(|f| f == file);
+    if !matches!(night.summary.source, Source::Folder(_)) {
+        Some("Per annotare estrai prima l'archivio.")
+    } else if night.summary.state == State::Interrupted {
+        Some("Annotazioni non disponibili per una sessione interrotta.")
+    } else if unreadable || night.annotations_partial {
+        Some("annotations.csv non si può leggere: non lo sovrascrivo.")
+    } else {
+        None
+    }
+}
+
+/// La tabella delle annotazioni.
+pub(crate) fn notes(night: &Night) -> Vec<Annotazione> {
+    let zone = &night.summary.zone;
+    night
+        .annotations
+        .iter()
+        .map(|n| Annotazione {
+            id: n.id,
+            inizio: hms(zone, n.start_ns),
+            fine: n.end_ns.map(|ns| hms(zone, ns)),
+            tipo: kind(&n.kind),
+            codice: n.kind.clone(),
+            nota: Some(n.text.clone()).filter(|text| !text.is_empty()),
+            origine: origin(&n.quality),
+            modificabile: n.quality == "manual",
+        })
+        .collect()
+}
+
+/// Inizio e fine di un'annotazione scritta nel modulo. Di `old`, un'ora lasciata come
+/// è mostrata resta la stessa al nanosecondo.
+pub(crate) fn note_times(
+    night: &Night,
+    old: Option<&Note>,
+    inizio: &str,
+    fine: &str,
+) -> Result<(i64, Option<i64>), String> {
+    let zone = &night.summary.zone;
+    let (first, last) = bounds(night);
+    let outside = || "L'ora non è nella notte registrata.".to_string();
+    // La prima volta da `from` in poi, dentro la notte.
+    let typed = |from, text| {
+        let found = first_at(zone, from, clock(text)?).filter(|&ns| ns <= last);
+        found.ok_or_else(outside)
+    };
+    let shown = |ns: &i64, text: &str| hms(zone, *ns) == text;
+    let kept = old.map(|n| n.start_ns).filter(|ns| shown(ns, inizio));
+    let start = match kept {
+        Some(ns) => ns,
+        None => typed(first, inizio)?,
+    };
+    if fine.is_empty() {
+        return Ok((start, None));
+    }
+    // Con le stesse due ore scritte, una fine di prima resta solo se l'inizio è quello.
+    let same = old
+        .and_then(|n| n.end_ns)
+        .filter(|end| shown(end, fine) && *end > start && (kept.is_some() || !shown(&start, fine)));
+    if let Some(end) = same {
+        return Ok((start, Some(end)));
+    }
+    let second = start - start.rem_euclid(SECOND);
+    let end = typed(second, fine)?;
+    if end == second {
+        return Err("La fine è uguale all'inizio: lasciala vuota per un istante.".into());
+    }
+    Ok((start, Some(end)))
+}
+
+/// Il collegamento dell'ultimo dato registrato fino a `ns`; se manca, del primo.
+pub(crate) fn segment_at(night: &Night, ns: i64) -> String {
+    let points = night.hr.iter().chain(&night.rr).map(|p| (p.ns, p.segment));
+    let data = points.chain(night.ecg.iter().map(|b| (b.ns, b.segment)));
+    let last = data.clone().filter(|d| d.0 <= ns).max_by_key(|d| d.0);
+    let found = last.or_else(|| data.min_by_key(|d| d.0));
+    found.map_or(1, |d| d.1).to_string()
+}
+
 pub fn detail(night: &Night) -> Detail {
     let zone = &night.summary.zone;
     let (start, end) = bounds(night);
@@ -505,17 +605,9 @@ pub fn detail(night: &Night) -> Detail {
         in_totale: total.filter(|_| count > 0 && !events_lost).map(duration),
         fascia: summary.device.clone(),
         eventi: events(night),
-        annotazioni: night
-            .annotations
-            .iter()
-            .map(|n| Annotazione {
-                inizio: hms(zone, n.start_ns),
-                fine: n.end_ns.map(|ns| hms(zone, ns)),
-                tipo: kind(&n.kind),
-                nota: Some(n.text.clone()).filter(|text| !text.is_empty()),
-                origine: kind(&n.quality),
-            })
-            .collect(),
+        chiave: key(summary),
+        non_annotabile: not_annotatable(night),
+        annotazioni: notes(night),
         giorno: days(&zoned(zone, start), &zoned(zone, end)),
         data: zoned(zone, start).strftime("%d/%m/%Y").to_string(),
         inizio: hms(zone, start),
@@ -958,9 +1050,19 @@ fn marks(night: &Night, grid: &Grid) -> Vec<Segno> {
     marks
 }
 
-/// Il nome a video di un tipo o di un'origine delle annotazioni.
+/// Il nome a video di un tipo di annotazione.
 fn kind(kind: &str) -> String {
     match kind {
+        "awakening" => "Risveglio".into(),
+        "movement" => "Movimento".into(),
+        "manual" => "Nota".into(),
+        other => other.into(),
+    }
+}
+
+/// Il nome a video di un'origine.
+fn origin(quality: &str) -> String {
+    match quality {
         "manual" => "Manuale".into(),
         other => other.into(),
     }

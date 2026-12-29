@@ -88,7 +88,7 @@ Scopo: guardare le sessioni senza poterle modificare. Etichetta fissa **Sola let
 Scopo: lavorare sulla sessione aperta senza cambiare i campioni originali. Quattro strumenti.
 
 - **Media mobile** su battito, R-R e HRV, con ampiezza scelta. L'originale resta visibile sotto la media; le interruzioni restano vuote. L'ECG non si smussa. Non modifica i file. Le ampiezze del wireframe (30 secondi, 1 minuto, 5 minuti; 3 o 5 finestre per HRV) sono esempi.
-- **Annotazioni** su un istante o un intervallo: creare (dal grafico o dal modulo), modificare, rimuovere con conferma. Campi a video: inizio, fine facoltativa, tipo, nota. Si salvano nel file `annotations.csv` della sessione. L'elenco dei tipi è provvisorio.
+- **Annotazioni** su un istante o un intervallo: creare (dal grafico o dal modulo), modificare, rimuovere con conferma. Campi a video: inizio, fine facoltativa, tipo, nota. Si salvano nel file `annotations.csv` della sessione. Deciso il 29/12/2026: i tipi sono Risveglio (`awakening`), Movimento (`movement`) e Nota (`manual`, che come origine si legge "Manuale"); si annota anche una sessione chiusa per errore di scrittura, non una interrotta né una da ZIP; con un modulo non salvato, chiudere la sessione o aprirne un'altra chiede conferma, mentre all'uscita dall'app il testo si perde; un clic sul grafico scrive l'inizio e svuota la fine, un trascinamento riempie entrambi.
 - **Anomalie** proposte su battito, R-R e HRV con la mediana mobile della stessa notte: ognuna si conferma o si scarta, le scartate non ricompaiono. La regola è sempre spiegata a video (ampiezza e soglia non ancora fissate) e non è una diagnosi. I tratti di rumore sono segnati in automatico, con etichetta "Automatico", distinti dalle conferme manuali.
 - **Esportazione EDF+** di ECG e annotazioni in un file separato. A video: le interruzioni restano interruzioni; gli orari sono locali e il formato non ha un campo per il fuso; da una copia con scarto escono gli orari spostati.
 
@@ -226,7 +226,7 @@ Mancano:
 
 Da decidere (non inventare una risposta; il designer può proporre, dichiarandolo):
 
-- Ampiezze delle medie mobili, soglia e ampiezza delle anomalie, elenco dei tipi di annotazione.
+- Ampiezze delle medie mobili, soglia e ampiezza delle anomalie.
 - Livello (informazione, attenzione, allarme) di ogni stato di Registrazione: quello in tabella è la proposta del wireframe.
 - Tema scuro e leggibilità a distanza.
 - Priorità tra problemi simultanei, per esempio rumore e ECG interrotto insieme.
@@ -235,9 +235,7 @@ Da decidere (non inventare una risposta; il designer può proporre, dichiarandol
 - Se si possono annullare la conferma o lo scarto di un'anomalia.
 - Cosa viene ricordato tra un avvio e l'altro dell'app (per esempio cartella, scarto, sessione aperta).
 - Quali HRV e R-R mostrare aprendo una copia con il filtro R-R. È già deciso che i valori HRV nei file restano quelli calcolati sull'originale.
-- Cosa succede a un modulo di annotazione non salvato quando si chiude la sessione o l'app.
 - Il segno dello scarto: la proposta "+ = orologio del PAP avanti rispetto al computer, copia spostata in avanti" va confermata dal proprietario.
-- Come appare una sessione chiusa per errore di scrittura (stato `write_error`) in elenco, Consultazione, Postprocessing e Shift. Lo Shift dell'app attuale (PolarPAP per Mac, che questa sostituirà) accetta solo sessioni completate.
-- Dove si salvano le annotazioni segnate durante la registrazione e che tipo ricevono.
+- Come appare una sessione chiusa per errore di scrittura (stato `write_error`) in elenco, Consultazione, Postprocessing e Shift (è già deciso che si può annotare). Lo Shift dell'app attuale (PolarPAP per Mac, che questa sostituirà) accetta solo sessioni completate.
 - Se rimettere due avvisi che il wireframe approvato non mostra: in Registrazione la nota fissa (coperchio aperto, battiti NN non verificati, non per diagnosi); in Shift, che nella copia l'HRV resta calcolata sull'originale.
 - Se dopo un errore di scrittura nasce la copia con scarto. Il wireframe propone di no, perché la sessione non è completata.

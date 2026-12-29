@@ -7,7 +7,7 @@ use ble::{App, Snapshot};
 use polarpap::library::Library;
 use polarpap::shift::Progress;
 use polarpap::shift_view::{self, Anteprima};
-use polarpap::view::{Chart, Detail, Listing, Metric};
+use polarpap::view::{Annotazione, Chart, Detail, Listing, Metric};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -211,6 +211,31 @@ fn reveal_sessions_folder(app: State<Arc<App>>, library: State<Library>) -> Resu
     show(library.folder().or_else(|| app.folder()))
 }
 
+// Postprocessing: le annotazioni della sessione aperta, non quelle dal vivo.
+
+/// Senza `id` ne crea una.
+#[tauri::command(async)]
+fn save_session_annotation(
+    library: State<Library>,
+    chiave: String,
+    id: Option<u64>,
+    inizio: String,
+    fine: String,
+    tipo: String,
+    nota: String,
+) -> Result<Vec<Annotazione>, String> {
+    library.save_annotation(&chiave, id, &inizio, &fine, &tipo, &nota)
+}
+
+#[tauri::command(async)]
+fn remove_session_annotation(
+    library: State<Library>,
+    chiave: String,
+    id: u64,
+) -> Result<Vec<Annotazione>, String> {
+    library.remove_annotation(&chiave, id)
+}
+
 // Shift: la copia della sessione aperta.
 
 /// `None` se non c'è una sessione aperta.
@@ -336,6 +361,8 @@ fn main() {
             close_session,
             reveal_session,
             reveal_sessions_folder,
+            save_session_annotation,
+            remove_session_annotation,
             shift_preview,
             shift_create,
             shift_progress,

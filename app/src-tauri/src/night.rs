@@ -1,13 +1,13 @@
 //! Una notte registrata, letta per intero in memoria. Nessun file viene scritto.
 
 use crate::csv;
-use crate::session::{Stream, STREAMS};
+use crate::session::{Stream, ANNOTATIONS_HEADER, STREAMS};
 use crate::sessions::{read_events, stream, State, Summary};
 use crate::source::Source;
 use std::collections::BTreeSet;
 use std::io::{self, BufRead, Read as _};
 use std::str::FromStr;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::time::SystemTime;
 
 /// Passo della panoramica ECG.
@@ -67,17 +67,28 @@ pub struct EventRow {
     pub detail: String,
 }
 
+/// Un identificativo per ogni annotazione letta o creata, mai riusato finché l'app è aperta.
+pub(crate) fn note_id() -> u64 {
+    static LAST: AtomicU64 = AtomicU64::new(0);
+    LAST.fetch_add(1, Ordering::Relaxed) + 1
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Note {
+    pub id: u64,
     pub start_ns: i64,
     pub end_ns: Option<i64>,
     pub kind: String,
     pub text: String,
     pub quality: String,
+    /// Il collegamento, com'è scritto nel file.
+    pub segment: String,
+    /// La riga com'era nel file, per riscriverla identica; vuota se creata qui.
+    pub row: String,
 }
 
 /// L'ora di un file illeggibile in cui a un grafico mancano dati.
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Lost {
     pub file: String,
     /// "battito", "rr", "hrv" o "ecg".
@@ -88,7 +99,7 @@ pub struct Lost {
 }
 
 /// Dove stanno in un file le righe di un blocco, e tra quali ore.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 struct Block {
     start: u64,
     end: u64,
@@ -98,7 +109,7 @@ struct Block {
 }
 
 /// L'indice di un file ECG, per rileggerne un tratto.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct EcgFile {
     name: String,
     columns: Columns,
@@ -106,7 +117,7 @@ pub struct EcgFile {
     blocks: Vec<Block>,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Night {
     pub summary: Summary,
     pub hr: Vec<Point>,
@@ -116,6 +127,10 @@ pub struct Night {
     pub hrv: Vec<HrvRow>,
     pub events: Vec<EventRow>,
     pub annotations: Vec<Note>,
+    /// `annotations.csv` com'era all'apertura o dopo l'ultima scrittura; `None` se non c'è.
+    pub annotations_file: Option<Vec<u8>>,
+    /// Riscrivendo il file si perderebbe qualcosa: intestazione diversa o righe troncate.
+    pub annotations_partial: bool,
     pub unreadable: Vec<String>,
     /// L'ora più recente scritta in un file qualsiasi.
     pub last_ns: Option<i64>,
@@ -132,6 +147,8 @@ struct Part {
     hrv: Vec<HrvRow>,
     events: Vec<EventRow>,
     annotations: Vec<Note>,
+    annotations_file: Option<Vec<u8>>,
+    annotations_partial: bool,
     last_ns: Option<i64>,
 }
 
@@ -280,6 +297,8 @@ impl Night {
             ecg_files.extend(part.ecg_file);
             all.events.extend(part.events);
             all.annotations.extend(part.annotations);
+            all.annotations_file = all.annotations_file.take().or(part.annotations_file);
+            all.annotations_partial |= part.annotations_partial;
             all.last_ns = all.last_ns.max(part.last_ns);
             if let Some((hour, _)) = *stream {
                 hrv.push((hour, part.hrv));
@@ -321,6 +340,8 @@ impl Night {
             hrv: all.hrv,
             events: all.events,
             annotations: all.annotations,
+            annotations_file: all.annotations_file,
+            annotations_partial: all.annotations_partial,
             unreadable,
             last_ns: all.last_ns,
             lost,
@@ -508,22 +529,49 @@ fn hrv_row(f: &[&str]) -> io::Result<HrvRow> {
 }
 
 fn read_annotations(source: &Source, name: &str, part: &mut Part) -> io::Result<()> {
-    let columns = ["start_unix_ns", "end_unix_ns", "type", "value", "quality"];
-    source.read(name, &mut |input| {
-        csv::table(input, name, &columns, &mut |f| {
-            let note = Note {
-                start_ns: parse(f[0])?,
-                end_ns: optional(f[1])?,
-                kind: f[2].into(),
-                text: f[3].into(),
-                quality: f[4].into(),
-            };
-            part.seen(note.end_ns.unwrap_or(note.start_ns));
-            part.annotations.push(note);
-            Ok(())
-        })
-        .map(drop)
-    })
+    let columns = [
+        "start_unix_ns",
+        "end_unix_ns",
+        "type",
+        "value",
+        "quality",
+        "segment",
+    ];
+    let mut content = Vec::new();
+    source.read(name, &mut |input| input.read_to_end(&mut content).map(drop))?;
+    let mut written = records(&content);
+    let header = written.next();
+    let open = csv::table(&mut content.as_slice(), name, &columns, &mut |f| {
+        let note = Note {
+            id: note_id(),
+            start_ns: parse(f[0])?,
+            end_ns: optional(f[1])?,
+            kind: f[2].into(),
+            text: f[3].into(),
+            quality: f[4].into(),
+            segment: f[5].into(),
+            row: String::from_utf8_lossy(written.next().unwrap_or_default()).into(),
+        };
+        part.seen(note.end_ns.unwrap_or(note.start_ns));
+        part.annotations.push(note);
+        Ok(())
+    })?;
+    part.annotations_partial = open
+        || !matches!(content.last(), Some(b'\n' | b'\r'))
+        || header != Some(ANNOTATIONS_HEADER.as_bytes());
+    drop(written);
+    part.annotations_file = Some(content);
+    Ok(())
+}
+
+/// Le righe com'erano scritte, senza a capo: un a capo tra virgolette non le divide.
+fn records(content: &[u8]) -> impl Iterator<Item = &[u8]> {
+    let mut quoted = false;
+    let ends = move |&byte: &u8| {
+        quoted ^= byte == b'"';
+        !quoted && matches!(byte, b'\n' | b'\r')
+    };
+    content.split(ends).filter(|row| !row.is_empty())
 }
 
 /// La prossima riga, senza a capo; `None` alla fine del file.

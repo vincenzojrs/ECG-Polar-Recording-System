@@ -108,6 +108,42 @@ fn replace_file(directory: &Path, name: &str, content: &[u8]) -> io::Result<()> 
     fs::rename(temporary, directory.join(name))
 }
 
+/// Una riga di `annotations.csv`, senza a capo. Il testo è sempre tra virgolette, gli
+/// altri campi solo se serve.
+pub(crate) fn annotation_row(
+    start_ns: i64,
+    kind: &str,
+    end_ns: Option<i64>,
+    value: &str,
+    quality: &str,
+    segment: &str,
+) -> String {
+    let bare = |text: &str| {
+        if text.contains([',', '"', '\n', '\r']) {
+            csv(text)
+        } else {
+            text.into()
+        }
+    };
+    let end = end_ns.map_or(String::new(), |ns| ns.to_string());
+    let (kind, quality, segment) = (bare(kind), bare(quality), bare(segment));
+    format!("{start_ns},{kind},{end},{},{quality},{segment}", csv(value))
+}
+
+/// Sostituisce `annotations.csv` con l'intestazione e `rows`; torna il contenuto scritto.
+pub(crate) fn write_annotations(
+    directory: &Path,
+    rows: impl IntoIterator<Item = String>,
+) -> io::Result<Vec<u8>> {
+    let mut content = format!("{ANNOTATIONS_HEADER}\n");
+    for row in rows {
+        content += &row;
+        content.push('\n');
+    }
+    replace_file(directory, "annotations.csv", content.as_bytes())?;
+    Ok(content.into_bytes())
+}
+
 /// Scrive a blocchi; in memoria restano solo le righe non ancora passate al sistema.
 /// Ogni ora ha la sua serie completa di CSV con intestazione.
 pub struct SessionWriter {
@@ -177,12 +213,11 @@ impl SessionWriter {
 
     /// Riscrive `annotations.csv` per intero: note dal vivo, istanti senza fine.
     pub fn save_annotations(&self, annotations: &[Annotation]) -> io::Result<()> {
-        let mut content = format!("{ANNOTATIONS_HEADER}\n");
-        for a in annotations {
-            let (start, name, segment) = (a.start_ns, csv(&a.name), a.segment);
-            content += &format!("{start},manual,,{name},manual,{segment}\n");
-        }
-        replace_file(&self.directory, "annotations.csv", content.as_bytes())
+        let rows = annotations.iter().map(|a| {
+            let segment = a.segment.to_string();
+            annotation_row(a.start_ns, "manual", None, &a.name, "manual", &segment)
+        });
+        write_annotations(&self.directory, rows).map(drop)
     }
 
     fn rotate(&mut self, ns: i64) -> io::Result<()> {

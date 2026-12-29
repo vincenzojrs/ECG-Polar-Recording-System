@@ -1,18 +1,26 @@
 //! L'elenco corrente e la sessione aperta. Ha un blocco proprio, che non si tiene
 //! mai mentre si legge o si calcola, e non conosce la registrazione.
 
-use crate::night::Night;
+use crate::night::{note_id, Night, Note};
+use crate::session::{annotation_row, write_annotations};
 use crate::sessions::{is_zip, scan, State, Summary};
 use crate::source::Source;
-use crate::view::{self, Chart, Detail, Listing, Metric};
+use crate::view::{self, Annotazione, Chart, Detail, Listing, Metric};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 /// Un comando successivo ha preso il posto di questo: non c'è nulla da mostrare.
 pub const SUPERSEDED: &str = "Richiesta superata da un comando successivo.";
 
+const NOT_SAVED: &str = "Non riesco a scrivere annotations.csv. La nota resta nel modulo: controlla spazio e permessi, poi riprova. I campioni non sono stati toccati.";
+const NOT_REMOVED: &str = "Non riesco a scrivere annotations.csv: l'annotazione non è stata rimossa. Controlla spazio e permessi, poi riprova.";
+const READ_ONLY: &str = "Questa annotazione non si può modificare.";
+
 #[derive(Default)]
-pub struct Library(Mutex<Inner>);
+pub struct Library(
+    Mutex<Inner>,
+    /* le annotazioni si scrivono una alla volta */ Mutex<()>,
+);
 
 #[derive(Default)]
 struct Inner {
@@ -201,6 +209,110 @@ impl Library {
         ))
     }
 
+    /// Crea (`id` è `None`) o modifica un'annotazione della sessione `chiave`.
+    /// Torna l'elenco aggiornato.
+    pub fn save_annotation(
+        &self,
+        chiave: &str,
+        id: Option<u64>,
+        inizio: &str,
+        fine: &str,
+        tipo: &str,
+        nota: &str,
+    ) -> Result<Vec<Annotazione>, String> {
+        if !matches!(tipo, "awakening" | "movement" | "manual") {
+            return Err("Tipo di annotazione non valido.".into());
+        }
+        self.annotate(chiave, NOT_SAVED, |night, notes| {
+            let at = id.map(|id| position(notes, id)).transpose()?;
+            let old = at.map(|at| &notes[at]);
+            if old.is_some_and(|n| n.quality != "manual") {
+                return Err(READ_ONLY.into());
+            }
+            let (start_ns, end_ns) = view::note_times(night, old, inizio, fine)?;
+            let segment = match old {
+                Some(old) if old.start_ns == start_ns => old.segment.clone(),
+                _ => view::segment_at(night, start_ns),
+            };
+            let note = Note {
+                id: id.unwrap_or_else(note_id),
+                start_ns,
+                end_ns,
+                kind: tipo.into(),
+                text: nota.into(),
+                quality: "manual".into(),
+                segment,
+                row: String::new(),
+            };
+            match at {
+                Some(at) => notes[at] = note,
+                None => notes.push(note),
+            }
+            notes.sort_by_key(|n| n.start_ns);
+            Ok(())
+        })
+    }
+
+    pub fn remove_annotation(&self, chiave: &str, id: u64) -> Result<Vec<Annotazione>, String> {
+        self.annotate(chiave, NOT_REMOVED, |_, notes| {
+            let at = position(notes, id)?;
+            if notes[at].quality != "manual" {
+                return Err(READ_ONLY.into());
+            }
+            notes.remove(at);
+            Ok(())
+        })
+    }
+
+    /// Cambia le annotazioni su disco e poi in memoria, senza il blocco della libreria
+    /// mentre si legge e si scrive.
+    fn annotate(
+        &self,
+        chiave: &str,
+        failed: &str,
+        change: impl FnOnce(&Night, &mut Vec<Note>) -> Result<(), String>,
+    ) -> Result<Vec<Annotazione>, String> {
+        let _one_at_a_time = self.1.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(night) = self.night().filter(|n| view::key(&n.summary) == chiave) else {
+            return Err("La sessione aperta è cambiata: nessuna modifica.".into());
+        };
+        if let Some(reason) = view::not_annotatable(&night) {
+            return Err(reason.into());
+        }
+        let Source::Folder(folder) = &night.summary.source else {
+            return Err(failed.into());
+        };
+        // Mai sopra a ciò che qualcun altro ha scritto nel frattempo.
+        let on_disk = match std::fs::read(folder.join("annotations.csv")) {
+            Ok(content) => Some(content),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+            Err(_) => return Err(failed.into()),
+        };
+        if on_disk != night.annotations_file {
+            return Err("annotations.csv è cambiato sul disco dopo l'apertura: non lo sovrascrivo. Riapri la sessione in Consultazione.".into());
+        }
+        let mut notes = night.annotations.clone();
+        change(&night, &mut notes)?;
+        // Le righe non toccate tornano com'erano.
+        let rows = notes.iter().map(|n| match n.row.as_str() {
+            "" => annotation_row(
+                n.start_ns, &n.kind, n.end_ns, &n.text, &n.quality, &n.segment,
+            ),
+            row => row.into(),
+        });
+        let content = write_annotations(folder, rows).map_err(|_| failed.to_string())?;
+        let mut next = Night::clone(&night);
+        next.annotations = notes;
+        next.annotations_file = Some(content);
+        let list = view::notes(&next);
+        let mut inner = self.lock();
+        // Se intanto la sessione è stata chiusa o cambiata, in memoria non c'è altro da fare.
+        if inner.night.as_ref().is_some_and(|n| Arc::ptr_eq(n, &night)) {
+            inner.night = Some(Arc::new(next));
+        }
+        Ok(list)
+    }
+
     /// Chiude la sessione e annulla le aperture ancora in corso.
     pub fn close(&self) {
         let mut inner = self.lock();
@@ -220,6 +332,11 @@ impl Library {
             Source::Zip { archive, .. } => Some(archive.clone()),
         }
     }
+}
+
+fn position(notes: &[Note], id: u64) -> Result<usize, String> {
+    let found = notes.iter().position(|n| n.id == id);
+    found.ok_or_else(|| "Questa annotazione non c'è più.".into())
 }
 
 fn sessions(path: &Path, recording: Option<&Path>) -> Result<Vec<Summary>, String> {

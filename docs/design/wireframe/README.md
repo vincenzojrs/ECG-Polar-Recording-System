@@ -45,6 +45,7 @@ Apri `index.html` in un browser. Non serve la rete. I collegamenti tra le scherm
 - Dati e nomi negli esempi sono sintetici.
 - "Segna adesso" è solo disegnato. Comportamento previsto: fissa subito l'ora, poi si scrive il nome; ogni annotazione si può rinominare o eliminare.
 - Nei grafici, sopra un'annotazione, compare la nota; se manca, il tipo.
+- Deciso il 29/12/2026: tipi Risveglio, Movimento e Nota; le annotazioni, anche quelle di "Segna adesso", stanno in `annotations.csv`; si annota anche una sessione chiusa per errore di scrittura; con un modulo non salvato, chiudere o cambiare sessione chiede conferma; un clic sul grafico scrive solo l'inizio. Dettagli nel brief, 4.3.
 
 Descrizione completa di aree, stati e regole: [brief di design](../brief.md).
 
@@ -58,7 +59,6 @@ Descrizione completa di aree, stati e regole: [brief di design](../brief.md).
 - Conteggio verso lo stop durante disconnessione ed ECG interrotto
 - Se un tratto buono sotto 1 minuto conta nei 15 minuti
 - Tema scuro e distanza
-- Dove si salvano le annotazioni di "Segna adesso"
 - Se rimettere la nota fissa (coperchio aperto, battiti NN non verificati, non per diagnosi)
 - Copia dopo un errore di scrittura (qui: no)
 
@@ -72,9 +72,7 @@ Descrizione completa di aree, stati e regole: [brief di design](../brief.md).
 
 - Ampiezze delle medie mobili
 - Ampiezza e soglia delle anomalie
-- Tipi di annotazione
 - Se si annullano conferma e scarto
-- Modulo non salvato quando si chiude la sessione
 
 **Shift**
 

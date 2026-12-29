@@ -153,6 +153,23 @@ main:has(> #area-registrazione:not([hidden])) > .avviso-reg { display: none; }
 .tratto.media { border-top: 3px solid var(--testo); }
 .ampiezze { display: flex; flex-direction: column; align-items: stretch; gap: var(--spazio-3); }
 
+/* Annotazioni */
+.ann-campi { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--spazio-2); margin-bottom: var(--spazio-3); }
+.ann-campi label { display: flex; flex-direction: column; justify-content: space-between; gap: var(--spazio-1); font-size: 14px; color: var(--testo-secondario); min-width: 0; }
+.ann-campi input, .ann-campi select { width: 100%; min-width: 0; margin: 0; }
+#ann-modulo { gap: 0; }
+#ann-modulo .row > button { flex: 1 1 100px; }
+#ann-bloccata { margin: 0 0 var(--spazio-3); }
+#ann-grafico { cursor: crosshair; touch-action: none; user-select: none; }
+.azioni { display: flex; flex-wrap: wrap; gap: var(--spazio-2); }
+/* Alla larghezza minima le sei colonne si stringono e la nota resta leggibile. */
+@media (max-width: 1000px) {
+  #ann-tabella :is(th, td) { padding-left: 4px; padding-right: 4px; font-size: 13px; }
+  #ann-tabella :is(th, td):nth-child(4) { width: 100%; }
+  #ann-tabella .azioni button { padding: 0 var(--spazio-2); font-size: 13px; }
+  .azioni { flex-direction: column; align-items: flex-start; }
+}
+
 /* Shift */
 .testa > .fianco > .card { margin: 0; }
 #shift-inizio { display: block; width: 100%; margin: var(--spazio-1) 0 0; }
