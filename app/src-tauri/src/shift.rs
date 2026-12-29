@@ -170,7 +170,7 @@ impl RrFilter {
 }
 
 /// Dà alla cartella finita il primo nome libero: `base`, poi `base-2`, `base-3`.
-fn publish(staging: &Path, parent: &Path, base: &str) -> io::Result<PathBuf> {
+pub(crate) fn publish(staging: &Path, parent: &Path, base: &str) -> io::Result<PathBuf> {
     let mut destination = parent.join(base);
     let mut number = 2;
     while destination.exists() {
