@@ -2,7 +2,7 @@
 
 ## In parole semplici
 
-La nuova app (PolarPAP 2.0) fa quello che serve di PolarPAP, salvo le esclusioni scelte dal proprietario. Prima di passare mancano una notte vera registrata con la nuova app e la prova di copia e incolla. Il passaggio lo decide il proprietario.
+La nuova app (PolarPAP 2.0) copre le funzioni principali di PolarPAP. Prima di passare il proprietario deve decidere su alcune differenze, registrare una notte vera e provare copia e incolla. Il passaggio lo decide il proprietario.
 
 Il confronto è stato fatto il 2026-12-29 leggendo il codice delle due app (`Sources/` e `app/`), non usandole con la fascia. "Coperta" vuol dire che la funzione c'è nel codice della nuova app, non che sia stata provata in una notte vera.
 
@@ -17,7 +17,7 @@ Il confronto è stato fatto il 2026-12-29 leggendo il codice delle due app (`Sou
 | Avvio e stop, durata trascorsa, scelta della cartella | Coperta |
 | File `schema_version` 1: ECG, battito, R-R, HRV, eventi, orologio | Coperta. Il confronto automatico con i file prodotti dal codice Swift passa |
 | Mac tenuto sveglio, conferma in uscita a registrazione in corso | Coperta |
-| Eventi recenti | Coperta, in tabella |
+| Eventi recenti | Diversa, da decidere (punto 1) |
 | Accesso alla cartella dal Finder | Coperta, con "Mostra nella cartella" |
 
 ## Consultazione
@@ -28,18 +28,18 @@ Il confronto è stato fatto il 2026-12-29 leggendo il codice delle due app (`Sou
 | Elenco con inizio, durata e stato | Coperta |
 | Battito medio, interruzioni e tempo totale | Coperta, nella sessione aperta |
 | Grafici di ECG, R-R, battito e HRV, grezza o filtrata | Coperta |
-| Zoom trascinando, durate fisse, avanti e indietro, ritorno alla notte intera | Coperta. Il cursore di posizione e il menu del tasto destro sono sostituiti da Maiusc e trascinamento, "Annulla zoom" ed Esc |
+| Zoom trascinando, durate fisse, avanti e indietro, ritorno alla notte intera | Diversa per scelta (PP-25): vista minima di 10 secondi, in PolarPAP di 1 secondo. Il cursore di posizione e il menu del tasto destro sono sostituiti da Maiusc e trascinamento, "Annulla zoom" ed Esc |
 | Campioni ECG originali fino a 30 secondi | Coperta |
 | Finestre HRV con copertura e R-R segnalati | Coperta. I quattro valori in evidenza sono sostituiti dalla tabella e dal cursore |
-| Eventi della sessione | Coperta, in "Eventi, annotazioni e anomalie" |
+| Eventi della sessione | Diversa, da decidere (punto 1) |
 
 ## Orario
 
 | Funzione di PolarPAP | PolarPAP 2.0 |
 |---|---|
 | Copia con orario spostato di una sessione salvata | Diversa per scelta (PP-25): "Esporta" crea un pacchetto ZIP con lo scarto applicato, non una cartella |
-| Anteprima di inizio e fine | Coperta |
-| Filtro facoltativo degli R-R che tornano indietro | Coperta, in "Esporta" |
+| Anteprima di inizio e fine | Coperta in parte, da decidere (punto 2) |
+| Filtro facoltativo degli R-R che tornano indietro | Coperta, nel riquadro "Shift"; si applica con "Esporta" |
 | Originale invariato | Coperta |
 
 La nuova app sa anche creare la copia in una cartella `_shifted` allo stop della registrazione, con lo scarto impostato prima.
@@ -55,13 +55,34 @@ Decise il 2026-12-29.
 | Battito medio e numero di file nelle righe dell'elenco | Battito medio nella sessione aperta |
 | Cmd+R per avviare e fermare la registrazione | I pulsanti. In PolarPAP Cmd+R ferma la registrazione senza chiedere conferma |
 
-Non è una funzione per chi usa l'app, e non è stata riportata, l'opzione di riga di comando `--hardware-test`, usata per provare PolarPAP con la fascia.
+## Differenze da decidere
+
+Trovate dalla revisione, non ancora approvate né escluse.
+
+1. **Eventi tecnici**
+   In parole semplici: quando qualcosa va storto, la nuova app spesso non dice che cosa.
+   Firmware, ECG o battito mancanti, riconnessione richiesta, errori Bluetooth, cambio dell'ora del Mac e riallineamento degli R-R compaiono come "Avviso tecnico", senza dettaglio. Anche il motivo di una disconnessione non si vede. Nei file della sessione i dati restano.
+
+2. **Anteprima dello Shift**
+   In parole semplici: si vede la nuova ora ma non il giorno.
+   PolarPAP mostra data e ora, originali e spostate, affiancate. La nuova app mostra solo l'ora di "Nuovo inizio" e "Nuova fine": uno scarto che passa la mezzanotte non si nota.
+
+3. **Differenze minori**
+   In parole semplici: mancano alcune informazioni secondarie.
+   - Nome della fascia nelle righe dell'elenco (c'è nella sessione aperta).
+   - Pulsante per aggiornare l'elenco (si aggiorna rientrando in Consultazione).
+   - Numero di R-R e di letture del battito sopra i grafici.
+   - Ora di fine nella testata della sessione.
+
+4. **Opzione `--hardware-test`**
+   In parole semplici: un comando per provare PolarPAP con la fascia, non riportato.
+   Si usa da riga di comando, non dall'interfaccia.
 
 ## Da provare prima del passaggio
 
 1. **Copia e incolla**
    In parole semplici: nei campi di testo potrebbero non funzionare.
-   La nuova app non ha il menu Modifica di macOS (`app/src-tauri/src/main.rs`), che di norma attiva Cmd+C, Cmd+V e Cmd+A. È un sospetto dal codice, non provato. Prova: con una sessione aperta, "Annota", scrivi nel campo "Nota", copia e incolla.
+   La nuova app non ha il menu Modifica di macOS (`app/src-tauri/src/main.rs`), che di norma attiva Cmd+C, Cmd+V e Cmd+A. È un sospetto dal codice, non provato. Prova: con una sessione aperta, "Annota", scrivi nel campo "Nota", copia e incolla. Prova anche a selezionare e copiare un messaggio di errore e il dettaglio di un evento, che in PolarPAP si possono copiare.
 
 2. **Notte vera**
    In parole semplici: una notte registrata con la nuova app, controllata e letta da Sleep Guardian.
@@ -73,4 +94,4 @@ Non è una funzione per chi usa l'app, e non è stata riportata, l'opzione di ri
 
 ## Il passaggio
 
-Lo decide il proprietario dopo le due prove. La rimozione dell'app Swift non fa parte di questo ticket: `Tests/golden.command` usa il suo codice per produrre i file di riferimento, e `build.command`, `test.command` e `benchmark.command` la compilano o la misurano.
+Lo decide il proprietario dopo le decisioni e le due prove. La rimozione dell'app Swift non fa parte di questo ticket: `Tests/golden.command` usa il suo codice per produrre i file di riferimento, e `build.command`, `test.command` e `benchmark.command` la compilano o la misurano.
