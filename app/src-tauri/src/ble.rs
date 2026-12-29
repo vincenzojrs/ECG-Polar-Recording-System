@@ -14,7 +14,7 @@ use polarpap::pmd::{Pmd, STOP_ECG};
 use polarpap::quality::Reason;
 use polarpap::recorder::{Action, Recorder};
 use polarpap::session::SessionInfo;
-use polarpap::shift::{Copies, CopyState};
+use polarpap::shift::{Copies, CopyState, Progress};
 use polarpap::signal::{EcgFrame, HrPacket};
 use polarpap::system::{wall_ns, Clock};
 use serde::Serialize;
@@ -619,6 +619,35 @@ impl App {
     /// La registrazione in corso, chiudendosi, creerà una copia.
     pub fn will_copy(&self) -> bool {
         self.lock().offset_ns != 0
+    }
+
+    /// La copia dell'area Shift. Il blocco si tiene fino all'avvio, così nel frattempo
+    /// non parte una registrazione.
+    pub fn create_shift_copy(
+        &self,
+        source: PathBuf,
+        offset_ns: i64,
+        drop_backward_rr: bool,
+    ) -> Result<(), String> {
+        let inner = self.lock();
+        if inner.recorder.recording() {
+            return Err("Durante una registrazione non si creano copie.".into());
+        }
+        if !self
+            .copies
+            .start_manual(source, offset_ns, drop_backward_rr)
+        {
+            return Err("Una copia è già in corso.".into());
+        }
+        Ok(())
+    }
+
+    pub fn shift_progress(&self) -> Option<Progress> {
+        self.copies.manual()
+    }
+
+    pub fn shift_folder(&self) -> Option<PathBuf> {
+        self.copies.manual_folder()
     }
 
     /// Prima di uscire: chiude la sessione e aspetta le copie. `false` se qualcosa
@@ -1331,6 +1360,7 @@ async fn stream(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use polarpap::shift::ManualState;
     use std::path::Path;
 
     struct TempDir(PathBuf);
@@ -1490,6 +1520,25 @@ mod tests {
         assert_eq!(app.reveal_path("originale"), Some(session));
         assert_eq!(app.reveal_path("copia"), Some(copy));
         assert_eq!(app.reveal_path("/etc"), None);
+    }
+
+    #[test]
+    fn in_registrazione_non_si_creano_copie() {
+        let temp = TempDir::new();
+        let app = ready_app(&temp);
+        app.start_recording(0).unwrap();
+        let session = open_session(&temp.0);
+        assert!(app
+            .create_shift_copy(session.clone(), 1_000_000_000, false)
+            .is_err());
+        assert!(app.shift_progress().is_none());
+        app.stop_recording();
+        app.create_shift_copy(session, 1_000_000_000, false)
+            .unwrap();
+        // L'uscita aspetta anche questa copia.
+        assert!(app.quit());
+        assert_eq!(app.shift_progress().unwrap().stato, ManualState::Creata);
+        assert!(app.shift_folder().is_some());
     }
 
     fn title(app: &App) -> &'static str {

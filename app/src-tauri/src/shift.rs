@@ -6,10 +6,12 @@
 use crate::session::utc;
 use jiff::tz::TimeZone;
 use jiff::Timestamp;
+use serde::Serialize;
 use serde_json::Value;
 use std::fs::{self, File};
 use std::io::{self, BufReader, BufWriter, Read, Write as _};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::thread::JoinHandle;
 
@@ -384,6 +386,39 @@ pub struct Copies {
     failures: Arc<Mutex<Vec<CopyFailure>>>,
 }
 
+/// La copia chiesta dall'area Shift: sta a parte da quelle dello stop.
+struct Manual {
+    number: u64,
+    source: PathBuf,
+    filtered: bool,
+    percent: AtomicU8,
+    result: OnceLock<io::Result<Created>>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ManualState {
+    InCorso,
+    Creata,
+    Fallita,
+}
+
+/// L'ultima copia chiesta dall'area Shift, come la mostra la pagina.
+#[derive(Clone, Debug, Serialize)]
+pub struct Progress {
+    /// Cambia a ogni copia.
+    pub numero: u64,
+    /// La cartella di partenza, come `Anteprima::chiave`.
+    pub chiave: String,
+    pub stato: ManualState,
+    pub percentuale: u8,
+    /// Il nome della cartella creata.
+    pub cartella: Option<String>,
+    /// Solo con il filtro R-R.
+    pub rr_esclusi: Option<u64>,
+    pub motivo: Option<String>,
+}
+
 /// Una copia non riuscita, con il nome della cartella di partenza.
 #[derive(Clone, Debug, PartialEq)]
 pub struct CopyFailure {
@@ -395,6 +430,7 @@ pub struct CopyFailure {
 struct Running {
     threads: Vec<JoinHandle<()>>,
     last: Option<Arc<OnceLock<io::Result<PathBuf>>>>,
+    manual: Option<Arc<Manual>>,
 }
 
 impl Copies {
@@ -418,7 +454,7 @@ impl Copies {
                 let mut failures = failures.lock().unwrap_or_else(|e| e.into_inner());
                 failures.push(CopyFailure {
                     session: session.to_string_lossy().into_owned(),
-                    reason: failure_reason(error, source.join(ANNOTATIONS).exists()),
+                    reason: message(error),
                 });
             }
             let _ = slot.set(copy);
@@ -435,6 +471,70 @@ impl Copies {
             Some(Some(Ok(folder))) => CopyState::Done(folder.clone()),
             Some(Some(Err(error))) => CopyState::Failed(message(error)),
         }
+    }
+
+    /// Avvia la copia dell'area Shift; `false` se ne è già in corso una.
+    pub fn start_manual(&self, source: PathBuf, offset_ns: i64, drop_backward_rr: bool) -> bool {
+        let mut running = self.lock();
+        let previous = running.manual.as_ref();
+        if previous.is_some_and(|m| m.result.get().is_none()) {
+            return false;
+        }
+        let manual = Arc::new(Manual {
+            number: previous.map_or(1, |m| m.number + 1),
+            source,
+            filtered: drop_backward_rr,
+            percent: AtomicU8::new(0),
+            result: OnceLock::new(),
+        });
+        let job = manual.clone();
+        running.threads.push(std::thread::spawn(move || {
+            let made = create_copy(&job.source, offset_ns, job.filtered, &|done, total| {
+                let percent = done.saturating_mul(100) / total.max(1);
+                job.percent.store(percent.min(100) as u8, Ordering::Relaxed);
+            });
+            let _ = job.result.set(made);
+        }));
+        running.manual = Some(manual);
+        true
+    }
+
+    pub fn manual(&self) -> Option<Progress> {
+        let manual = self.lock().manual.clone()?;
+        let mut progress = Progress {
+            numero: manual.number,
+            chiave: manual.source.display().to_string(),
+            stato: ManualState::InCorso,
+            percentuale: manual.percent.load(Ordering::Relaxed),
+            cartella: None,
+            rr_esclusi: None,
+            motivo: None,
+        };
+        match manual.result.get() {
+            None => {}
+            Some(Ok(made)) => {
+                progress.stato = ManualState::Creata;
+                let name = made.folder.file_name().unwrap_or_default();
+                progress.cartella = Some(name.to_string_lossy().into_owned());
+                progress.rr_esclusi = manual.filtered.then_some(made.dropped_rr);
+            }
+            Some(Err(error)) => {
+                progress.stato = ManualState::Fallita;
+                progress.motivo = Some(if error.kind() == io::ErrorKind::StorageFull {
+                    "Spazio su disco insufficiente per la copia: liberalo e riprova.".into()
+                } else {
+                    error.to_string()
+                });
+            }
+        }
+        Some(progress)
+    }
+
+    /// La cartella creata dall'ultima copia dell'area Shift.
+    pub fn manual_folder(&self) -> Option<PathBuf> {
+        let manual = self.lock().manual.clone()?;
+        let made = manual.result.get()?.as_ref().ok()?;
+        Some(made.folder.clone())
     }
 
     /// Tutte le copie non riuscite dall'avvio dell'app.
@@ -456,19 +556,10 @@ impl Copies {
 /// Il testo a video di una copia fallita.
 fn message(error: &io::Error) -> String {
     if error.kind() == io::ErrorKind::StorageFull {
-        "Spazio su disco insufficiente per la copia: liberalo e creala con PolarPAP.".into()
+        "Spazio su disco insufficiente per la copia: liberalo e creala dall'area Shift.".into()
     } else {
         error.to_string()
     }
-}
-
-/// Il motivo in elenco: se rimanda a PolarPAP, avvisa di ciò che la sua copia non ha.
-fn failure_reason(error: &io::Error, annotated: bool) -> String {
-    let mut reason = message(error);
-    if annotated && error.kind() == io::ErrorKind::StorageFull {
-        reason.push_str(" La copia fatta con PolarPAP non contiene le annotazioni.");
-    }
-    reason
 }
 
 #[cfg(test)]
@@ -484,17 +575,8 @@ mod tests {
         let full = io::Error::from(io::ErrorKind::StorageFull);
         assert_eq!(
             message(&full),
-            "Spazio su disco insufficiente per la copia: liberalo e creala con PolarPAP."
+            "Spazio su disco insufficiente per la copia: liberalo e creala dall'area Shift."
         );
         assert_eq!(message(&invalid("altro motivo")), "altro motivo");
-        assert_eq!(
-            failure_reason(&full, true),
-            "Spazio su disco insufficiente per la copia: liberalo e creala con PolarPAP. La copia fatta con PolarPAP non contiene le annotazioni."
-        );
-        assert_eq!(failure_reason(&full, false), message(&full));
-        assert_eq!(
-            failure_reason(&invalid("altro motivo"), true),
-            "altro motivo"
-        );
     }
 }

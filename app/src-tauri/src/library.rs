@@ -188,6 +188,11 @@ impl Library {
         inner.night = None;
     }
 
+    /// La sessione aperta, per l'area Shift.
+    pub fn opened(&self) -> Option<Summary> {
+        self.night().map(|night| night.summary.clone())
+    }
+
     /// La cartella o l'archivio ZIP della sessione aperta.
     pub fn reveal_path(&self) -> Option<PathBuf> {
         match &self.night()?.summary.source {
