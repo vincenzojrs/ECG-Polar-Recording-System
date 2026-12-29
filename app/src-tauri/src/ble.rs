@@ -1017,19 +1017,27 @@ fn preparing() -> Status {
 struct End {
     screen: String,
     log: Option<&'static str>,
+    /// Il motivo scritto nel `detail` di `disconnected`.
+    reason: &'static str,
 }
 
 impl End {
-    fn new(screen: impl Into<String>, log: Option<&'static str>) -> Self {
+    fn new(screen: impl Into<String>, log: &'static str) -> Self {
         Self {
             screen: screen.into(),
-            log,
+            log: Some(log),
+            reason: log,
         }
     }
 }
 
-fn lost_link(screen: &str) -> End {
-    End::new(screen, None)
+/// Fine senza riga di errore: solo il motivo della disconnessione.
+fn lost_link(screen: &str, reason: &'static str) -> End {
+    End {
+        screen: screen.into(),
+        log: None,
+        reason,
+    }
 }
 
 impl App {
@@ -1040,7 +1048,7 @@ impl App {
                 inner.recorder.error(now, detail);
             }
             if inner.recorder.is_connected() {
-                inner.recorder.disconnected(now, "Disconnected");
+                inner.recorder.disconnected(now, end.reason);
             }
             let fasce = std::mem::take(&mut inner.view.fasce);
             inner.view = View::new(status(
@@ -1126,14 +1134,17 @@ async fn attempt(
         Err(problem) => {
             // Stato 4 di CoreBluetooth: spento. Una riga sola finché resta spento.
             if problem.titolo != bluetooth_off().titolo {
-                return Err(lost_link(&problem.testo));
+                return Err(lost_link(&problem.testo, "Disconnected"));
             }
             if !radio.off_logged {
                 radio.off_logged = true;
                 let now = app.clock.now();
                 app.update(generation, |inner| inner.recorder.bluetooth_state(now, 4));
             }
-            return Err(lost_link("Bluetooth spento: accendilo."));
+            return Err(lost_link(
+                "Bluetooth spento: accendilo.",
+                "Bluetooth turned off",
+            ));
         }
     };
     radio.off_logged = false;
@@ -1155,14 +1166,14 @@ async fn close(peripheral: &Peripheral, link: &Link) {
 fn ble_error(_: btleplug::Error) -> End {
     End::new(
         "Errore di comunicazione con la fascia.",
-        Some("Bluetooth communication error"),
+        "Bluetooth communication error",
     )
 }
 
 fn command_timeout() -> End {
     End::new(
         "Il comando ECG non ha avuto risposta.",
-        Some("Polar measurement command timed out. Disconnect and retry."),
+        "Polar measurement command timed out. Disconnect and retry.",
     )
 }
 
@@ -1204,7 +1215,7 @@ async fn stream(
         let (Some(control), Some(data)) = (in_pmd(PMD_CONTROL), in_pmd(PMD_DATA)) else {
             return Err(End::new(
                 "Servizio ECG Polar assente. Controlla che sia un H10 con firmware aggiornato.",
-                Some("Polar ECG service missing. Check that this is an H10 with current firmware."),
+                "Polar ECG service missing. Check that this is an H10 with current firmware.",
             ));
         };
         // Le letture vengono prima delle notifiche, che così non aspettano in coda.
@@ -1239,7 +1250,7 @@ async fn stream(
     let (control, mut notifications) = timeout(SETUP_TIME, setup).await.map_err(|_| {
         End::new(
             "Preparazione della fascia non completata in tempo.",
-            Some("Connection setup timed out; retrying."),
+            "Connection setup timed out; retrying.",
         )
     })??;
 
@@ -1251,12 +1262,18 @@ async fn stream(
             notification = notifications.next() => {
                 // L'ora è quella di arrivo, segnata da `Arrivals`.
                 let Some((now, n)) = notification else {
-                    return Err(lost_link("La fascia ha smesso di inviare dati."));
+                    return Err(lost_link(
+                        "La fascia ha smesso di inviare dati.",
+                        "The strap stopped sending data",
+                    ));
                 };
                 let uuid = n.uuid.as_u128();
                 if uuid == PMD_CONTROL {
                     let response = link.pmd.response(&n.value).map_err(|reason| {
-                        End::new(reason, Some("Polar ECG command rejected. Close other sensor apps and reconnect."))
+                        End::new(
+                            reason,
+                            "Polar ECG command rejected. Close other sensor apps and reconnect.",
+                        )
                     })?;
                     if let Some(next) = response {
                         command(peripheral, &control, next).await?;
@@ -1315,24 +1332,30 @@ async fn stream(
             }
             event = events.next() => match event {
                 Some(CentralEvent::DeviceDisconnected(id)) if id == peripheral.id() => {
-                    return Err(lost_link("La fascia si è disconnessa."));
+                    return Err(lost_link("La fascia si è disconnessa.", "The strap disconnected"));
                 }
                 // Su macOS btleplug segnala la disconnessione prima dello spegnimento.
                 #[cfg(target_os = "windows")]
                 Some(CentralEvent::StateUpdate(CentralState::PoweredOff)) => {
                     let now = app.clock.now();
                     app.update(generation, |inner| inner.recorder.bluetooth_state(now, 4));
-                    return Err(lost_link("Il Bluetooth è stato spento."));
+                    return Err(lost_link("Il Bluetooth è stato spento.", "Bluetooth turned off"));
                 }
                 Some(_) => {}
-                None => return Err(lost_link("Il Bluetooth non è più disponibile.")),
+                None => return Err(lost_link(
+                    "Il Bluetooth non è più disponibile.",
+                    "Bluetooth is no longer available",
+                )),
             },
             _ = tick.tick() => {
                 if link.pmd.pending().is_some() && command_sent.elapsed() > COMMAND_TIME {
                     return Err(command_timeout());
                 }
                 if app.lock().reconnect {
-                    return Err(lost_link("La fascia ha smesso di inviare dati utili."));
+                    return Err(lost_link(
+                        "La fascia ha smesso di inviare dati utili.",
+                        "No usable data, reconnecting",
+                    ));
                 }
                 if last_ecg.is_some_and(|t| t.elapsed() > ECG_GAP) {
                     app.update(generation, |inner| {
@@ -1579,14 +1602,20 @@ mod tests {
         let temp = TempDir::new();
         let app = ready_app(&temp);
         let generation = app.lock().generation;
-        app.lost(generation, lost_link("La fascia si è disconnessa."));
+        app.lost(
+            generation,
+            lost_link("La fascia si è disconnessa.", "The strap disconnected"),
+        );
         assert_eq!(title(&app), "Riconnessione");
         assert_eq!(app.snapshot().view.collegamento, Phase::Riconnessione);
 
         let app = ready_app(&temp);
         app.start_recording(0).unwrap();
         let generation = app.lock().generation;
-        app.lost(generation, lost_link("La fascia si è disconnessa."));
+        app.lost(
+            generation,
+            lost_link("La fascia si è disconnessa.", "The strap disconnected"),
+        );
         let shown = app.snapshot();
         assert_eq!(
             shown.view.stato.titolo,
@@ -1599,6 +1628,28 @@ mod tests {
             .contains("La registrazione continua."));
         app.stop_recording();
         assert_eq!(title(&app), "Riconnessione");
+    }
+
+    #[test]
+    fn il_collegamento_perso_scrive_il_motivo() {
+        let temp = TempDir::new();
+        let app = ready_app(&temp);
+        app.start_recording(0).unwrap();
+        let session = open_session(&temp.0);
+        let generation = app.lock().generation;
+        app.lost(
+            generation,
+            lost_link("La fascia si è disconnessa.", "The strap disconnected"),
+        );
+        let shown = app.snapshot().registrazione.eventi;
+        assert_eq!(shown[0].nome, "disconnected");
+        assert_eq!(shown[0].dettaglio, "La fascia si è disconnessa");
+        app.stop_recording();
+        let events = std::fs::read_to_string(session.join("000_events.csv")).unwrap();
+        assert!(
+            events.contains(",\"disconnected\",\"The strap disconnected\"\n"),
+            "{events}"
+        );
     }
 
     #[test]
@@ -1676,7 +1727,10 @@ mod tests {
             dbm: Some(-58),
         });
         let generation = app.lock().generation;
-        app.lost(generation, lost_link("La fascia si è disconnessa."));
+        app.lost(
+            generation,
+            lost_link("La fascia si è disconnessa.", "The strap disconnected"),
+        );
         let view = app.snapshot();
         assert_eq!(view.view.fasce.len(), 1);
         assert_eq!(view.view.fasce[0].nome, "Polar H10 SINTETICA");
