@@ -4,7 +4,7 @@
 use crate::anomalies::{find, Signal};
 use crate::extract;
 use crate::log::{self, Registro};
-use crate::night::{note_id, stamps, Night, Note};
+use crate::night::{note_id, Night, Note};
 use crate::package;
 use crate::session::{annotation_row, write_annotations, write_anomalies};
 use crate::sessions::{is_zip, scan, State, Summary};
@@ -26,7 +26,6 @@ const NOISE_NOT_SAVED: &str = "Non riesco a scrivere annotations.csv: il rumore 
 const DECISION_NOT_SAVED: &str = "Non riesco a scrivere annotations.csv: la decisione non è stata salvata. Controlla spazio e permessi, poi riprova.";
 const DISCARD_NOT_SAVED: &str = "Non riesco a scrivere anomalies.csv: la decisione non è stata salvata. Controlla spazio e permessi, poi riprova.";
 const CHANGED: &str = "La sessione aperta è cambiata: nessuna modifica.";
-const ARCHIVE_CHANGED: &str = "L'archivio ZIP è cambiato o non c'è più: riapri la sessione.";
 
 /// Ciò che si fa di una proposta.
 #[derive(Clone, Copy, Debug, Deserialize)]
@@ -45,6 +44,12 @@ pub struct Request {
     pub medie: Option<Averages>,
     pub scarto_s: i64,
     pub filtro: bool,
+}
+
+/// Un'estrazione chiesta e non ancora fatta.
+pub struct Extraction {
+    order: u64,
+    night: Arc<Night>,
 }
 
 #[derive(Default)]
@@ -171,19 +176,38 @@ impl Library {
 
     /// Estrae in `parent` la sessione `chiave`, aperta da ZIP, e apre la cartella nata.
     /// Se intanto è arrivato un altro comando, la cartella resta ma non si apre.
-    pub fn extract(&self, chiave: &str, parent: &Path) -> Result<Detail, String> {
-        let (order, night) = {
-            let inner = self.lock();
-            let night = inner.night.clone();
-            let night = night.filter(|n| view::key(&n.summary) == chiave);
-            (inner.opening, night.ok_or(CHANGED)?)
-        };
-        let source = &night.summary.source;
-        let names = source.names().map_err(|_| ARCHIVE_CHANGED)?;
-        if stamps(source, &names) != night.stamps {
-            return Err(ARCHIVE_CHANGED.into());
+    /// Fissa la sessione `chiave` e l'ordine dei comandi, prima di chiedere dove estrarre:
+    /// più sessioni di uno stesso ZIP hanno la stessa chiave.
+    pub fn begin_extract(&self, chiave: &str) -> Result<Extraction, String> {
+        let inner = self.lock();
+        let night = inner.night.clone();
+        let night = night.filter(|n| view::key(&n.summary) == chiave);
+        Ok(Extraction {
+            order: inner.opening,
+            night: night.ok_or(CHANGED)?,
+        })
+    }
+
+    /// Estrae in `parent` la sessione fissata, aperta da ZIP, e apre la cartella nata.
+    /// Un comando arrivato prima della copia la annulla; arrivato durante, la cartella
+    /// resta ma non si apre. `recording`: è in corso una registrazione.
+    pub fn extract(
+        &self,
+        pending: Extraction,
+        parent: &Path,
+        recording: bool,
+    ) -> Result<Detail, String> {
+        if recording {
+            return Err("Durante una registrazione non si estrae.".into());
         }
-        let folder = extract::extract(&night.summary, parent)?;
+        let Extraction { order, night } = pending;
+        if self.lock().opening != order {
+            return Err(SUPERSEDED.into());
+        }
+        if !extract::unchanged(&night) {
+            return Err(extract::ARCHIVE_CHANGED.into());
+        }
+        let folder = extract::extract(&night, parent, &|| {})?;
         let order = {
             let mut inner = self.lock();
             if inner.opening != order {

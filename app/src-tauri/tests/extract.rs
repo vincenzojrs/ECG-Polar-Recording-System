@@ -4,8 +4,10 @@ mod common;
 
 use common::{archive, corrupt_entry_payload, entries, session, TempDir, SECOND, START};
 use polarpap::extract::extract;
-use polarpap::library::Library;
+use polarpap::library::{Library, SUPERSEDED};
+use polarpap::night::Night;
 use polarpap::sessions::scan;
+use polarpap::view::Detail;
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -30,7 +32,18 @@ fn empty(parent: &Path, name: &str) -> PathBuf {
 
 /// Estrae la prima sessione dell'elenco di `zip`.
 fn first(zip: &Path, parent: &Path) -> Result<PathBuf, String> {
-    extract(&scan(zip, None).unwrap()[0], parent)
+    extract(&night(zip), parent, &|| {})
+}
+
+/// La notte della prima sessione dell'elenco di `zip`.
+fn night(zip: &Path) -> Night {
+    Night::load(scan(zip, None).unwrap().remove(0)).unwrap()
+}
+
+/// Sessione e scelta della cartella senza nulla in mezzo.
+fn extract_open(library: &Library, chiave: &str, parent: &Path) -> Result<Detail, String> {
+    let pending = library.begin_extract(chiave)?;
+    library.extract(pending, parent, false)
 }
 
 fn nothing(folder: &Path) -> bool {
@@ -153,7 +166,7 @@ fn dopo_l_estrazione_si_annota() {
     let library = Library::default();
     let before = library.open_path(&zip).unwrap();
 
-    let after = library.extract(&before.chiave, &parent).unwrap();
+    let after = extract_open(&library, &before.chiave, &parent).unwrap();
 
     assert_eq!(after.chiave, parent.join("notte").display().to_string());
     assert_eq!(after.non_annotabile, None);
@@ -180,11 +193,11 @@ fn archivio_cambiato_non_si_estrae() {
     let mut all = entries(&folder, "notte/");
     all.push(("notte/altro.txt".into(), b"nuovo".to_vec()));
     archive(&zip, &all);
-    let changed = library.extract(&detail.chiave, &parent);
+    let changed = extract_open(&library, &detail.chiave, &parent);
     assert_eq!(changed.err().as_deref(), Some(reason));
 
     fs::remove_file(&zip).unwrap();
-    let gone = library.extract(&detail.chiave, &parent);
+    let gone = extract_open(&library, &detail.chiave, &parent);
     assert_eq!(gone.err().as_deref(), Some(reason));
     assert!(nothing(&parent));
 }
@@ -199,11 +212,77 @@ fn chiave_superata() {
     let detail = library.open_path(&zip).unwrap();
     library.close();
 
-    let refused = library.extract(&detail.chiave, &parent);
+    let refused = extract_open(&library, &detail.chiave, &parent);
 
     assert_eq!(
         refused.err().as_deref(),
         Some("La sessione aperta è cambiata: nessuna modifica.")
+    );
+    assert!(nothing(&parent));
+}
+
+#[test]
+fn archivio_sostituito_durante_la_copia() {
+    let temp = TempDir::new();
+    let folder = session(&temp.0, START);
+    let zip = archive(&temp.0.join("notte.zip"), &entries(&folder, "notte/"));
+    let night = night(&zip);
+    let parent = empty(&temp.0, "fuori");
+    // Stessi nomi, altro contenuto: ogni voce resta leggibile e con il CRC giusto.
+    let mut other = entries(&folder, "notte/");
+    for (_, data) in other.iter_mut().filter(|e| e.0.ends_with(".csv")) {
+        data.extend_from_slice(b"altro\n");
+    }
+
+    let made = extract(&night, &parent, &|| {
+        archive(&zip, &other);
+    });
+
+    assert_eq!(
+        made.unwrap_err(),
+        "L'archivio ZIP è cambiato o non c'è più: riapri la sessione."
+    );
+    assert!(nothing(&parent));
+}
+
+#[test]
+fn altra_sessione_aperta_durante_la_scelta() {
+    let temp = TempDir::new();
+    let old = session(&temp.0, START);
+    let new = session(&temp.0, START + 7200 * SECOND);
+    let mut all = entries(&old, "vecchia/");
+    all.extend(entries(&new, "nuova/"));
+    let zip = archive(&temp.0.join("archivio.zip"), &all);
+    let parent = empty(&temp.0, "fuori");
+    let library = Library::default();
+    let rows = library.list(&zip, None).unwrap().sessioni;
+    let first = library.open(rows[0].id).unwrap();
+
+    let pending = library.begin_extract(&first.chiave).unwrap();
+    // La finestra di scelta è aperta: stesso archivio, quindi stessa chiave.
+    let second = library.open(rows[1].id).unwrap();
+    assert_eq!(second.chiave, first.chiave);
+    let refused = library.extract(pending, &parent, false);
+
+    assert_eq!(refused.err().as_deref(), Some(SUPERSEDED));
+    assert!(nothing(&parent));
+}
+
+#[test]
+fn durante_una_registrazione_non_si_estrae() {
+    let temp = TempDir::new();
+    let folder = session(&temp.0, START);
+    let zip = archive(&temp.0.join("notte.zip"), &entries(&folder, "notte/"));
+    let parent = empty(&temp.0, "fuori");
+    let library = Library::default();
+    let detail = library.open_path(&zip).unwrap();
+
+    let pending = library.begin_extract(&detail.chiave).unwrap();
+    let refused = library.extract(pending, &parent, true);
+
+    assert_eq!(
+        refused.err().as_deref(),
+        Some("Durante una registrazione non si estrae.")
     );
     assert!(nothing(&parent));
 }

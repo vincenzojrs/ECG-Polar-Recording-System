@@ -360,6 +360,7 @@
   function renderDetail() {
     updateVisibility();
     extractButton.remove();
+    extractReason.remove();
     if (!sessionState) return;
 
     if (sessionState.loading) {
@@ -438,6 +439,7 @@
     // Il riquadro ZIP è il titolo del pannello oppure uno degli altri avvisi.
     if (d.titolo === ZIP_TITLE) $("cons-stato").querySelector(".comando").append(extractButton);
     else items[d.altri.findIndex((a) => a.titolo === ZIP_TITLE)]?.append(extractButton);
+    if (extractButton.parentNode) extractButton.after(extractReason);
 
     text($("cons-info-data"), d.data);
     $("cons-info-fascia-box").hidden = false;
@@ -668,10 +670,17 @@
   let extracting = false;
   const extractButton = document.createElement("button");
   extractButton.type = "button";
+  const extractReason = document.createElement("p");
+  extractReason.id = "cons-estrai-motivo";
+  extractReason.className = "soft";
+  extractButton.setAttribute("aria-describedby", extractReason.id);
 
   function renderExtract() {
-    extractButton.disabled = extracting;
+    const reason = registration?.attiva ? "Durante una registrazione non si estrae." : "";
+    extractButton.disabled = extracting || Boolean(reason);
     text(extractButton, extracting ? "Estrazione in corso..." : "Estrai in una cartella...");
+    hide(extractReason, !reason);
+    text(extractReason, reason);
   }
 
   async function extractSession() {
@@ -854,6 +863,7 @@
   function tick(view, pageError) {
     registration = view.registrazione;
     window.areaEsporta.recording(registration.attiva);
+    renderExtract();
     banner(view, pageError);
     if (liveCell) text(liveCell, liveText());
     // Avvio, stop e copia creata cambiano le cartelle: l'elenco si rilegge.

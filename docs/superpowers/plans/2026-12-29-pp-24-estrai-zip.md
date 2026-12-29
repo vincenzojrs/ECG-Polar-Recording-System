@@ -26,6 +26,7 @@
 - Alla fine resta aperta la stessa sessione, ora da cartella. L'elenco resta quello dello ZIP.
 - Durante l'estrazione il pulsante è disattivato e dice "Estrazione in corso...". Niente barra di avanzamento né annullamento.
 - Se intanto si apre o si chiude un'altra sessione, la cartella nasce lo stesso ma non si apre.
+- Durante una registrazione non si estrae, come per Esporta: pulsante disattivato con il motivo accanto (deciso dal proprietario in revisione).
 
 ## Review Focus
 
