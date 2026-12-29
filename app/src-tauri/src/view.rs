@@ -255,6 +255,8 @@ fn interruptions_text(count: usize) -> String {
 pub struct Detail {
     /// La cartella o l'archivio: la pagina la rimanda con ogni modifica.
     pub chiave: String,
+    /// Perché non si può annotare; `None` se si può.
+    pub non_annotabile: Option<&'static str>,
     /// Nome della cartella o dell'archivio.
     pub nome: String,
     pub giorno: String,
@@ -469,6 +471,21 @@ pub(crate) fn key(summary: &Summary) -> String {
     }
 }
 
+/// Perché le annotazioni di questa sessione non si possono scrivere.
+pub(crate) fn not_annotatable(night: &Night) -> Option<&'static str> {
+    let file = "annotations.csv";
+    let unreadable = night.unreadable.iter().any(|f| f == file);
+    if !matches!(night.summary.source, Source::Folder(_)) {
+        Some("Per annotare estrai prima l'archivio.")
+    } else if night.summary.state == State::Interrupted {
+        Some("Annotazioni non disponibili per una sessione interrotta.")
+    } else if unreadable || night.annotations_partial {
+        Some("annotations.csv non si può leggere: non lo sovrascrivo.")
+    } else {
+        None
+    }
+}
+
 /// La tabella delle annotazioni.
 pub(crate) fn notes(night: &Night) -> Vec<Annotazione> {
     let zone = &night.summary.zone;
@@ -589,6 +606,7 @@ pub fn detail(night: &Night) -> Detail {
         fascia: summary.device.clone(),
         eventi: events(night),
         chiave: key(summary),
+        non_annotabile: not_annotatable(night),
         annotazioni: notes(night),
         giorno: days(&zoned(zone, start), &zoned(zone, end)),
         data: zoned(zone, start).strftime("%d/%m/%Y").to_string(),

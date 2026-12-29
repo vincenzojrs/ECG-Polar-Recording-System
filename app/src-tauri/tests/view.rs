@@ -47,6 +47,7 @@ fn night(start: i64, end: i64) -> Night {
         events: Vec::new(),
         annotations: Vec::new(),
         annotations_file: None,
+        annotations_partial: false,
         unreadable: Vec::new(),
         last_ns: Some(end),
         lost: Vec::new(),
@@ -300,6 +301,7 @@ fn segni_di_interruzioni_e_annotazioni_nell_intervallo() {
         quality: "manual".into(),
         id: 0,
         segment: "1".into(),
+        row: String::new(),
     };
     night.annotations = vec![
         note(100, None, "manual", ""),
@@ -690,6 +692,7 @@ fn annotazioni_pronte_per_la_tabella() {
             quality: "manual".into(),
             id: 1,
             segment: "1".into(),
+            row: String::new(),
         },
         Note {
             start_ns: at("2026-01-15T23:40:00"),
@@ -699,6 +702,7 @@ fn annotazioni_pronte_per_la_tabella() {
             quality: "Automatico".into(),
             id: 2,
             segment: "1".into(),
+            row: String::new(),
         },
     ];
     let rows: Vec<_> = detail(&night)

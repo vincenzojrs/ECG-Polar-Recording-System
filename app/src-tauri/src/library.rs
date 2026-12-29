@@ -12,6 +12,10 @@ use std::sync::{Arc, Mutex, MutexGuard};
 /// Un comando successivo ha preso il posto di questo: non c'è nulla da mostrare.
 pub const SUPERSEDED: &str = "Richiesta superata da un comando successivo.";
 
+const NOT_SAVED: &str = "Non riesco a scrivere annotations.csv. La nota resta nel modulo: controlla spazio e permessi, poi riprova. I campioni non sono stati toccati.";
+const NOT_REMOVED: &str = "Non riesco a scrivere annotations.csv: l'annotazione non è stata rimossa. Controlla spazio e permessi, poi riprova.";
+const READ_ONLY: &str = "Questa annotazione non si può modificare.";
+
 #[derive(Default)]
 pub struct Library(
     Mutex<Inner>,
@@ -219,9 +223,12 @@ impl Library {
         if !matches!(tipo, "awakening" | "movement" | "manual") {
             return Err("Tipo di annotazione non valido.".into());
         }
-        self.annotate(chiave, |night, notes| {
+        self.annotate(chiave, NOT_SAVED, |night, notes| {
             let at = id.map(|id| position(notes, id)).transpose()?;
             let old = at.map(|at| &notes[at]);
+            if old.is_some_and(|n| n.quality != "manual") {
+                return Err(READ_ONLY.into());
+            }
             let (start_ns, end_ns) = view::note_times(night, old, inizio, fine)?;
             let segment = match old {
                 Some(old) if old.start_ns == start_ns => old.segment.clone(),
@@ -235,6 +242,7 @@ impl Library {
                 text: nota.into(),
                 quality: "manual".into(),
                 segment,
+                row: String::new(),
             };
             match at {
                 Some(at) => notes[at] = note,
@@ -246,8 +254,11 @@ impl Library {
     }
 
     pub fn remove_annotation(&self, chiave: &str, id: u64) -> Result<Vec<Annotazione>, String> {
-        self.annotate(chiave, |_, notes| {
+        self.annotate(chiave, NOT_REMOVED, |_, notes| {
             let at = position(notes, id)?;
+            if notes[at].quality != "manual" {
+                return Err(READ_ONLY.into());
+            }
             notes.remove(at);
             Ok(())
         })
@@ -258,23 +269,38 @@ impl Library {
     fn annotate(
         &self,
         chiave: &str,
+        failed: &str,
         change: impl FnOnce(&Night, &mut Vec<Note>) -> Result<(), String>,
     ) -> Result<Vec<Annotazione>, String> {
         let _one_at_a_time = self.1.lock().unwrap_or_else(|e| e.into_inner());
         let Some(night) = self.night().filter(|n| view::key(&n.summary) == chiave) else {
             return Err("La sessione aperta è cambiata: nessuna modifica.".into());
         };
+        if let Some(reason) = view::not_annotatable(&night) {
+            return Err(reason.into());
+        }
         let Source::Folder(folder) = &night.summary.source else {
-            return Err("Per annotare estrai prima l'archivio.".into());
+            return Err(failed.into());
         };
+        // Mai sopra a ciò che qualcun altro ha scritto nel frattempo.
+        let on_disk = match std::fs::read(folder.join("annotations.csv")) {
+            Ok(content) => Some(content),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+            Err(_) => return Err(failed.into()),
+        };
+        if on_disk != night.annotations_file {
+            return Err("annotations.csv è cambiato sul disco dopo l'apertura: non lo sovrascrivo. Riapri la sessione in Consultazione.".into());
+        }
         let mut notes = night.annotations.clone();
         change(&night, &mut notes)?;
-        let rows = notes.iter().map(|n| {
-            annotation_row(
+        // Le righe non toccate tornano com'erano.
+        let rows = notes.iter().map(|n| match n.row.as_str() {
+            "" => annotation_row(
                 n.start_ns, &n.kind, n.end_ns, &n.text, &n.quality, &n.segment,
-            )
+            ),
+            row => row.into(),
         });
-        let content = write_annotations(folder, rows).map_err(|e| e.to_string())?;
+        let content = write_annotations(folder, rows).map_err(|_| failed.to_string())?;
         let mut next = Night::clone(&night);
         next.annotations = notes;
         next.annotations_file = Some(content);

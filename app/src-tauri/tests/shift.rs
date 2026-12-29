@@ -2,7 +2,9 @@
 
 mod common;
 
-use common::{json, read, TempDir};
+use common::{info, json, read, TempDir};
+use polarpap::library::Library;
+use polarpap::session::SessionWriter;
 use polarpap::shift::{create_copy, create_shifted_copy, Copies, CopyState, ManualState};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -466,4 +468,42 @@ fn errori_di_sistema_in_italiano() {
         "Errore di sistema durante la copia: controlla il disco e la cartella, poi riprova."
     );
     assert_eq!(names(&temp.0), ["originale"]);
+}
+
+#[test]
+fn la_copia_contiene_le_note_scritte_dopo_la_registrazione() {
+    let temp = TempDir::new();
+    let start = 1_790_000_000_000_000_000;
+    let mut w = SessionWriter::new(&temp.0, start, "Polar H10 finta", &info()).unwrap();
+    w.finish(start + 3_600_000_000_000, "completed").unwrap();
+    let library = Library::default();
+    let detail = library.open_path(w.directory()).unwrap();
+    let note = "Tosse, \"forte\"";
+    library
+        .save_annotation(
+            &detail.chiave,
+            None,
+            &detail.inizio,
+            &detail.fine,
+            "awakening",
+            note,
+        )
+        .unwrap();
+
+    let copy = create_shifted_copy(w.directory(), 1_000_000_000).unwrap();
+    let moved = library.open_path(&copy).unwrap();
+    let row = &moved.annotazioni[0];
+    assert_eq!((&row.nota, row.modificabile), (&Some(note.into()), true));
+    assert_eq!(
+        (&row.inizio, row.fine.as_deref()),
+        (&moved.inizio, Some(moved.fine.as_str()))
+    );
+    assert_eq!(
+        read(&copy, "annotations.csv").lines().nth(1).unwrap(),
+        format!(
+            "{},awakening,{},\"Tosse, \"\"forte\"\"\",manual,1",
+            start + 1_000_000_000,
+            start + 3_601_000_000_000_i64
+        )
+    );
 }

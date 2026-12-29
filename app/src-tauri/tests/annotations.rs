@@ -210,3 +210,256 @@ fn ore_non_valide_fuori_dalla_notte_o_uguali_sono_rifiutate() {
         at("2026-01-16T00:01:00")
     )));
 }
+
+/// Nome e contenuto di ogni file.
+fn contents(folder: &Path) -> Vec<(String, Vec<u8>)> {
+    let mut files: Vec<_> = std::fs::read_dir(folder)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.is_file())
+        .map(|path| {
+            let name = path.file_name().unwrap().to_string_lossy().into_owned();
+            (name, std::fs::read(path).unwrap())
+        })
+        .collect();
+    files.sort();
+    files
+}
+
+/// Il motivo del rifiuto di una creazione e di una rimozione, senza file toccati.
+fn refused(library: &Library, folder: &Path, key: &str, id: u64) -> String {
+    let before = contents(folder);
+    let save = library.save_annotation(key, None, "23:00:00", "", "manual", "no");
+    let remove = library.remove_annotation(key, id);
+    assert_eq!(contents(folder), before);
+    let reason = save.err().expect("salvata");
+    assert!(remove.is_err());
+    reason
+}
+
+#[test]
+fn interrotta_e_file_illeggibile_non_si_annotano() {
+    let temp = TempDir::new();
+    let folder = session(&temp.0);
+    let json = read(&folder, "session.json").replace("\"completed\"", "\"recording\"");
+    std::fs::write(folder.join("session.json"), json).unwrap();
+    let (library, detail) = open(&folder);
+    let reason = "Annotazioni non disponibili per una sessione interrotta.";
+    assert_eq!(detail.non_annotabile, Some(reason));
+    assert_eq!(refused(&library, &folder, &detail.chiave, 1), reason);
+
+    // Intestazione diversa, riga incompleta in coda, virgolette aperte.
+    for content in [
+        "start_unix_ns,type,end_unix_ns,value,quality,segment,altro\n",
+        "start_unix_ns,type,end_unix_ns,value,quality,segment\n10,manual,,\"\",manual,1",
+        "start_unix_ns,type,end_unix_ns,value,quality,segment\n10,manual,,\"aperta,manual,1\n",
+        "rovinato\n",
+    ] {
+        let folder = session(&temp.0);
+        std::fs::write(folder.join("annotations.csv"), content).unwrap();
+        let (library, detail) = open(&folder);
+        let reason = "annotations.csv non si può leggere: non lo sovrascrivo.";
+        assert_eq!(detail.non_annotabile, Some(reason), "{content:?}");
+        assert_eq!(refused(&library, &folder, &detail.chiave, 1), reason);
+    }
+}
+
+#[test]
+fn una_sessione_chiusa_per_errore_di_scrittura_si_annota() {
+    let temp = TempDir::new();
+    let folder = session(&temp.0);
+    let json = read(&folder, "session.json").replace("\"completed\"", "\"write_error\"");
+    std::fs::write(folder.join("session.json"), json).unwrap();
+    let (library, detail) = open(&folder);
+    assert_eq!(detail.stato, "Chiusa per errore di scrittura");
+    assert_eq!(detail.non_annotabile, None);
+    library
+        .save_annotation(&detail.chiave, None, "23:00:00", "", "manual", "ok")
+        .unwrap();
+}
+
+#[test]
+fn file_cambiato_sul_disco_o_altra_sessione_rifiutati() {
+    let temp = TempDir::new();
+    let folder = session(&temp.0);
+    let other = session(&temp.0);
+    let (library, detail) = open(&folder);
+    let changed = "La sessione aperta è cambiata: nessuna modifica.";
+    let other_key = other.display().to_string();
+    assert_eq!(refused(&library, &folder, &other_key, 1), changed);
+    assert!(!other.join("annotations.csv").exists());
+
+    let on_disk = "annotations.csv è cambiato sul disco dopo l'apertura: non lo sovrascrivo. Riapri la sessione in Consultazione.";
+    // Comparso dopo l'apertura, poi cambiato dopo una scrittura, poi sparito.
+    std::fs::write(folder.join("annotations.csv"), HEADER).unwrap();
+    assert_eq!(refused(&library, &folder, &detail.chiave, 1), on_disk);
+    let (library, detail) = open(&folder);
+    let list = library
+        .save_annotation(&detail.chiave, None, "23:00:00", "", "manual", "a")
+        .unwrap();
+    let row = "10,manual,,\"altrove\",manual,1\n";
+    std::fs::write(folder.join("annotations.csv"), format!("{HEADER}{row}")).unwrap();
+    assert_eq!(
+        refused(&library, &folder, &detail.chiave, list[0].id),
+        on_disk
+    );
+    std::fs::remove_file(folder.join("annotations.csv")).unwrap();
+    assert_eq!(
+        refused(&library, &folder, &detail.chiave, list[0].id),
+        on_disk
+    );
+
+    library.close();
+    assert_eq!(
+        refused(&library, &folder, &detail.chiave, list[0].id),
+        changed
+    );
+}
+
+#[test]
+fn se_la_scrittura_fallisce_file_ed_elenco_restano_com_erano() {
+    let temp = TempDir::new();
+    let folder = session(&temp.0);
+    let (library, detail) = open(&folder);
+    let list = library
+        .save_annotation(&detail.chiave, None, "23:00:00", "", "manual", "a")
+        .unwrap();
+    let before = contents(&folder);
+    // Una cartella al posto del file temporaneo: non si può scrivere.
+    let blocker = folder.join(".annotations.csv.tmp");
+    std::fs::create_dir(&blocker).unwrap();
+    let save = library.save_annotation(
+        &detail.chiave,
+        Some(list[0].id),
+        "23:00:00",
+        "",
+        "manual",
+        "b",
+    );
+    assert_eq!(
+        save.err().as_deref(),
+        Some("Non riesco a scrivere annotations.csv. La nota resta nel modulo: controlla spazio e permessi, poi riprova. I campioni non sono stati toccati.")
+    );
+    assert_eq!(
+        library
+            .remove_annotation(&detail.chiave, list[0].id)
+            .err()
+            .as_deref(),
+        Some("Non riesco a scrivere annotations.csv: l'annotazione non è stata rimossa. Controlla spazio e permessi, poi riprova.")
+    );
+    assert_eq!(contents(&folder), before);
+
+    std::fs::remove_dir(&blocker).unwrap();
+    let list = library
+        .save_annotation(&detail.chiave, None, "23:30:00", "", "manual", "c")
+        .unwrap();
+    assert_eq!(
+        rows(&list),
+        [
+            ("23:00:00", None, "Nota", Some("a")),
+            ("23:30:00", None, "Nota", Some("c")),
+        ]
+    );
+}
+
+#[test]
+fn le_righe_non_manuali_non_si_modificano_e_restano_identiche() {
+    let temp = TempDir::new();
+    let folder = session(&temp.0);
+    let night = at("2026-01-16T02:34:00");
+    // Un tipo sconosciuto, un a capo tra virgolette, campi scritti in modo diverso dal nostro.
+    let automatic = [
+        format!(
+            "{night},noise,{},\"ECG rumoroso\",automatic,1",
+            night + SECOND
+        ),
+        format!(
+            "{},\"boh, nuovo\",,\"due\nrighe\",automatic,3",
+            night + 2 * SECOND
+        ),
+        format!("{},boh,,,\"automatic\",09", night + 3 * SECOND),
+    ];
+    std::fs::write(
+        folder.join("annotations.csv"),
+        format!(
+            "{HEADER}{}\r\n{}\n{}\n",
+            automatic[0], automatic[1], automatic[2]
+        ),
+    )
+    .unwrap();
+    let (library, detail) = open(&folder);
+    assert!(detail.annotazioni.iter().all(|a| !a.modificabile));
+    let id = detail.annotazioni[0].id;
+    assert_eq!(
+        refused_edit(&library, &detail, id),
+        "Questa annotazione non si può modificare."
+    );
+    assert!(library.remove_annotation(&detail.chiave, id).is_err());
+
+    library
+        .save_annotation(&detail.chiave, None, "23:00:00", "", "manual", "mia")
+        .unwrap();
+    assert_eq!(
+        read(&folder, "annotations.csv"),
+        format!(
+            "{HEADER}{},manual,,\"mia\",manual,2\n{}\n{}\n{}\n",
+            at("2026-01-15T23:00:00"),
+            automatic[0],
+            automatic[1],
+            automatic[2]
+        )
+    );
+}
+
+fn refused_edit(library: &Library, detail: &Detail, id: u64) -> String {
+    library
+        .save_annotation(&detail.chiave, Some(id), "23:00:00", "", "manual", "no")
+        .err()
+        .expect("modificata")
+}
+
+#[test]
+fn due_rimozioni_della_stessa_nota_ne_tolgono_una_sola() {
+    let temp = TempDir::new();
+    let folder = session(&temp.0);
+    let (library, detail) = open(&folder);
+    let save = || {
+        library
+            .save_annotation(&detail.chiave, None, "23:00:00", "", "manual", "uguale")
+            .unwrap()
+    };
+    let first = save()[0].id;
+    save();
+    library.remove_annotation(&detail.chiave, first).unwrap();
+    assert!(library.remove_annotation(&detail.chiave, first).is_err());
+    // L'identificativo non torna, nemmeno dopo aver tolto tutto e riaperto.
+    assert_eq!(open(&folder).1.annotazioni.len(), 1);
+    assert!(save().iter().all(|a| a.id != first));
+}
+
+#[test]
+fn gli_altri_file_della_sessione_restano_identici() {
+    let temp = TempDir::new();
+    let folder = session(&temp.0);
+    let before = contents(&folder);
+    let (library, detail) = open(&folder);
+    let list = library
+        .save_annotation(&detail.chiave, None, "23:00:00", "", "manual", "a")
+        .unwrap();
+    library
+        .save_annotation(
+            &detail.chiave,
+            Some(list[0].id),
+            "23:00:01",
+            "",
+            "movement",
+            "b",
+        )
+        .unwrap();
+    library
+        .remove_annotation(&detail.chiave, list[0].id)
+        .unwrap();
+    let mut after = contents(&folder);
+    after.retain(|(name, _)| name != "annotations.csv");
+    assert_eq!(after, before);
+}

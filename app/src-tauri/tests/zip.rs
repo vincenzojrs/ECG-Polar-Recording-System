@@ -335,3 +335,19 @@ fn campioni_da_zip_uguali_alla_cartella() {
     assert_eq!(fs::read(&zip).unwrap(), before);
     assert_eq!(fs::read_dir(&box_dir).unwrap().count(), 1);
 }
+
+#[test]
+fn da_zip_non_si_annota() {
+    let temp = TempDir::new();
+    let folder = session(&temp.0, START);
+    let zip = archive(&temp.0.join("notte.zip"), &entries(&folder, "notte/"));
+    let before = fs::read(&zip).unwrap();
+    let library = Library::default();
+    let detail = library.open_path(&zip).unwrap();
+    let reason = "Per annotare estrai prima l'archivio.";
+    assert_eq!(detail.non_annotabile, Some(reason));
+    let saved = library.save_annotation(&detail.chiave, None, "23:00:00", "", "manual", "no");
+    assert_eq!(saved.err().as_deref(), Some(reason));
+    assert!(library.remove_annotation(&detail.chiave, 1).is_err());
+    assert_eq!(fs::read(&zip).unwrap(), before);
+}
