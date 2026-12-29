@@ -2,6 +2,8 @@
 
 In parole semplici: un'app per computer che registra di notte il segnale del cuore da una fascia toracica e permette di rileggerlo il mattino. Serve disegnarne l'interfaccia definitiva partendo dal wireframe in scala di grigi, approvato il 27/12/2026 (`wireframe/index.html`, da aprire in un browser). Struttura, comandi e testi vengono da lì. Questo testo basta anche da solo.
 
+**Aggiornamento del 29/12/2026.** Le aree sono due: Registrazione e Consultazione. Postprocessing e Shift confluiscono in Consultazione e l'esportazione EDF+ esce dal prodotto. Per Registrazione restano i riquadri di prima. Per Consultazione vale il [prototipo](prototipo/README.md), che sostituisce i wireframe `Cons-*`, `Post-*` e `Shift-*`.
+
 ## 1. Cos'è e per chi
 
 - App desktop (Mac e Windows) con interfaccia web, in italiano. I dati restano sul computer.
@@ -14,7 +16,7 @@ In parole semplici: un'app per computer che registra di notte il segnale del cuo
 - **La sera:** si indossa la fascia, si collega, si controlla il segnale, si avvia e si va a letto. Serve capire in pochi secondi se tutto è a posto, anche con poca luce e a distanza.
 - **La notte:** nessuno guarda lo schermo. L'app tiene sveglio il computer, si ricollega da sola e non emette suoni.
 - **Il mattino:** si controlla com'è andata, si rilegge la notte, si annotano tratti, si crea la copia con l'orario corretto.
-- Finestra di riferimento: larghezza da 1120 a 1440 px e oltre. Niente layout per telefono.
+- Finestra di riferimento: larghezza da 1120 a 1440 px e oltre, minimo 900 px. Niente layout per telefono.
 
 ## 3. Glossario
 
@@ -31,21 +33,21 @@ In parole semplici: un'app per computer che registra di notte il segnale del cuo
 | Scarto | Differenza costante tra l'orologio del computer e quello del PAP, con segno. Proposta: + vuol dire che l'orologio del PAP è avanti rispetto al computer e la copia si sposta in avanti; - il contrario | durata con segno, per esempio +2 min 30 s |
 | Sessione | Una registrazione: una cartella `PolarPAP-<inizio UTC>-<6 caratteri>` (per esempio `PolarPAP-2026-01-15T21-15-00.000Z-000000`) con `session.json` e, per ogni ora, i file `000_ecg.csv`, `000_rr.csv`, `000_hr.csv`, `000_hrv.csv`, `000_events.csv`, `000_clock.csv` (poi `001_...`) | - |
 | Sessione interrotta | Registrazione mai chiusa, per esempio per un arresto forzato: i dati scritti restano leggibili | - |
-| EDF+ | Formato di file standard per scambiare segnali e annotazioni con altri programmi | - |
+| Pacchetto | File ZIP creato da "Esporta", da importare in Sleep Guardian: contiene in un solo file tutto ciò che si è scelto | - |
 | Sleep Guardian | Altro programma dello stesso utente che legge queste sessioni e le confronta con il PAP | - |
 
 **Come si scrivono i tempi.** Le ore del giorno sono in formato `hh:mm:ss` (per esempio 22:15:00). Le durate hanno sempre le unità (per esempio 6 min 12 s, 1 h 12 min 44 s), compresi conteggi e scarto. Così non si confondono.
 
 ## 4. Struttura
 
-Barra laterale con quattro voci, più il riquadro **Sessione aperta** (data, ora di inizio, stato, "Chiudi sessione"). La sessione aperta è una sola ed è condivisa da Consultazione, Postprocessing e Shift.
+Barra laterale con due voci, Registrazione e Consultazione, più il riquadro **Sessione aperta** (data, ora di inizio, stato, "Chiudi sessione"). La sessione aperta è una sola.
 
 Come si apre, si cambia e si chiude:
 
 - **Si apre** in Consultazione: "Apri" su una riga dell'elenco, oppure "Apri ZIP...". Anche "Apri in Consultazione", dopo la fine di una registrazione, apre la sessione appena chiusa. Una sessione in registrazione non si apre.
 - **Si cambia** aprendone un'altra. "Torna all'elenco" e "Apri cartella..." mostrano l'elenco e lasciano aperta la sessione corrente finché non se ne sceglie un'altra.
-- **Si chiude** con "Chiudi sessione" nella barra laterale: si torna all'elenco in Consultazione; Postprocessing e Shift mostrano "Nessuna sessione aperta".
-- Passando tra le aree la sessione resta la stessa.
+- **Si chiude** con "Chiudi sessione" nella barra laterale: si torna all'elenco in Consultazione.
+- Passando a Registrazione e tornando la sessione resta la stessa.
 
 Ogni schermata ha la stessa impostazione: in testa un pannello principale con titolo, spiegazione, un valore in evidenza (di solito la durata) e il comando principale; accanto, un riquadro con i comandi secondari; sotto, riquadri, grafici e tabelle. Con una sessione aperta, il giorno sta in testa al pannello principale (per esempio "15-16 gennaio 2026").
 
@@ -71,42 +73,92 @@ Sono vietati durante la registrazione: cambiare fascia, scollegare, cambiare car
 
 Deciso il 28/12/2026: la schermata ha gli stessi riquadri, nello stesso ordine, prima e durante la registrazione. Dove i wireframe `Reg-*.html` mostrano riquadri ridotti a una riga, nascosti o disposti in altro modo, sono superati.
 
-### 4.2 Consultazione (sola lettura)
+### 4.2 Consultazione
 
-Scopo: guardare le sessioni senza poterle modificare. Etichetta fissa **Sola lettura**: vale per quest'area, non per la sessione. La stessa sessione aperta si può poi annotare in Postprocessing o copiare in Shift.
+Scopo: rileggere una sessione, annotarla, decidere sulle anomalie, impostare lo scarto ed esportare. Tutto sta in una sola schermata. I campioni registrati non si modificano mai.
+
+**Aprire**
 
 - Si apre una cartella (di una sessione o che ne contiene) o un archivio ZIP.
 - Elenco: inizio, durata, stato (Completata, Interrotta, In registrazione), note (stop automatico, interruzioni, file illeggibile, da ZIP). La sessione in registrazione non si apre fino allo stop.
-- Dettaglio: inizio, durata, battito medio (bpm), numero di interruzioni, fuso orario, fascia. Due viste: Grafici, Eventi e annotazioni. Il riquadro Cartella ha "Mostra nella cartella", per vedere i file nel sistema.
-- Grafici: Battito (bpm), R-R (ms), HRV (ms, %), ECG (mV). Intervallo: tutta la notte, 1 ora, 5 minuti, 30 secondi, 10 secondi; campi "Da" e "A" con Mostra, precedente, successivo, trascinamento per ingrandire. Sopra un'annotazione compare la sua nota; se manca, il tipo.
-- ECG: oltre 30 secondi è una **panoramica ridotta**, che non mostra con affidabilità i singoli battiti; fino a 30 secondi mostra i **campioni originali**. L'etichetta va sempre scritta.
-- HRV: scelta tra R-R filtrati (candidati) e R-R grezzi; tabella delle finestre con copertura, R-R segnalati, disponibilità dei valori.
-- Le annotazioni di una sessione salvata si leggono qui e si modificano solo in Postprocessing.
-- Una sessione da ZIP qui si consulta soltanto. Il comando "Estrai in una cartella..." non sta in Consultazione: sta in Postprocessing e in Shift, quando la sessione aperta viene da ZIP. Dopo l'estrazione resta aperta la stessa sessione.
 - Tempi attesi: grafici entro 2 secondi e una finestra di 30 secondi entro 500 ms, anche per una notte di circa 600 MB. Aprire l'elenco non rallenta una registrazione.
 
-### 4.3 Postprocessing
+**Dall'alto in basso**
 
-Scopo: lavorare sulla sessione aperta senza cambiare i campioni originali. Quattro strumenti.
+| Riquadro | Contenuto |
+|---|---|
+| Testata | Titolo dell'area e pulsante **Esporta**, azione principale |
+| Primo riquadro | Giorno, stato, durata, ora di inizio, "Torna all'elenco"; sotto, Sessione (data, fascia, fuso orario, stato) e Cartella (nome, "Apri cartella...", "Apri ZIP...", "Mostra nella cartella") |
+| Valori | Battito medio e Interruzioni (numero e tempo totale), due riquadri della stessa misura |
+| Shift | Espandibile. Verso, ore, minuti, secondi, nuovo inizio e nuova fine, filtro "Escludi gli R-R che tornano indietro nel tempo" |
+| Eventi, annotazioni e anomalie | Espandibile. Una sola tabella |
+| Zoom | Durate, "Annota", intervallo mostrato, Indietro, Avanti, "Annulla zoom" |
+| Grafici | Battito (bpm), R-R (ms), HRV (ms, %), ECG (mV), poi la tabella delle finestre HRV |
 
-- **Media mobile** su battito, R-R e HRV, con ampiezza scelta. L'originale resta visibile sotto la media; le interruzioni restano vuote. L'ECG non si smussa. Non modifica i file. Le ampiezze del wireframe (30 secondi, 1 minuto, 5 minuti; 3 o 5 finestre per HRV) sono esempi.
-- **Annotazioni** su un istante o un intervallo: creare (dal grafico o dal modulo), modificare, rimuovere con conferma. Campi a video: inizio, fine facoltativa, tipo, nota. Si salvano nel file `annotations.csv` della sessione. Deciso il 29/12/2026: i tipi sono Risveglio (`awakening`), Movimento (`movement`) e Nota (`manual`, che come origine si legge "Manuale"); si annota anche una sessione chiusa per errore di scrittura, non una interrotta né una da ZIP; con un modulo non salvato, chiudere la sessione o aprirne un'altra chiede conferma, mentre all'uscita dall'app il testo si perde; un clic sul grafico scrive l'inizio e svuota la fine, un trascinamento riempie entrambi.
-- **Anomalie** proposte su battito, R-R e HRV con la mediana mobile della stessa notte: ognuna si conferma o si scarta, le scartate non ricompaiono. La regola è sempre spiegata a video e non è una diagnosi. I tratti di rumore sono segnati in automatico, con etichetta "Automatico", distinti dalle conferme manuali. Deciso il 29/12/2026: battito almeno 15 bpm e R-R filtrati almeno il 25% dalla mediana dei 5 minuti attorno, RMSSD almeno il 50% dalla mediana di circa 1 ora (valori di partenza, non validati); le scartate stanno in `anomalies.csv` nella cartella della sessione; il rumore si scrive quando si apre lo strumento, con inizio e fine veri (`since_unix_ns`) e non quelli in cui l'app se ne è accorta, gli stessi che per ogni dato non valido escludono le proposte; conferma e scarto si possono annullare.
-- **Esportazione EDF+** di ECG e annotazioni in un file separato. A video: le interruzioni restano interruzioni; gli orari sono locali e il formato non ha un campo per il fuso; da una copia con scarto escono gli orari spostati.
+**Shift**
 
-### 4.4 Shift
+- Imposta lo scarto e basta: non crea copie da sé. Si applica quando si esporta.
+- Il testo accanto ai campi resta "+ : l'orologio del PAP è avanti rispetto al computer, la copia si sposta in avanti".
+- Uno scarto non valido si segnala nel riquadro e blocca l'esportazione.
+- Si spostano tutti gli orari assoluti e UTC, annotazioni comprese. Valori del segnale, tempo relativo della fascia e tempo monotono restano uguali. L'HRV resta calcolata sull'originale.
 
-Scopo: creare una copia di una sessione completata con l'orario corretto.
+**Eventi, annotazioni e anomalie**
 
-1. Sessione di partenza (cartella, stato, durata, fascia).
-2. Nuovo orario di inizio, formato `gg/mm/aaaa, hh:mm:ss`, fuso del computer.
-3. Anteprima prima di creare: inizio e fine originali e nuovi, scarto, nome della nuova cartella (`AAAA-MM-GG_hhmmss_shifted`).
-4. Filtro facoltativo "Escludi gli R-R che tornano indietro nel tempo".
-5. Crea copia.
+- Una sola tabella in ordine di tempo: ora, fine, voce, dettaglio, origine, azioni. Filtri con il numero di righe: Tutto, Eventi, Annotazioni, Anomalie, Scartate. "Tutto" non comprende le scartate.
+- Un clic sull'ora porta i grafici ai due minuti attorno. Non fissa il punto.
+- **Annotazioni**: su un istante o un intervallo. Campi: inizio, fine facoltativa, tipo, nota. Si modificano e si rimuovono, con conferma. Appena salvate compaiono nella tabella e sui grafici. Stanno in `annotations.csv`. Tipi: Risveglio (`awakening`), Movimento (`movement`), Nota (`manual`). Sopra un'annotazione compare la nota; se manca, il tipo. Si annota anche una sessione chiusa per errore di scrittura, non una interrotta né una da ZIP. Con un modulo non salvato, chiudere la sessione o aprirne un'altra chiede conferma; all'uscita dall'app il testo si perde.
+- **Anomalie**: proposte su battito, R-R e HRV con la mediana mobile della stessa notte. Ognuna si conferma o si scarta e la decisione si può annullare; le scartate non ricompaiono tra le proposte. La regola è sempre spiegata a video e non è una diagnosi. Soglie e file restano quelli decisi il 29/12/2026: battito almeno 15 bpm e R-R filtrati almeno il 25% dalla mediana dei 5 minuti attorno, RMSSD almeno il 50% dalla mediana di circa 1 ora (valori di partenza, non validati); le confermate vanno in `annotations.csv`, le scartate in `anomalies.csv`.
+- **Rumore**: segnato in automatico, con origine "Automatico" e gli orari veri (`since_unix_ns`).
 
-Nei riquadri di inizio e fine si vede solo l'ora: il giorno sta in testa alla schermata.
+**Zoom e cursore, come in Sleep Guardian**
 
-Si spostano tutti gli orari assoluti e UTC, annotazioni comprese. Valori del segnale, tempo relativo della fascia e tempo monotono restano uguali. L'HRV resta calcolata sull'originale.
+Durate: Notte intera, 1 ora, 10 minuti, 5 minuti, 2 minuti, 30 secondi, 10 secondi. Non ci sono campi "Da" e "A". Il riferimento per i dettagli è `app/plot.js` e `app/night.js` di Sleep Guardian.
+
+| Gesto | Senza annotazione aperta | Con l'annotazione aperta |
+|---|---|---|
+| Muovere il mouse | Linea su tutti i grafici, con valore in alto e ora in basso | Uguale |
+| Trascinare | Ingrandisce il tratto | Sceglie inizio e fine |
+| Clic | Fissa il punto: ora e valori restano fermi su tutti i grafici e compare "Annota alle hh:mm:ss". Un altro clic lo sposta | Sceglie l'inizio e svuota la fine |
+| Doppio clic | Apre l'annotazione su quell'istante | Come il clic |
+| Maiusc e trascinare | Sposta la vista | Sposta la vista |
+| Frecce, Indietro, Avanti | Spostano dell'80% della vista | Uguale, ma dentro un campo le frecce restano del campo |
+| Esc | Libera il punto; se non c'è, torna alla notte intera | Dentro un campo non fa nulla sui grafici |
+
+- "Annulla zoom" torna alla vista precedente.
+- Un trascinamento sotto i 5 px è un clic. La vista minima è 10 secondi.
+- Se la vista non contiene il punto fissato, il cursore non si vede finché non si libera o si sposta il punto.
+
+**Medie mobili**
+
+- Un comando in ogni riquadro di Battito, R-R e HRV. L'ECG non si smussa.
+- Ampiezza con uno slider, che si vede solo a media accesa: da 10 secondi a 5 minuti, a passi di 10 secondi, per battito e R-R; 3, 5, 7 o 9 finestre (15-45 minuti) per l'HRV, perché ogni valore copre già 5 minuti.
+- L'originale resta visibile sotto la media; le interruzioni restano vuote.
+- Accendere, spegnere o regolare la media non sposta nulla: slider e legenda hanno sempre il loro spazio.
+- È una vista: non modifica i file.
+
+**HRV ed ECG**
+
+- HRV: il titolo del riquadro sta sopra le scelte "Valore" e "Calcolata su" (R-R filtrati o grezzi). "Battiti NN non verificati. Non per diagnosi." sta in piccolo, in `testo-secondario`, in basso a destra sotto il grafico, nello stesso riquadro.
+- ECG: oltre 30 secondi è una **panoramica ridotta**, che non mostra con affidabilità i singoli battiti; fino a 30 secondi mostra i **campioni originali**. L'etichetta va sempre scritta.
+
+### 4.3 Esporta
+
+Scopo: dare a Sleep Guardian un solo file con tutti i dati. È l'unica esportazione.
+
+- Si sceglie che cosa mettere nel pacchetto. Almeno una voce.
+
+| Voce | Contenuto | Quando è spenta |
+|---|---|---|
+| Segnali originali | ECG, battito, R-R e HRV con i valori registrati. Scelta all'apertura | Mai |
+| Annotazioni e anomalie | Annotazioni e anomalie confermate. Le anomalie da decidere restano fuori, e la finestra dice quante sono | Se non ce ne sono |
+| Medie mobili | Le curve medie accese, con la loro ampiezza, accanto agli originali. Non li sostituiscono | Se nessuna media è accesa |
+
+- Lo **Shift non è una scelta**: se nel riquadro c'è uno scarto, vale per tutto il pacchetto. La riga "Orari" lo dice.
+- Nome: `AAAA-MM-GG_hhmmss_export.zip`, con l'ora di inizio già spostata.
+- Senza i segnali originali la finestra avvisa che manca l'ECG. Oggi Sleep Guardian rifiuta un pacchetto senza ECG, battito, R-R e HRV.
+- La sessione di partenza resta invariata.
+- Non si esporta una sessione interrotta né una aperta da ZIP: il pulsante è disattivato, con il motivo accanto.
+- In Sleep Guardian la lettura di annotazioni e medie è la [issue #94](https://github.com/vincenzojrs/SleepGuardian/issues/94).
 
 ## 5. Stati e testi a video
 
@@ -138,7 +190,7 @@ La colonna "Livello" è una **proposta** del wireframe, non una decisione: infor
 | Ritorno breve | Segnale buono, conteggio non ancora azzerato | Buono da 32 s. Il conteggio si azzera dopo almeno 1 minuto di dati buoni. "Conteggio a 6 min 12 s su 15 min". | attenzione |
 | Stop automatico | Registrazione chiusa automaticamente | Motivo: 15 minuti continui di dati non validi (rumore, contatto assente o dati mancanti). Chiusa alle 03:47:12 come completata. Non mi riconnetto. Il computer può tornare in stop. Azione: Apri in Consultazione; sotto, originale ed eventuale copia. Avvia è spento: "Per una nuova registrazione cerca e collega la fascia." | allarme |
 | Terminata | Registrazione terminata | La sessione è completata e salvata. Originale ed eventuale copia; Apri in Consultazione. Avvia resta attivo se fascia e cartella sono a posto. | informazione |
-| Copia fallita | Sessione salvata, copia con scarto non riuscita | L'originale è completo e intatto. Spazio su disco insufficiente per la copia: liberalo e creala dall'area Shift. | allarme |
+| Copia fallita | Sessione salvata, copia con scarto non riuscita | L'originale è completo e intatto. Spazio su disco insufficiente per la copia: liberalo, poi esporta la sessione con lo Shift, in Consultazione. | allarme |
 | Errore di scrittura | Registrazione fermata: errore di scrittura | Impossibile scrivere nella cartella alle 00:18:20. La fascia resta collegata. Conserva la cartella della sessione e controlla lo spazio libero su disco. A video: durata raggiunta, evento "Errore di scrittura", cartella con i dati scritti e, se c'è uno scarto, "Copia con scarto non creata: la sessione non è completata." Avvia resta attivo. | allarme |
 | Uscita durante la registrazione | Fermare la registrazione e uscire? | Finestra di conferma: "I file verranno chiusi prima di uscire." (più la copia, se c'è uno scarto). Continua a registrare (predefinita), Ferma ed esci. | finestra di conferma |
 
@@ -152,55 +204,45 @@ Dopo il ritorno al segnale buono, lo stato torna quello normale di registrazione
 | Elenco vuoto | Nessuna sessione in questa cartella | Scegli un'altra cartella o un archivio ZIP. |
 | Elenco | Tabella "Sessioni" | - |
 | Caricamento | Caricamento della sessione... | Leggo battito, R-R, HRV, eventi e panoramica ECG. |
-| Completata | Riepilogo e viste | - |
+| Completata | Riepilogo, strumenti e grafici | - |
 | Buchi nei dati | Buchi nei dati | 2 interruzioni, 4 min 30 s in totale. Le curve restano spezzate: i buchi non si colmano. |
 | Interrotta | Sessione interrotta | La registrazione non è stata chiusa. Si consultano i dati scritti fino all'interruzione; il resto non esiste. Lo Shift non è disponibile. Durata: non disponibile. Interruzioni contate dagli eventi scritti. A video: "Ultimo dato scritto: 02:41:07. Nessuna curva, evento o annotazione dopo." |
-| Da ZIP | Aperta da archivio ZIP | Si può consultare. Per annotare o creare una copia con scarto, prima estrai l'archivio in una cartella. |
+| Da ZIP | Aperta da archivio ZIP | Si può consultare. Per annotare o esportare, prima estrai l'archivio in una cartella. Estrai in una cartella. |
 | File illeggibile | File illeggibile | Il file (nome, per esempio 001_rr.csv) non si può leggere. Gli altri dati restano disponibili; R-R e HRV di quell'ora sono non disponibili. Nessun file è stato modificato. |
 | Chiusa per stop | Perché è finita | Stop automatico alle 03:47:12 dopo 15 minuti continui di dati non validi. Il rumore registrato resta nei file. |
 
-### Postprocessing
+### Strumenti di Consultazione
 
 | Stato | Titolo | Testo e azioni |
 |---|---|---|
-| Nessuna sessione | Nessuna sessione aperta | Apri una sessione in Consultazione: resta aperta anche qui. Vai a Consultazione. |
-| Media mobile | Media mobile | Linea grigia sottile: originale. Linea nera spessa: media mobile. Le interruzioni restano vuote. |
-| Annotazioni | Annotazioni (modulo, grafico, elenco) | Trascina sul grafico per scegliere un intervallo, oppure scrivi inizio e fine nel modulo. Nei grafici compare la tua nota; se manca, il tipo. Salvate in annotations.csv. |
-| Rimozione | (nella riga dell'elenco) | Conferma rimozione, Annulla. |
-| Nessuna annotazione | Annotazioni | Nessuna annotazione in questa sessione. Creane una dal modulo o trascinando su un grafico. |
+| Media mobile | (legenda sotto il grafico) | Originale, Media mobile. |
+| Annotazione salvata | (avviso in basso) | Annotazione delle 01:19:32 salvata: è nella tabella e sui grafici. |
+| Ora non valida | (nel modulo) | Scrivi le ore nel formato hh:mm:ss. |
+| Rimozione | (nella riga della tabella) | Conferma rimozione, Annulla. |
 | Salvataggio fallito | Annotazione non salvata | Non riesco a scrivere annotations.csv. La nota resta nel modulo: controlla spazio e permessi, poi riprova. I campioni non sono stati toccati. Riprova. |
-| Da ZIP | Sessione aperta da ZIP | Per annotare o decidere sulle anomalie estrai prima l'archivio. Media mobile ed esportazione restano disponibili. Estrai in una cartella. |
-| Interrotta | Sessione interrotta | Puoi vedere la media mobile. Annotazioni, anomalie ed esportazione non sono disponibili per una sessione interrotta. |
-| Anomalie | Proposte "Da decidere" o "Confermata a mano" | Conferma, Scarta. Le scartate non ricompaiono. Nessun campione viene cancellato. |
-| Nessuna anomalia | Proposte | Nessuna anomalia in questa notte. |
-| Rumore | Rumore segnato in automatico | Non serve confermarlo. Va in annotations.csv come rumore automatico, distinto dalle conferme manuali. |
-| Esportazione | Esportazione EDF+ | Esporta ECG e annotazioni in un file separato. |
-| In corso | Esportazione in corso... | Barra di avanzamento, pulsante disattivato. |
-| Riuscita | Esportazione riuscita | Creato (nome).edf. La sessione non è cambiata. Mostra nella cartella. |
-| Fallita | Esportazione non riuscita | Non riesco a scrivere il file nella cartella scelta. Nessun file parziale è da usare; la sessione non è cambiata. Riprova. |
+| Anomalia proposta | Origine "Suggerita" | Conferma, Scarta. |
+| Anomalia decisa | Origine "Confermata" o "Scartata" | Annulla decisione. |
+| Scarto non valido | (nel riquadro Shift) | Scarto non valido: scrivi numeri interi senza segno, con minuti e secondi da 0 a 59. |
 
-### Shift
+### Esporta
 
 | Stato | Titolo | Testo e azioni |
 |---|---|---|
-| Nessuna sessione | Nessuna sessione aperta | Come in Postprocessing. |
-| Anteprima | Anteprima | Allinea la linea del tempo dei dati, non sincronizza gli apparecchi. Crea copia. |
-| Data non valida | (sotto il campo) | Inserisci una data e un'ora valide: gg/mm/aaaa, hh:mm:ss. Crea copia disattivato. |
-| Scarto zero | (accanto al pulsante) | Scarto zero: non c'è niente da copiare. Con il filtro R-R attivo la copia si può creare. |
-| Durante una registrazione | (accanto al pulsante) | Durante una registrazione non si creano copie. |
-| Interrotta | Sessione interrotta: non si può spostare | Lo Shift accetta solo sessioni completate. |
-| Scarto già applicato | Scarto già applicato | Questa sessione è già una copia con scarto +2 min 30 s. Un nuovo scarto si somma a quello. Sleep Guardian legge lo scarto dalla sessione e non lo applica una seconda volta. Accanto al pulsante, la somma: "In totale +3 min 0 s." |
-| Da ZIP | Sessione aperta da ZIP | La copia nasce accanto all'originale: estrai prima l'archivio in una cartella. |
-| In corso | Creazione della copia... | Barra di avanzamento, pulsante disattivato. |
-| Riuscita | Copia creata | La sessione originale è invariata. Nuova cartella: (nome). R-R esclusi: (numero), se il filtro è attivo. |
-| Errore | Copia non creata | Motivo (esempio: riga CSV non valida in un file). Nessuna cartella parziale è stata lasciata; l'originale è intatto. Riprova. |
+| Scelta | Esporta per SleepGuardian | Scegli che cosa mettere nel pacchetto. SleepGuardian riceve un solo file con tutti i dati; la sessione di partenza resta invariata. Annulla, Esporta. |
+| Orari | Orari | Come registrati: nessuno scarto nella box Shift. Oppure: Shift di +2 min 30 s: si applica a tutto il pacchetto. |
+| Senza originali | (avviso) | Senza i segnali originali nel pacchetto manca l'ECG. |
+| Nessuna voce | (avviso) | Scegli almeno una voce da mettere nel pacchetto. Esporta disattivato. |
+| Scarto non valido | (errore) | Scarto non valido: correggilo nella box Shift prima di esportare. Esporta disattivato. |
+| Riuscita | Esportazione riuscita | La sessione di partenza è invariata. Importa questo file in SleepGuardian. Pacchetto, contenuto. Chiudi, Mostra nella cartella. |
+| Interrotta | (accanto al pulsante) | Una sessione interrotta non si esporta. |
+| Da ZIP | (accanto al pulsante) | Per esportare estrai prima l'archivio. |
 
 ## 6. Regole da non violare
 
 1. Assente non è zero: si scrive "non disponibile". I buchi nei dati non si colmano e le curve restano spezzate.
 2. L'HRV porta sempre "Battiti NN non verificati" e "Non per diagnosi".
-3. I campioni e i file registrati non si modificano mai. Postprocessing aggiunge `annotations.csv` e `anomalies.csv` nella cartella della sessione; Shift e l'esportazione EDF+ creano file nuovi.
-4. Nell'area Consultazione non si scrive e non si modifica nessun file. Il limite riguarda l'area, non la sessione.
+3. I campioni e i file registrati non si modificano mai. Consultazione aggiunge solo `annotations.csv` e `anomalies.csv` nella cartella della sessione; Esporta crea un file nuovo.
+4. Guardare non scrive: zoom, cursore, medie mobili e scarto non toccano i file della sessione. Fa eccezione il rumore, che si segna da solo in `annotations.csv`.
 5. Stati e gravità si capiscono dal testo, non solo da colore o tono. Vale anche con i colori definitivi.
 6. Tutto si usa da tastiera, con focus sempre visibile. Ogni azione sui grafici fatta con il mouse ha un'alternativa da tastiera. Dopo un comando il focus va a un elemento vicino sensato (per esempio da Avvia a Ferma e viceversa, da Rimuovi a Conferma rimozione, dopo una decisione alla proposta successiva), mai all'inizio della pagina.
 7. Nessun suono durante la notte.
@@ -213,7 +255,7 @@ Non vanno disegnati: confronto con i dati del PAP, andamenti tra più notti (sta
 
 ## 8. Cosa deve consegnare il designer
 
-- Schermate delle quattro aree a 1120 e 1440 px, con tutti gli stati del capitolo 5.
+- Schermate delle due aree a 900, 1120 e 1440 px, con tutti gli stati del capitolo 5.
 - Componenti: barra laterale, riquadro sessione, avviso di registrazione, messaggi di stato a livelli (informazione, attenzione, allarme), valori dal vivo, grafici (originale, media mobile, interruzioni, annotazioni, anomalie, rumore), tabelle, moduli, finestra di conferma.
 - Stati di ogni comando: normale, attivo, disattivato, con focus.
 - Gerarchia leggibile la sera in ambiente buio.
@@ -228,7 +270,9 @@ Mancano:
 
 Da decidere (non inventare una risposta; il designer può proporre, dichiarandolo):
 
-- Ampiezze delle medie mobili.
+- Formato del file delle medie mobili nel pacchetto, insieme a Sleep Guardian: va deciso prima del codice.
+- Testi per esportazione in corso e non riuscita: il prototipo non li mostra.
+- Se i segnali originali possono davvero restare fuori dal pacchetto o sono sempre inclusi.
 - Livello (informazione, attenzione, allarme) di ogni stato di Registrazione: quello in tabella è la proposta del wireframe.
 - Tema scuro e leggibilità a distanza.
 - Priorità tra problemi simultanei, per esempio rumore e ECG interrotto insieme.
@@ -237,6 +281,6 @@ Da decidere (non inventare una risposta; il designer può proporre, dichiarandol
 - Cosa viene ricordato tra un avvio e l'altro dell'app (per esempio cartella, scarto, sessione aperta).
 - Quali HRV e R-R mostrare aprendo una copia con il filtro R-R. È già deciso che i valori HRV nei file restano quelli calcolati sull'originale.
 - Il segno dello scarto: la proposta "+ = orologio del PAP avanti rispetto al computer, copia spostata in avanti" va confermata dal proprietario.
-- Come appare una sessione chiusa per errore di scrittura (stato `write_error`) in elenco, Consultazione, Postprocessing e Shift (è già deciso che si può annotare). Lo Shift dell'app attuale (PolarPAP per Mac, che questa sostituirà) accetta solo sessioni completate.
-- Se rimettere due avvisi che il wireframe approvato non mostra: in Registrazione la nota fissa (coperchio aperto, battiti NN non verificati, non per diagnosi); in Shift, che nella copia l'HRV resta calcolata sull'originale.
+- Come appare una sessione chiusa per errore di scrittura (stato `write_error`) in elenco e in Consultazione (è già deciso che si può annotare). Lo Shift dell'app attuale (PolarPAP per Mac, che questa sostituirà) accetta solo sessioni completate.
+- Se rimettere due avvisi che il wireframe approvato non mostra: in Registrazione la nota fissa (coperchio aperto, battiti NN non verificati, non per diagnosi); nello Shift, che nella copia l'HRV resta calcolata sull'originale.
 - Se dopo un errore di scrittura nasce la copia con scarto. Il wireframe propone di no, perché la sessione non è completata.
