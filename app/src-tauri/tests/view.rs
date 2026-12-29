@@ -182,8 +182,15 @@ fn valori_nel_buco_mancano() {
     night.rr = vec![point(&night, 0, 1000.0, 1), point(&night, 2, 900.0, 1)];
     night.hrv = vec![hrv_row(&night, 0, true), hrv_row(&night, 2, false)];
     let start = night.summary.start_ns.unwrap();
-    let cursor =
-        |second, screened| at_cursor(&night, ms(start + second * SECOND), Metric::Rmssd, screened);
+    let cursor = |second, screened| {
+        at_cursor(
+            &night,
+            ms(start + second * SECOND),
+            Metric::Rmssd,
+            screened,
+            false,
+        )
+    };
 
     // Il punto più vicino entro 4 s.
     let near = cursor(3, true);
@@ -212,7 +219,13 @@ fn valori_nell_ora_ripetuta_sono_del_secondo_passaggio() {
     ];
     let start = night.summary.start_ns.unwrap();
 
-    let found = at_cursor(&night, ms(start + second * SECOND), Metric::Rmssd, true);
+    let found = at_cursor(
+        &night,
+        ms(start + second * SECOND),
+        Metric::Rmssd,
+        true,
+        false,
+    );
 
     assert_eq!((&*found.ora, found.battito), ("02:30:00", Some(70.0)));
 }

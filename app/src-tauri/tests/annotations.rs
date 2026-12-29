@@ -482,3 +482,44 @@ fn i_salvataggi_in_parallelo_non_si_perdono() {
     });
     assert_eq!(open(&folder).1.annotazioni.len(), 20);
 }
+
+/// Una sessione completata e senza dati tra due ore di Roma, aperta.
+fn empty_night(parent: &Path, start: &str, end: &str) -> (PathBuf, Library, Detail) {
+    let mut w = SessionWriter::new(parent, at(start), "Polar H10 finta", &info()).unwrap();
+    w.finish(at(end), "completed").unwrap();
+    let folder = w.directory().to_path_buf();
+    let (library, detail) = open(&folder);
+    (folder, library, detail)
+}
+
+#[test]
+fn nell_ora_ripetuta_vale_il_primo_passaggio() {
+    // Il 25 ottobre 2026 a Roma le 02:00-03:00 passano due volte.
+    let temp = TempDir::new();
+    let (folder, library, detail) =
+        empty_night(&temp.0, "2026-10-25T01:00:00", "2026-10-25T05:00:00");
+
+    library
+        .save_annotation(&detail.chiave, None, "02:30:00", "", "manual", "")
+        .unwrap();
+
+    // Le prime 02:30 sono 90 minuti dopo l'inizio.
+    let first = at("2026-10-25T01:00:00") + 90 * 60 * SECOND;
+    assert!(read(&folder, "annotations.csv").contains(&format!("\n{first},manual,")));
+}
+
+#[test]
+fn l_ora_inesistente_e_rifiutata() {
+    // Il 29 marzo 2026 a Roma si salta da 01:59:59 a 03:00:00.
+    let temp = TempDir::new();
+    let (folder, library, detail) =
+        empty_night(&temp.0, "2026-03-28T23:00:00", "2026-03-29T06:00:00");
+
+    let save = library.save_annotation(&detail.chiave, None, "02:30:00", "", "manual", "");
+
+    assert_eq!(
+        save.err().as_deref(),
+        Some("L'ora non è nella notte registrata.")
+    );
+    assert!(!folder.join("annotations.csv").exists());
+}

@@ -462,7 +462,7 @@ fn campioni_illeggibili_danno_un_errore() {
 fn valori_al_cursore_con_il_campione_ecg_vicino() {
     let temp = TempDir::new();
     let start = START / 1_000_000;
-    let at = |library: &Library, ms| library.values(start + ms, Metric::Rmssd, true);
+    let at = |library: &Library, ms| library.values(start + ms, Metric::Rmssd, true, true);
     assert_eq!(
         at(&Library::default(), 0).map(|v| v.ecg_mv),
         Err("Nessuna sessione aperta.".into())
@@ -474,6 +474,9 @@ fn valori_al_cursore_con_il_campione_ecg_vicino() {
     let ecg = |ms| at(&library, ms).map(|v| v.ecg_mv);
     assert_eq!(ecg(4), Ok(Some(-0.15)));
     assert_eq!(ecg(6), Ok(Some(-0.149)));
+    // Senza richiesta il campione c'è ma non si legge.
+    let unasked = library.values(start + 4, Metric::Rmssd, true, false);
+    assert_eq!(unasked.map(|v| v.ecg_mv), Ok(None));
     // Oltre 1/130 di secondo non c'è campione.
     assert_eq!(ecg(17), Ok(None));
     fs::remove_file(folder.join("000_ecg.csv")).unwrap();

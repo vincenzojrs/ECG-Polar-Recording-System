@@ -192,8 +192,9 @@ fn session_values(
     ms: i64,
     valore: Metric,
     filtrati: bool,
+    ecg: bool,
 ) -> Result<Values, String> {
-    library.values(ms, valore, filtrati)
+    library.values(ms, valore, filtrati, ecg)
 }
 
 #[tauri::command(async)]

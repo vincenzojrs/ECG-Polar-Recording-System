@@ -209,11 +209,17 @@ impl Library {
     }
 
     /// I valori della sessione aperta all'istante `ms`.
-    pub fn values(&self, ms: i64, hrv: Metric, screened: bool) -> Result<Values, String> {
+    pub fn values(
+        &self,
+        ms: i64,
+        hrv: Metric,
+        screened: bool,
+        ecg: bool,
+    ) -> Result<Values, String> {
         let Some(night) = self.night() else {
             return Err("Nessuna sessione aperta.".into());
         };
-        Ok(view::values(&night, ms, hrv, screened))
+        Ok(view::values(&night, ms, hrv, screened, ecg))
     }
 
     /// Le medie mobili di tutta la notte, nelle sole ampiezze che la pagina offre.

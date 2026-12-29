@@ -811,15 +811,17 @@
       return text($("cons-errore-intervallo"), "Scrivi le ore nel formato hh:mm:ss.");
     }
     const seconds = (value) => value.split(":").reduce((sum, part) => sum * 60 + Number(part), 0);
-    const [from, to] = typed.map((value) => {
-      const passed = (seconds(value) - seconds(clockTime(full.da_ms)) + 86400) % 86400;
+    // Come nel motore di prima: "A" si cerca da "Da" in poi.
+    const after = (start, value) => {
+      const passed = (seconds(value) - seconds(clockTime(start)) + 86400) % 86400;
       // Un'ora in più o in meno al cambio dell'ora; vale il primo passaggio.
       const found = [passed - 3600, passed, passed + 3600]
-        .map((s) => full.da_ms + s * 1000)
-        .find((ms) => ms >= full.da_ms && clockTime(ms) === value);
-      return found ?? full.da_ms + passed * 1000;
-    });
-    return loadChart(from, to);
+        .map((s) => start + s * 1000)
+        .find((ms) => ms >= start && clockTime(ms) === value);
+      return found ?? start + passed * 1000;
+    };
+    const from = after(full.da_ms, typed[0]);
+    return loadChart(from, after(from, typed[1]));
   }
 
   // Dopo un salvataggio in Postprocessing: tabella e segni nei grafici.

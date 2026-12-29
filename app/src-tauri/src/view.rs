@@ -196,8 +196,9 @@ pub struct Values {
 }
 
 /// Battito e R-R: il punto più vicino entro 4 s. HRV: la finestra che contiene
-/// l'istante. ECG: il campione più vicino entro 1/130 s, riletto dai file.
-pub fn values(night: &Night, ms: i64, hrv: Metric, screened: bool) -> Values {
+/// l'istante. ECG: il campione più vicino entro 1/130 s, riletto dai file solo con
+/// `ecg`, che la pagina chiede nelle viste di 30 s o meno.
+pub fn values(night: &Night, ms: i64, hrv: Metric, screened: bool, ecg: bool) -> Values {
     let ns = ms.saturating_mul(1_000_000);
     let near = |points: &[Point], within: i64| {
         let grid = Grid::new(ns.saturating_sub(within), ns.saturating_add(within), 1);
@@ -205,15 +206,18 @@ pub fn values(night: &Night, ms: i64, hrv: Metric, screened: bool) -> Values {
         found.min_by_key(|p| p.ns.abs_diff(ns)).map(|p| p.value)
     };
     let instant = Grid::new(ns, ns.saturating_add(1), 1);
-    let window = windows(night, &instant, screened, &interruptions(night)).pop();
+    let window = windows(night, &instant, screened, &[]).pop();
     let step = SECOND / 130;
-    let samples = night.ecg_samples(ns.saturating_sub(step), ns.saturating_add(step));
+    let sample = || night.ecg_samples(ns.saturating_sub(step), ns.saturating_add(step));
     Values {
         ora: hms(&night.summary.zone, ns),
         battito: near(&night.hr, 4 * SECOND),
         rr: near(&night.rr, 4 * SECOND),
         hrv: window.and_then(|w| w.value(hrv)),
-        ecg_mv: samples.ok().and_then(|samples| near(&samples, step)),
+        ecg_mv: ecg
+            .then(sample)
+            .and_then(Result::ok)
+            .and_then(|samples| near(&samples, step)),
     }
 }
 
