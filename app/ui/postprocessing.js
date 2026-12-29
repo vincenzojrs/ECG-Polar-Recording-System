@@ -5,7 +5,10 @@
   const { invoke } = window.__TAURI__.core;
   const $ = (id) => document.getElementById(id);
   const CHARTS = ["battito", "rr", "hrv"];
-  const LEGEND = "Le interruzioni restano vuote. I dati non validi non entrano nella media.";
+  const GAPS = "Le interruzioni restano vuote.";
+  const INVALID = "I tratti segnati Dati non validi non entrano nella media.";
+  // Il numero di interruzioni manca quando gli eventi sono illeggibili.
+  const EVENTS_LOST = "Eventi illeggibili: i tratti non validi possono mancare e la media può includerli.";
 
   let state = null; // la sessione di Consultazione: null | { loading } | { detail }
   let detail = null;
@@ -42,7 +45,7 @@
     if (window.consultazione.fromZip(detail)) {
       return ["Sessione aperta da ZIP", "Per annotare o decidere sulle anomalie estrai prima l'archivio. La media mobile resta disponibile."];
     }
-    return ["Media mobile", "Linea grigia sottile: originale. Linea nera spessa: media mobile."];
+    return ["Media mobile", "Linea sottile: originale. Linea spessa: media mobile."];
   }
 
   function renderCharts() {
@@ -68,7 +71,7 @@
 
     const [title, body] = heading();
     text($("post-titolo"), title);
-    text($("post-testo"), `${body} ${LEGEND}`);
+    text($("post-testo"), `${body} ${GAPS} ${detail.interruzioni === null ? EVENTS_LOST : INVALID}`);
     text($("post-giorno"), detail.giorno);
     value("post-durata", detail.durata);
     text($("post-inizio"), `Ora di inizio: ${detail.inizio}`);
