@@ -45,7 +45,7 @@ function draw(samples) {
   const css = getComputedStyle(canvas);
   g.strokeStyle = css.borderTopColor;
   g.fillStyle = css.color;
-  g.font = `14px ${css.fontFamily}`;
+  g.font = `12px ${css.fontFamily}`;
   g.beginPath();
   for (let s = 0; s <= 10; s++) {
     const x = (s / 10) * width;
@@ -99,6 +99,7 @@ function offset() {
   const seconds = typedOffset();
   $("errore-scarto").hidden = seconds !== null;
   if (seconds === null) {
+    $("riquadro-scarto").open = true;
     text($("errore-scarto"), "Scarto non valido: scrivi numeri interi senza segno, con minuti e secondi da 0 a 59.");
     // Il riquadro sta sotto: su una finestra bassa il messaggio resterebbe fuori vista.
     $("errore-scarto").scrollIntoView({ block: "nearest" });
@@ -112,8 +113,8 @@ function shift(r) {
   $("scarto").disabled = r.attiva;
   const typed = r.attiva ? r.scarto : typedOffset();
   if (typed !== null) $("errore-scarto").hidden = true;
-  $("scarto-impostato").hidden = typed === null;
-  if (typed !== null) text($("scarto-impostato"), `Scarto impostato: ${signed(typed)}`);
+  // Sul titolo, così si legge anche a riquadro chiuso; vuoto se il valore scritto non è valido.
+  text($("scarto-impostato"), typed === null ? "" : signed(typed));
   if (!r.attiva) return;
   const total = Math.abs(r.scarto);
   $("verso").value = r.scarto < 0 ? "-" : "+";
@@ -315,9 +316,18 @@ function folder(r) {
   text($("scritta-percorso"), r.scritta ?? "");
 }
 
+let recordingBefore = false;
+function foldCards(active) {
+  const open = window.vista.cardsOpen(recordingBefore, active);
+  recordingBefore = active;
+  if (open === null) return;
+  for (const id of ["fascia", "riquadro-cartella", "riquadro-scarto"]) $(id).open = open;
+}
+
 // Errore restituito dall'ultimo comando, finché non se ne preme un altro.
 let failed = "";
 function recording(r, link) {
+  foldCards(r.attiva);
   folder(r);
   $("in-corso").hidden = !r.attiva;
   $("attesa").hidden = r.attiva || (r.pronta && r.cartella !== null);

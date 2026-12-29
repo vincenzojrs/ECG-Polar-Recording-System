@@ -94,46 +94,61 @@
       </div>
 
       <div class="due">
-        <section id="fascia" class="card">
-          <h2>Fascia</h2>
-          <dl class="dati">
-            <div id="dato-nome" hidden><dt id="etichetta-nome"></dt><dd id="fascia-nome"></dd></div>
-            <div id="dato-dbm" hidden><dt>Segnale radio</dt><dd id="fascia-dbm"></dd></div>
-            <div><dt>Batteria</dt><dd id="batteria"></dd></div>
-          </dl>
-          <div id="comandi-fascia" class="row">
-            <label id="scelta-fascia">Polar H10 <select id="fasce"></select></label>
-            <button id="cerca" type="button">Cerca</button>
-            <button id="ferma" type="button" hidden>Ferma ricerca</button>
-            <button id="collega" type="button" class="main" hidden>Collega</button>
-            <button id="scollega" type="button" hidden>Scollega</button>
+        <details id="fascia" class="card strumento" open>
+          <summary>
+            <h2>Fascia</h2>
+            <svg class="freccia" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 7 9 11.5 13.5 7"></path></svg>
+          </summary>
+          <div class="strumento-corpo">
+            <dl class="dati">
+              <div id="dato-nome" hidden><dt id="etichetta-nome"></dt><dd id="fascia-nome"></dd></div>
+              <div id="dato-dbm" hidden><dt>Segnale radio</dt><dd id="fascia-dbm"></dd></div>
+              <div><dt>Batteria</dt><dd id="batteria"></dd></div>
+            </dl>
+            <div id="comandi-fascia" class="row">
+              <label id="scelta-fascia">Polar H10 <select id="fasce"></select></label>
+              <button id="cerca" type="button">Cerca</button>
+              <button id="ferma" type="button" hidden>Ferma ricerca</button>
+              <button id="collega" type="button" class="main" hidden>Collega</button>
+              <button id="scollega" type="button" hidden>Scollega</button>
+            </div>
           </div>
-        </section>
+        </details>
 
-        <section id="riquadro-cartella" class="card">
-          <h2>Cartella</h2>
-          <p id="cartella" class="forte path"></p>
-          <p id="cartella-nota" class="soft"></p>
-          <div id="comandi-cartella" class="row">
-            <button id="scegli" type="button">Scegli cartella...</button>
-            <button id="cambia" type="button" hidden>Cambia cartella</button>
-            <button id="mostra-cartella" type="button" hidden>Mostra nella cartella</button>
+        <details id="riquadro-cartella" class="card strumento" open>
+          <summary>
+            <h2>Cartella</h2>
+            <svg class="freccia" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 7 9 11.5 13.5 7"></path></svg>
+          </summary>
+          <div class="strumento-corpo">
+            <p id="cartella" class="forte path"></p>
+            <p id="cartella-nota" class="soft"></p>
+            <div id="comandi-cartella" class="row">
+              <button id="scegli" type="button">Scegli cartella...</button>
+              <button id="cambia" type="button" hidden>Cambia cartella</button>
+              <button id="mostra-cartella" type="button" hidden>Mostra nella cartella</button>
+            </div>
           </div>
-        </section>
+        </details>
       </div>
 
-      <section id="riquadro-scarto" class="card">
-        <h2 id="titolo-scarto">Scarto dell'orologio PAP</h2>
-        <fieldset id="scarto" aria-labelledby="titolo-scarto">
-          <label>Verso <select id="verso"><option>+</option><option>-</option></select></label>
-          <label>Ore <input id="ore" type="number" min="0" step="1" value="0" autocomplete="off"></label>
-          <label>Minuti <input id="minuti" type="number" min="0" max="59" step="1" value="0" autocomplete="off"></label>
-          <label>Secondi <input id="secondi" type="number" min="0" max="59" step="1" value="0" autocomplete="off"></label>
-        </fieldset>
-        <p id="verso-spiegato" class="soft">+ : l'orologio del PAP è avanti rispetto al computer, la copia si sposta in avanti</p>
-        <p id="scarto-impostato" class="forte"></p>
-        <p id="errore-scarto" class="msg alert" role="alert" hidden></p>
-      </section>
+      <details id="riquadro-scarto" class="card strumento" open>
+        <summary>
+          <h2 id="titolo-scarto">Scarto dell'orologio PAP</h2>
+          <span id="scarto-impostato" class="soft"></span>
+          <svg class="freccia" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 7 9 11.5 13.5 7"></path></svg>
+        </summary>
+        <div class="strumento-corpo">
+          <fieldset id="scarto" aria-labelledby="titolo-scarto">
+            <label>Verso <select id="verso"><option>+</option><option>-</option></select></label>
+            <label>Ore <input id="ore" type="number" min="0" step="1" value="0" autocomplete="off"></label>
+            <label>Minuti <input id="minuti" type="number" min="0" max="59" step="1" value="0" autocomplete="off"></label>
+            <label>Secondi <input id="secondi" type="number" min="0" max="59" step="1" value="0" autocomplete="off"></label>
+          </fieldset>
+          <p id="verso-spiegato" class="soft">+ : l'orologio del PAP è avanti rispetto al computer, la copia si sposta in avanti</p>
+          <p id="errore-scarto" class="msg alert" role="alert" hidden></p>
+        </div>
+      </details>
 
       <div class="due" role="group" aria-label="Valori dal vivo">
         <div class="card valori">

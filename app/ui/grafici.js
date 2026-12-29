@@ -78,7 +78,7 @@
     const css = getComputedStyle(canvas);
     const color = (token) => css.getPropertyValue(token).trim();
     const g = canvas.getContext("2d");
-    const font = `13px ${css.fontFamily}`;
+    const font = `12px ${css.fontFamily}`;
     g.font = font;
     const plotWidth = width - LEFT - RIGHT;
     const x = (ms) => LEFT + ((ms - chart.da_ms) / (chart.a_ms - chart.da_ms)) * plotWidth;
