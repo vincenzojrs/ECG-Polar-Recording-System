@@ -41,4 +41,34 @@ def points(data):
     return out
 
 
-json.dump(points(json.load(sys.stdin)), sys.stdout)
+def windows(data):
+    """HRV: finestre [inizio, fine, valore o null]; il punto sta a metà."""
+    tracts, before = [], None
+    for start, end, value in data["finestre"]:
+        middle = (start + end) // 2
+        if value is None or not data["inizio"] <= middle <= data["fine"]:
+            continue
+        if overlaps(data["non_validi"], start, end):
+            before = None
+            continue
+        if (
+            before is None
+            or middle - before > 301 * SECOND
+            or overlaps(data["interruzioni"], before, middle)
+        ):
+            tracts.append([])
+        tracts[-1].append((middle, value))
+        before = middle
+    side = data["lato"]
+    out = []
+    for tract in tracts:
+        means = []
+        for i, (middle, _) in enumerate(tract):
+            near = [v for j, (_, v) in enumerate(tract) if abs(i - j) <= side]
+            means.append([middle // 1_000_000, sum(near) / len(near)])
+        out.append(means)
+    return out
+
+
+data = json.load(sys.stdin)
+json.dump(windows(data) if "finestre" in data else points(data), sys.stdout)

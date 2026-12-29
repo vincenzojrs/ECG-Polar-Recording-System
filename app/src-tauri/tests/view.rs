@@ -1127,3 +1127,78 @@ fn un_tratto_non_valido_mai_chiuso_resta_senza_media() {
     assert_eq!(values(&media.battito), [vec![60.0]]);
     assert_eq!(media.battito.tratti[0][0][0], ms(start) as f64);
 }
+
+#[test]
+fn media_dell_hrv_come_il_calcolo_indipendente() {
+    let start = at("2026-01-15T22:15:00");
+    // L'ultima delle 20 finestre ha il punto oltre la fine: non si disegna.
+    let mut night = night(start, start + 5800 * SECOND);
+    let second = |s: i64| start + s * SECOND;
+    night.hrv = (0..20)
+        .map(|i| {
+            let value = (20 + (i * 17) % 31) as f64;
+            HrvRow {
+                rmssd_candidate_ms: (i != 4).then_some(value),
+                mean_rr_ms: Some(1000.0 + value),
+                ..window(&night, i, true)
+            }
+        })
+        .collect();
+    // Un'interruzione tra la finestra 7 e l'8, un tratto non valido dentro la 13.
+    night.events = vec![
+        event(second(2390), "disconnected", "Disconnected"),
+        event(second(2410), "connected", "prova"),
+        event(second(4000), "invalid_data_start", "reason=noise"),
+        event(second(4010), "invalid_data_end", "reason=noise"),
+    ];
+    for (metric, screened) in [(Metric::Rmssd, true), (Metric::MeanRr, false)] {
+        let rows: Vec<_> = night
+            .hrv
+            .iter()
+            .map(|w| {
+                let value = if screened {
+                    w.rmssd_candidate_ms
+                } else {
+                    w.mean_rr_ms
+                };
+                serde_json::json!([w.window_start_ns, w.window_end_ns, value])
+            })
+            .collect();
+        for windows in [3, 5] {
+            let expected = reference(serde_json::json!({
+                "finestre": rows,
+                "interruzioni": [[second(2390), second(2410)]],
+                "non_validi": [[second(4000), second(4010)]],
+                "inizio": start,
+                "fine": second(5800),
+                "lato": windows / 2,
+            }));
+            assert_eq!(expected.len(), if screened { 4 } else { 3 });
+            let page = average(&night, 4000, metric, screened, 60, windows);
+            assert_means(&page.media.unwrap().hrv, &expected);
+            let original = chart(&night, start, second(5800), 4000, metric, screened);
+            assert_eq!(page.hrv.tratti, original.hrv.tratti);
+        }
+    }
+}
+
+#[test]
+fn media_dell_hrv_su_una_notte_piu_corta_di_una_finestra() {
+    let mut night = evening();
+    let start = night.summary.start_ns.unwrap();
+    night.summary.end_ns = Some(start + 200 * SECOND);
+    night.last_ns = night.summary.end_ns;
+    night.hrv = vec![window(&night, 0, true)];
+    let page = average(&night, 600, Metric::Rmssd, true, 60, 3);
+    // La finestra è una linea, e da sola è la sua media.
+    assert_eq!(page.media.unwrap().hrv.tratti, page.hrv.tratti);
+    assert_eq!(values(&page.hrv), [vec![41.0, 41.0]]);
+    night.events = vec![
+        event(start + SECOND, "invalid_data_start", "reason=noise"),
+        event(start + 2 * SECOND, "invalid_data_end", "reason=noise"),
+    ];
+    let media = average(&night, 600, Metric::Rmssd, true, 60, 3)
+        .media
+        .unwrap();
+    assert!(media.hrv.tratti.is_empty());
+}

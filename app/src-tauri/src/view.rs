@@ -57,6 +57,7 @@ pub struct Chart {
 pub struct Media {
     pub battito: Curva,
     pub rr: Curva,
+    pub hrv: Curva,
 }
 
 /// Una riga della tabella delle finestre HRV.
@@ -581,6 +582,33 @@ pub fn chart(
     hrv: Metric,
     screened: bool,
 ) -> Chart {
+    draw(night, from_ns, to_ns, columns, hrv, screened, None)
+}
+
+/// Tutta la notte, con le medie mobili: battito e R-R su `seconds` centrati, HRV
+/// su `windows` finestre, 3 o 5.
+pub fn average(
+    night: &Night,
+    columns: usize,
+    hrv: Metric,
+    screened: bool,
+    seconds: u32,
+    windows: usize,
+) -> Chart {
+    let (from, to) = bounds(night);
+    let average = Some((seconds, windows));
+    draw(night, from, to, columns, hrv, screened, average)
+}
+
+fn draw(
+    night: &Night,
+    from_ns: i64,
+    to_ns: i64,
+    columns: usize,
+    hrv: Metric,
+    screened: bool,
+    average: Option<(u32, usize)>,
+) -> Chart {
     let grid = Grid::new(from_ns, to_ns, columns);
     let point = |p: &Point| (p.ns, p.value, p.value, p.segment);
     let bucket = |b: &Bucket| (b.ns, f64::from(b.min), f64::from(b.max), b.segment);
@@ -589,35 +617,29 @@ pub fn chart(
     let ecg = grid.inside(&night.ecg, |b| b.ns).iter().map(bucket);
     let gaps = interruptions(night);
     let mut finestre = windows(night, &grid, screened, &gaps);
-    let valued = finestre.iter().filter_map(|w| {
-        let value = match hrv {
-            Metric::Rmssd => w.rmssd,
-            Metric::Sdrr => w.sdrr,
-            Metric::MeanRr => w.rr_medio,
-            Metric::Pnn50 => w.pnn50,
-        }?;
-        Some((w, value))
+    let valued: Vec<(i64, i64, f64)> = finestre
+        .iter()
+        .filter_map(|w| {
+            let value = match hrv {
+                Metric::Rmssd => w.rmssd,
+                Metric::Sdrr => w.sdrr,
+                Metric::MeanRr => w.rr_medio,
+                Metric::Pnn50 => w.pnn50,
+            }?;
+            Some((w.da_ms * 1_000_000, w.a_ms * 1_000_000, value))
+        })
+        .collect();
+    let media = average.map(|(seconds, windows)| {
+        let invalid = spans(night, "invalid_data_start", "invalid_data_end");
+        let half = i64::from(seconds) * SECOND / 2;
+        let mean = |points| moving_average(&grid, points, half, &invalid);
+        Media {
+            battito: mean(&night.hr),
+            rr: mean(&night.rr),
+            hrv: hrv_curve(&grid, &valued, &gaps, &invalid, windows / 2),
+        }
     });
-    let short = grid.to - grid.from < HRV_WINDOW_NS;
-    let points: Vec<(i64, f64, f64, u32)> = if short {
-        // Ogni finestra è una linea piatta, un tratto a sé, tagliata ai bordi.
-        valued
-            .zip(0..)
-            .flat_map(|((w, value), line)| {
-                [w.da_ms, w.a_ms]
-                    .map(|ms| (ms * 1_000_000).clamp(grid.from, grid.to))
-                    .map(|ns| (ns, value, value, line))
-            })
-            .collect()
-    } else {
-        // Il punto di una finestra sta a metà.
-        valued
-            .map(|(w, value)| ((w.da_ms + w.a_ms) / 2 * 1_000_000, value, value, 0))
-            .filter(|p| (grid.from..=grid.to).contains(&p.0))
-            .collect()
-    };
-    // Tra due finestre di fila i punti distano 5 minuti, con un secondo di margine.
-    let hrv_gap = |before, ns| !short && (ns - before > 301 * SECOND || touches(&gaps, before, ns));
+    let original_hrv = hrv_curve(&grid, &valued, &gaps, &[], 0);
     // La tabella mostra numeri interi; la curva no.
     for w in &mut finestre {
         for value in [&mut w.rr_medio, &mut w.sdrr, &mut w.rmssd, &mut w.pnn50] {
@@ -630,7 +652,7 @@ pub fn chart(
         tacche: ticks(&night.summary.zone, grid.from, grid.to),
         battito: grid.curve(hr, silent),
         rr: grid.curve(rr, silent),
-        hrv: grid.curve(points.into_iter(), hrv_gap),
+        hrv: original_hrv,
         ecg: grid.curve(ecg, |before, ns| ns - before > 3 * SECOND),
         ecg_originale: false,
         segni: marks(night, &grid),
@@ -641,30 +663,8 @@ pub fn chart(
         } else {
             "R-R grezzi. Battiti NN non verificati. Non per diagnosi."
         },
-        media: None,
+        media,
     }
-}
-
-/// Tutta la notte, con le medie mobili: battito e R-R su `seconds` centrati.
-pub fn average(
-    night: &Night,
-    columns: usize,
-    hrv: Metric,
-    screened: bool,
-    seconds: u32,
-    _windows: usize,
-) -> Chart {
-    let (from, to) = bounds(night);
-    let mut page = chart(night, from, to, columns, hrv, screened);
-    let grid = Grid::new(from, to, columns);
-    let invalid = spans(night, "invalid_data_start", "invalid_data_end");
-    let half = i64::from(seconds) * SECOND / 2;
-    let mean = |points| moving_average(&grid, points, half, &invalid);
-    page.media = Some(Media {
-        battito: mean(&night.hr),
-        rr: mean(&night.rr),
-    });
-    page
 }
 
 /// Per ogni punto la media di quelli del suo tratto a non più di `half`. Un tratto
@@ -713,6 +713,59 @@ fn moving_average(grid: &Grid, points: &[Point], half: i64, invalid: &[Span]) ->
         }
     }
     grid.curve(means.into_iter(), |_, _| false)
+}
+
+/// La curva HRV di finestre `(inizio, fine, valore)`, ognuna mediata con le `side`
+/// prima e dopo del suo tratto: con 0 è la curva originale. Una finestra che tocca un
+/// tratto di `invalid` non ha valore e spezza il tratto.
+fn hrv_curve(
+    grid: &Grid,
+    windows: &[(i64, i64, f64)],
+    gaps: &[Span],
+    invalid: &[Span],
+    side: usize,
+) -> Curva {
+    let short = grid.to - grid.from < HRV_WINDOW_NS;
+    // Il punto di una finestra sta a metà.
+    let middle = |from: i64, to: i64| (from / 1_000_000 + to / 1_000_000) / 2 * 1_000_000;
+    let mut tracts: Vec<Vec<(i64, i64, f64)>> = Vec::new();
+    let mut before = None;
+    for &(from, to, value) in windows {
+        let at = middle(from, to);
+        if !short && !(grid.from..=grid.to).contains(&at) {
+            continue;
+        }
+        if touches(invalid, from, to) {
+            before = None;
+            continue;
+        }
+        // Tra due finestre di fila i punti distano 5 minuti, con un secondo di margine.
+        // Sotto i 5 minuti di grafico ogni finestra è un tratto a sé.
+        let broken = short
+            || before.is_none_or(|b| at - b > 301 * SECOND || touches(gaps, b, at));
+        if broken {
+            tracts.push(Vec::new());
+        }
+        if let Some(tract) = tracts.last_mut() {
+            tract.push((from, to, value));
+        }
+        before = Some(at);
+    }
+    let mut points = Vec::new();
+    for (tract, id) in tracts.iter().zip(0..) {
+        for (i, &(from, to, _)) in tract.iter().enumerate() {
+            let near = &tract[i.saturating_sub(side)..(i + side + 1).min(tract.len())];
+            let mean = near.iter().map(|w| w.2).sum::<f64>() / near.len() as f64;
+            if short {
+                // Una linea piatta, tagliata ai bordi.
+                let ends = [from, to].map(|ns| ns.clamp(grid.from, grid.to));
+                points.extend(ends.map(|ns| (ns, mean, mean, id)));
+            } else {
+                points.push((middle(from, to), mean, mean, id));
+            }
+        }
+    }
+    grid.curve(points.into_iter(), |_, _| false)
 }
 
 /// Più di 4 s senza battiti o R-R: la curva si spezza.
