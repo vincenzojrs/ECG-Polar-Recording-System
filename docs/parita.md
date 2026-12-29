@@ -2,7 +2,7 @@
 
 ## In parole semplici
 
-La nuova app (PolarPAP 2.0) copre le funzioni principali di PolarPAP. Prima di passare il proprietario deve decidere su alcune differenze, registrare una notte vera e provare copia e incolla. Il passaggio lo decide il proprietario.
+La nuova app (PolarPAP 2.0) copre le funzioni principali di PolarPAP. Prima di passare vanno corrette due differenze ([PP-26](https://github.com/vincenzojrs/ECG-Polar-Recording-System/issues/57)), registrata una notte vera e provati copia e incolla. Il passaggio lo decide il proprietario.
 
 Il confronto è stato fatto il 2026-12-29 leggendo il codice delle due app (`Sources/` e `app/`), non usandole con la fascia. "Coperta" vuol dire che la funzione c'è nel codice della nuova app, non che sia stata provata in una notte vera.
 
@@ -17,7 +17,7 @@ Il confronto è stato fatto il 2026-12-29 leggendo il codice delle due app (`Sou
 | Avvio e stop, durata trascorsa, scelta della cartella | Coperta |
 | File `schema_version` 1: ECG, battito, R-R, HRV, eventi, orologio | Coperta. Il confronto automatico con i file prodotti dal codice Swift passa |
 | Mac tenuto sveglio, conferma in uscita a registrazione in corso | Coperta |
-| Eventi recenti | Diversa, da decidere (punto 1) |
+| Eventi recenti | Coperta in parte, da correggere ([PP-26](https://github.com/vincenzojrs/ECG-Polar-Recording-System/issues/57)) |
 | Accesso alla cartella dal Finder | Coperta, con "Mostra nella cartella" |
 
 ## Consultazione
@@ -31,14 +31,14 @@ Il confronto è stato fatto il 2026-12-29 leggendo il codice delle due app (`Sou
 | Zoom trascinando, durate fisse, avanti e indietro, ritorno alla notte intera | Diversa per scelta (PP-25): vista minima di 10 secondi, in PolarPAP di 1 secondo. Il cursore di posizione e il menu del tasto destro sono sostituiti da Maiusc e trascinamento, "Annulla zoom" ed Esc |
 | Campioni ECG originali fino a 30 secondi | Coperta |
 | Finestre HRV con copertura e R-R segnalati | Coperta. I quattro valori in evidenza sono sostituiti dalla tabella e dal cursore |
-| Eventi della sessione | Diversa, da decidere (punto 1) |
+| Eventi della sessione | Coperta in parte, da correggere ([PP-26](https://github.com/vincenzojrs/ECG-Polar-Recording-System/issues/57)) |
 
 ## Orario
 
 | Funzione di PolarPAP | PolarPAP 2.0 |
 |---|---|
 | Copia con orario spostato di una sessione salvata | Diversa per scelta (PP-25): "Esporta" crea un pacchetto ZIP con lo scarto applicato, non una cartella |
-| Anteprima di inizio e fine | Coperta in parte, da decidere (punto 2) |
+| Anteprima di inizio e fine | Coperta in parte, da correggere ([PP-26](https://github.com/vincenzojrs/ECG-Polar-Recording-System/issues/57)) |
 | Filtro facoltativo degli R-R che tornano indietro | Coperta, nel riquadro "Shift"; si applica con "Esporta" |
 | Originale invariato | Coperta |
 
@@ -54,10 +54,15 @@ Decise il 2026-12-29.
 | Nuovo inizio scritto come data e ora nello Shift | Scarto in verso, ore, minuti e secondi |
 | Battito medio e numero di file nelle righe dell'elenco | Battito medio nella sessione aperta |
 | Cmd+R per avviare e fermare la registrazione | I pulsanti. In PolarPAP Cmd+R ferma la registrazione senza chiedere conferma |
+| Nome della fascia nelle righe dell'elenco | Nella sessione aperta |
+| Pulsante per aggiornare l'elenco | L'elenco si aggiorna rientrando in Consultazione |
+| Numero di R-R e di letture del battito sopra i grafici | Nessuno |
+| Ora di fine nella testata della sessione | Evento "Fine" |
+| Opzione di riga di comando `--hardware-test` | La prova con la fascia descritta in `app/README.md` |
 
-## Differenze da decidere
+## Da correggere prima del passaggio
 
-Trovate dalla revisione, non ancora approvate né escluse.
+Decise il 2026-12-29, in [PP-26](https://github.com/vincenzojrs/ECG-Polar-Recording-System/issues/57).
 
 1. **Eventi tecnici**
    In parole semplici: quando qualcosa va storto, la nuova app spesso non dice che cosa.
@@ -66,17 +71,6 @@ Trovate dalla revisione, non ancora approvate né escluse.
 2. **Anteprima dello Shift**
    In parole semplici: si vede la nuova ora ma non il giorno.
    PolarPAP mostra data e ora, originali e spostate, affiancate. La nuova app mostra solo l'ora di "Nuovo inizio" e "Nuova fine": uno scarto che passa la mezzanotte non si nota.
-
-3. **Differenze minori**
-   In parole semplici: mancano alcune informazioni secondarie.
-   - Nome della fascia nelle righe dell'elenco (c'è nella sessione aperta).
-   - Pulsante per aggiornare l'elenco (si aggiorna rientrando in Consultazione).
-   - Numero di R-R e di letture del battito sopra i grafici.
-   - Ora di fine nella testata della sessione.
-
-4. **Opzione `--hardware-test`**
-   In parole semplici: un comando per provare PolarPAP con la fascia, non riportato.
-   Si usa da riga di comando, non dall'interfaccia.
 
 ## Da provare prima del passaggio
 
@@ -94,4 +88,4 @@ Trovate dalla revisione, non ancora approvate né escluse.
 
 ## Il passaggio
 
-Lo decide il proprietario dopo le decisioni e le due prove. La rimozione dell'app Swift non fa parte di questo ticket: `Tests/golden.command` usa il suo codice per produrre i file di riferimento, e `build.command`, `test.command` e `benchmark.command` la compilano o la misurano.
+Lo decide il proprietario dopo le correzioni e le due prove. La rimozione dell'app Swift non fa parte di questo ticket: `Tests/golden.command` usa il suo codice per produrre i file di riferimento, e `build.command`, `test.command` e `benchmark.command` la compilano o la misurano.
