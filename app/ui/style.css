@@ -170,6 +170,19 @@ main:has(> #area-registrazione:not([hidden])) > .avviso-reg { display: none; }
   .azioni { flex-direction: column; align-items: flex-start; }
 }
 
+/* Anomalie */
+.regola { margin: var(--spazio-2) 0; padding-left: var(--spazio-5); }
+/* Ore, valori e pulsanti non vanno a capo; segnale e stato sì. */
+.tabella-anomalie :is(th, td) { overflow-wrap: normal; white-space: nowrap; }
+.tabella-anomalie td:is(:nth-child(2), :nth-child(5)) { white-space: normal; }
+@media (min-width: 1001px) { .tabella-anomalie .azioni { flex-wrap: nowrap; } }
+#anom-bloccata, #anom-errore { margin: 0 0 var(--spazio-3); }
+/* Alla larghezza minima le sei colonne stanno nel riquadro senza scorrere. */
+@media (max-width: 1000px) {
+  .tabella-anomalie :is(th, td) { padding-left: 4px; padding-right: 4px; font-size: 13px; }
+  .tabella-anomalie .azioni button { padding: 0 var(--spazio-2); font-size: 13px; }
+}
+
 /* Shift */
 .testa > .fianco > .card { margin: 0; }
 #shift-inizio { display: block; width: 100%; margin: var(--spazio-1) 0 0; }

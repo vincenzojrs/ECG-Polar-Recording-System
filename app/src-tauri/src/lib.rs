@@ -1,3 +1,4 @@
+pub mod anomalies;
 pub mod arrivals;
 pub mod csv;
 pub mod folder;

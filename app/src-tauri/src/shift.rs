@@ -19,6 +19,8 @@ const BLOCK: usize = 65_536;
 const CSV_KINDS: [&str; 6] = ["ecg", "rr", "hr", "hrv", "events", "clock"];
 /// Note della sessione: non c'è sempre, e le note istantanee non hanno una fine.
 const ANNOTATIONS: &str = "annotations.csv";
+/// Le anomalie scartate: senza, nella copia ricomparirebbero. Non c'è sempre.
+const ANOMALIES: &str = "anomalies.csv";
 const TIME_KEYS: [&str; 3] = ["start_unix_ns", "end_unix_ns", "mac_clock_unix_anchor_ns"];
 
 fn invalid(message: impl Into<String>) -> io::Error {
@@ -197,8 +199,10 @@ fn copy_csv_files(
     if names.is_empty() {
         return Err(invalid("Nessun file CSV di PolarPAP nella cartella."));
     }
-    if source.join(ANNOTATIONS).try_exists()? {
-        names.push(ANNOTATIONS.into());
+    for name in [ANNOTATIONS, ANOMALIES] {
+        if source.join(name).try_exists()? {
+            names.push(name.into());
+        }
     }
     names.sort();
     let mut total = 0;

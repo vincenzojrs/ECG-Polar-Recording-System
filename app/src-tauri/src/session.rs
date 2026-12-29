@@ -34,6 +34,9 @@ pub(crate) const STREAMS: [(&str, &str); 6] = [
 
 pub(crate) const ANNOTATIONS_HEADER: &str = "start_unix_ns,type,end_unix_ns,value,quality,segment";
 
+/// Le anomalie scartate: stanno a parte, fuori dalle annotazioni.
+pub(crate) const ANOMALIES_HEADER: &str = "start_unix_ns,type";
+
 /// Ciò che la sessione sa del computer e della fascia.
 #[derive(Clone)]
 pub struct SessionInfo {
@@ -108,6 +111,15 @@ fn replace_file(directory: &Path, name: &str, content: &[u8]) -> io::Result<()> 
     fs::rename(temporary, directory.join(name))
 }
 
+/// Tra virgolette solo se serve.
+fn bare(text: &str) -> String {
+    if text.contains([',', '"', '\n', '\r']) {
+        csv(text)
+    } else {
+        text.into()
+    }
+}
+
 /// Una riga di `annotations.csv`, senza a capo. Il testo è sempre tra virgolette, gli
 /// altri campi solo se serve.
 pub(crate) fn annotation_row(
@@ -118,13 +130,6 @@ pub(crate) fn annotation_row(
     quality: &str,
     segment: &str,
 ) -> String {
-    let bare = |text: &str| {
-        if text.contains([',', '"', '\n', '\r']) {
-            csv(text)
-        } else {
-            text.into()
-        }
-    };
     let end = end_ns.map_or(String::new(), |ns| ns.to_string());
     let (kind, quality, segment) = (bare(kind), bare(quality), bare(segment));
     format!("{start_ns},{kind},{end},{},{quality},{segment}", csv(value))
@@ -141,6 +146,19 @@ pub(crate) fn write_annotations(
         content.push('\n');
     }
     replace_file(directory, "annotations.csv", content.as_bytes())?;
+    Ok(content.into_bytes())
+}
+
+/// Sostituisce `anomalies.csv` con l'intestazione e le scartate; torna il contenuto scritto.
+pub(crate) fn write_anomalies(
+    directory: &Path,
+    discarded: &[(String, i64)],
+) -> io::Result<Vec<u8>> {
+    let mut content = format!("{ANOMALIES_HEADER}\n");
+    for (kind, start_ns) in discarded {
+        content += &format!("{start_ns},{}\n", bare(kind));
+    }
+    replace_file(directory, "anomalies.csv", content.as_bytes())?;
     Ok(content.into_bytes())
 }
 

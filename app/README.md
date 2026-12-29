@@ -1,6 +1,6 @@
 # PolarPAP 2.0 (in sviluppo)
 
-App Tauri che collega un Polar H10, mostra ECG, battito, contatto e batteria e registra negli stessi file di PolarPAP (`schema_version` 1). In Consultazione rilegge le sessioni registrate, da cartella o da archivio ZIP, senza modificare nessun file. In Postprocessing mostra la media mobile di battito, R-R e HRV sopra le curve originali e permette di scrivere, correggere e togliere annotazioni. In Shift crea una copia di una sessione completata con l'orario corretto. PolarPAP (cartella principale della repository) resta in uso finché questa app non raggiunge la parità. Non è per diagnosi.
+App Tauri che collega un Polar H10, mostra ECG, battito, contatto e batteria e registra negli stessi file di PolarPAP (`schema_version` 1). In Consultazione rilegge le sessioni registrate, da cartella o da archivio ZIP, senza modificare nessun file. In Postprocessing mostra la media mobile di battito, R-R e HRV sopra le curve originali, permette di scrivere, correggere e togliere annotazioni, propone le anomalie da confermare o scartare e segna i tratti di rumore. In Shift crea una copia di una sessione completata con l'orario corretto. PolarPAP (cartella principale della repository) resta in uso finché questa app non raggiunge la parità. Non è per diagnosi.
 
 La versione Windows si compila nei controlli automatici ma **non è provata**.
 
@@ -123,7 +123,38 @@ Le annotazioni stanno in `annotations.csv`, nella cartella della sessione (`star
 | `type` | `manual` | Nota (anche le annotazioni di "Segna adesso") |
 | `quality` | `manual` | Origine "Manuale": si può modificare e togliere |
 
-Le righe con un'altra `quality` si vedono come "Tratto automatico", non si modificano e vengono riscritte identiche, anche con un tipo sconosciuto.
+Le righe con un'altra `quality` non si modificano da qui e vengono riscritte identiche, anche con un tipo sconosciuto. Quelle confermate in "Anomalie" si annullano lì.
+
+## Prova delle anomalie
+
+1. Apri in Consultazione una sessione completata, vai in "Postprocessing" e scegli "Anomalie". Controlla la regola, i conteggi, il grafico con "Segnale mostrato" e le tabelle delle proposte e del rumore.
+2. Conferma una proposta e scartane un'altra: il cerchio confermato diventa pieno, la scartata passa in "Scartate". Controlla la riga "Confermata a mano" in Annotazioni e in Consultazione.
+3. Chiudi la sessione e riaprila: le decisioni restano e le scartate non sono tra le proposte.
+4. Con "Annulla" rimetti da decidere sia una confermata sia una scartata.
+5. Ripeti solo da tastiera: dopo una decisione il focus va alla proposta da decidere che segue.
+6. Crea in Shift una copia con un nuovo orario e aprila: confermate, scartate e rumore sono spostati.
+7. Con uno ZIP proposte e rumore si vedono senza pulsanti; con una sessione interrotta "Anomalie" è spento.
+
+### La regola
+
+| Segnale | Confronto | Mediana mobile | Proposto se lo scarto è almeno |
+|---|---|---|---|
+| Battito | ogni valore | 5 minuti centrati sul valore | 15 bpm |
+| R-R filtrati (candidati) | ogni R-R accettato | 5 minuti centrati | 25% della mediana |
+| HRV - RMSSD (candidati) | ogni finestra utilizzabile di 5 minuti | la finestra e fino a 6 per lato, circa 1 ora | 50% della mediana |
+
+Sono valori di partenza, **non validati**, e non sono una diagnosi. La mediana non attraversa interruzioni, cambi di collegamento, più di 4 s senza dati e tratti non validi, dentro i quali non si propone nulla. Servono almeno 10 valori (3 finestre per l'HRV) e una mediana maggiore di zero. Battito e R-R fuori soglia a non più di 30 secondi l'uno dall'altro, nello stesso tratto, sono una sola proposta, con il valore più lontano e la sua mediana.
+
+### I file
+
+Le decisioni si scrivono solo per sessioni da cartella completate o chiuse per errore di scrittura. In `annotations.csv`:
+
+| Riga | `type` | `end_unix_ns` | `value` | `quality` |
+|---|---|---|---|---|
+| Anomalia confermata | `anomaly_hr`, `anomaly_rr`, `anomaly_rmssd` | esclusa; vuota per un solo valore; per l'HRV la fine della finestra | es. `72 bpm, mediana 60 bpm` | `confirmed` |
+| Rumore | `noise` | fine del tratto | vuoto | `automatic` |
+
+Le scartate stanno a parte, in `anomalies.csv` (`start_unix_ns,type`), che nasce al primo scarto. Una proposta si riconosce da tipo e istante di inizio. Il rumore si scrive quando si apre lo strumento, dagli eventi `invalid_data_start` con `reason=noise` (non contatto assente, dati mancanti o segnale piatto). Inizio e fine sono quelli veri, `since_unix_ns` degli eventi di inizio e di fine (in una copia con scarto, più lo scarto); se manca, per esempio alla chiusura della sessione, o, in una copia con scarto, precede l'evento di oltre 20 s, vale l'ora dell'evento. In "Anomalie" tutti i tratti non validi, di qualunque motivo, usano questi orari: lì non si propone nulla e la mediana si interrompe. In `annotations.csv` finisce solo il rumore. `schema_version` resta 1.
 
 ## Limiti
 
@@ -137,6 +168,15 @@ Uguali a PolarPAP:
 Solo di questa app:
 
 - Il testo scritto nel modulo di un'annotazione e non salvato si perde uscendo dall'app, senza domande.
+- Le soglie delle anomalie non sono validate: vanno provate su notti vere.
+- Le notti registrate con PolarPAP (app Swift) non hanno rumore segnato.
+- Se al rumore segue senza pausa un contatto assente o dati mancanti, tutto il tratto resta segnato come rumore.
+- Se mancano dati di battito, R-R o HRV, o si sono persi eventi, "Anomalie" non dà il conteggio di quelle da decidere: le proposte possono mancare. Le confermate, lette da `annotations.csv`, restano contate. Con eventi persi non si sa nemmeno quanto rumore c'è.
+- In una copia di una copia con scarto, per il rumore non ancora scritto valgono le ore degli eventi, circa 5 s dopo il tratto reale: lo scarto della prima copia non si sa più. Se quello scarto è sotto i 20 s, gli orari possono risultare sbagliati di altrettanto.
+- I grafici di Consultazione e la media mobile mostrano i tratti non validi alle ore degli eventi: differiscono di circa 5 s da quelli di "Anomalie".
+- Solo nelle copie con scarto: se un evento è scritto oltre 20 s dopo l'istante che descrive (il Mac in sospensione, che lo scrive al risveglio, o pacchetti della fascia molto radi), anche "Anomalie" usa l'ora dell'evento.
+- Una copia con scarto fatta dall'app Swift non porta `anomalies.csv`: lì le scartate ricomparirebbero.
+- Sulle anomalie non si decide se `annotations.csv` o `anomalies.csv` sono illeggibili o cambiati sul disco dopo l'apertura.
 - L'app non scrive `annotations.csv` se è illeggibile (anche per una riga finale incompleta o un'intestazione diversa) o se è cambiato sul disco dopo l'apertura: in questo caso va riaperta la sessione.
 - Nella notte del ritorno all'ora solare, un'annotazione scritta o scelta dal grafico nell'ora ripetuta vale la prima volta.
 - In una registrazione più lunga di 24 ore, un'ora di un'annotazione scritta o scelta sul grafico vale il primo giorno: correggere l'inizio di una nota del secondo giorno la sposta al primo.

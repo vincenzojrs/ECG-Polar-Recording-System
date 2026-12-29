@@ -71,8 +71,8 @@ Descrizione completa di aree, stati e regole: [brief di design](../brief.md).
 **Postprocessing**
 
 - Ampiezze delle medie mobili
-- Ampiezza e soglia delle anomalie
-- Se si annullano conferma e scarto
+
+Deciso il 29/12/2026 per le anomalie (dettagli in `app/README.md`): ampiezza e soglia di partenza, non validate, al posto di "[da decidere]"; conferma e scarto si annullano, con un elenco delle scartate che il wireframe non mostra. Da ZIP lo strumento Anomalie si apre in sola lettura, mentre `Post-DaZIP.html` lo mostra spento.
 
 **Shift**
 

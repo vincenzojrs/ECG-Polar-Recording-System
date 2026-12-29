@@ -2,7 +2,7 @@
 //! i file eventi e l'intestazione degli altri CSV. Nessun file viene scritto.
 
 use crate::csv;
-use crate::session::{Stream, ANNOTATIONS_HEADER, STREAMS};
+use crate::session::{Stream, ANNOTATIONS_HEADER, ANOMALIES_HEADER, STREAMS};
 use crate::source::{open_zip, zip_error, zip_names, zip_read, Source, Zip, PASSWORD_ERROR};
 use jiff::tz::{Offset, TimeZone};
 use serde_json::Value;
@@ -40,6 +40,8 @@ pub struct Summary {
     pub zone: TimeZone,
     pub interruptions: Interruptions,
     pub auto_stop_ns: Option<i64>,
+    /// Di quanto una copia ha spostato gli orari; zero per un originale.
+    pub shift_ns: i64,
     pub unreadable: Vec<String>,
 }
 
@@ -164,6 +166,7 @@ fn unreadable(source: Source, name: String) -> Summary {
             total_ns: None,
         },
         auto_stop_ns: None,
+        shift_ns: 0,
         unreadable: vec!["session.json".into()],
     }
 }
@@ -249,6 +252,7 @@ fn summary(
         state,
         device: json["device_name"].as_str().unwrap_or_default().into(),
         zone: zone(&json),
+        shift_ns: time("time_shift_offset_ns").unwrap_or(0),
         unreadable: Vec::new(),
         ..unreadable(source, name)
     };
@@ -332,10 +336,13 @@ fn zone(json: &Value) -> TimeZone {
     })
 }
 
-/// L'intestazione attesa per `annotations.csv` o `NNN_tipo.csv`; `None` per gli altri file.
+/// L'intestazione attesa per `annotations.csv`, `anomalies.csv` o `NNN_tipo.csv`; `None` per gli altri file.
 fn header(file: &str) -> Option<&'static str> {
     if file == "annotations.csv" {
         return Some(ANNOTATIONS_HEADER);
+    }
+    if file == "anomalies.csv" {
+        return Some(ANOMALIES_HEADER);
     }
     let (hour, kind) = file.strip_suffix(".csv")?.split_once('_')?;
     let hour_ok = !hour.is_empty() && hour.bytes().all(|b| b.is_ascii_digit());

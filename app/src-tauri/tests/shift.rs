@@ -3,8 +3,9 @@
 mod common;
 
 use common::{info, json, read, TempDir};
-use polarpap::library::Library;
-use polarpap::session::SessionWriter;
+use polarpap::anomalies::Signal;
+use polarpap::library::{Decision, Library};
+use polarpap::session::{SessionWriter, Stream};
 use polarpap::shift::{create_copy, create_shifted_copy, Copies, CopyState, ManualState};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -506,4 +507,131 @@ fn la_copia_contiene_le_note_scritte_dopo_la_registrazione() {
             start + 3_601_000_000_000_i64
         )
     );
+}
+
+#[test]
+fn copia_porta_le_scartate_spostate() {
+    let temp = TempDir::new();
+    let start = 1_790_000_000_000_000_000;
+    let mut w = SessionWriter::new(&temp.0, start, "Polar H10 finta", &info()).unwrap();
+    for second in 0..600 {
+        let ns = start + second * 1_000_000_000;
+        let bpm = if second == 300 { "90" } else { "60" };
+        let fields = [&ns.to_string(), "", bpm, "true", "1", "test"];
+        w.row(Stream::Hr, ns, &fields).unwrap();
+    }
+    w.finish(start + 600_000_000_000, "completed").unwrap();
+    let library = Library::default();
+    let detail = library.open_path(w.directory()).unwrap();
+    let spike = start + 300_000_000_000;
+    library
+        .decide(&detail.chiave, Signal::Hr, spike, Decision::Discard)
+        .unwrap();
+
+    let copy = create_shifted_copy(w.directory(), 1_000_000_000).unwrap();
+    assert_eq!(
+        read(&copy, "anomalies.csv"),
+        format!("start_unix_ns,type\n{},anomaly_hr\n", spike + 1_000_000_000)
+    );
+    let moved = library.open_path(&copy).unwrap();
+    let found = library.anomalies(&moved.chiave).unwrap();
+    assert!(found.proposte.is_empty());
+    assert_eq!(found.scartate.len(), 1);
+}
+
+#[test]
+fn nella_copia_il_rumore_vero_e_spostato() {
+    let temp = TempDir::new();
+    let start = 1_790_000_000_000_000_000;
+    let at = |second: i64| start + second * 1_000_000_000;
+    let mut w = SessionWriter::new(&temp.0, start, "Polar H10 finta", &info()).unwrap();
+    let detail = format!("reason=noise; since_unix_ns={}", at(95));
+    w.event(at(100), "invalid_data_start", &detail).unwrap();
+    let detail = format!("since_unix_ns={}", at(195));
+    w.event(at(200), "invalid_data_end", &detail).unwrap();
+    w.finish(at(600), "completed").unwrap();
+    // Oltre il minuto: senza sommare lo scarto `since` non sarebbe credibile.
+    let offset = 3_600_000_000_000;
+    let expected = format!(
+        "start_unix_ns,type,end_unix_ns,value,quality,segment\n{},noise,{},\"\",automatic,1\n",
+        at(95) + offset,
+        at(195) + offset
+    );
+    let library = Library::default();
+    // Copiata prima di aprire le anomalie: il rumore si calcola sulla copia.
+    let copy = create_shifted_copy(w.directory(), offset).unwrap();
+    let moved = library.open_path(&copy).unwrap();
+    library.anomalies(&moved.chiave).unwrap();
+    assert_eq!(read(&copy, "annotations.csv"), expected);
+
+    // Copiata dopo: la riga spostata non si duplica.
+    let detail = library.open_path(w.directory()).unwrap();
+    library.anomalies(&detail.chiave).unwrap();
+    let copy = create_shifted_copy(w.directory(), offset).unwrap();
+    let moved = library.open_path(&copy).unwrap();
+    let found = library.anomalies(&moved.chiave).unwrap();
+    assert_eq!(found.rumore.len(), 1);
+    assert_eq!(read(&copy, "annotations.csv").lines().count(), 2);
+
+    // In una copia di una copia lo scarto di prima non si sa: restano le ore degli
+    // eventi, ma il rumore già scritto non si duplica.
+    let again = create_shifted_copy(&copy, offset).unwrap();
+    let moved = library.open_path(&again).unwrap();
+    let found = library.anomalies(&moved.chiave).unwrap();
+    assert_eq!(found.rumore.len(), 1);
+    assert_eq!(read(&again, "annotations.csv").lines().count(), 2);
+}
+
+/// Una sessione con un tratto di rumore tra i secondi veri `from` e `to`, scritto negli
+/// eventi 5 s dopo.
+fn noisy(parent: &Path, start: i64, from: i64, to: i64) -> PathBuf {
+    let at = |second: i64| start + second * 1_000_000_000;
+    let mut w = SessionWriter::new(parent, start, "Polar H10 finta", &info()).unwrap();
+    let detail = format!("reason=noise; since_unix_ns={}", at(from));
+    w.event(at(from + 5), "invalid_data_start", &detail)
+        .unwrap();
+    let detail = format!("since_unix_ns={}", at(to));
+    w.event(at(to + 5), "invalid_data_end", &detail).unwrap();
+    w.finish(at(600), "completed").unwrap();
+    w.directory().to_path_buf()
+}
+
+fn open_anomalies(library: &Library, folder: &Path) {
+    let detail = library.open_path(folder).unwrap();
+    library.anomalies(&detail.chiave).unwrap();
+}
+
+#[test]
+fn in_una_copia_di_una_copia_il_rumore_ha_l_ora_dell_evento() {
+    let temp = TempDir::new();
+    let start = 1_790_000_000_000_000_000;
+    let second = 1_000_000_000;
+    let source = noisy(&temp.0, start, 95, 195);
+    // Con il primo scarto perso, `since` cadrebbe 35 s prima dell'evento.
+    let copy = create_shifted_copy(&source, 30 * second).unwrap();
+    let again = create_shifted_copy(&copy, 3600 * second).unwrap();
+    open_anomalies(&Library::default(), &again);
+    let moved = start + 3630 * second;
+    assert_eq!(
+        read(&again, "annotations.csv").lines().nth(1).unwrap(),
+        format!(
+            "{},noise,{},\"\",automatic,1",
+            moved + 100 * second,
+            moved + 200 * second
+        )
+    );
+}
+
+#[test]
+fn un_rumore_che_tocca_quello_scritto_non_si_duplica() {
+    let temp = TempDir::new();
+    let second = 1_000_000_000;
+    // Dura quanto il ritardo degli eventi: il ricalcolato comincia dove finisce lo scritto.
+    let source = noisy(&temp.0, 1_790_000_000_000_000_000, 95, 100);
+    let library = Library::default();
+    let copy = create_shifted_copy(&source, 3600 * second).unwrap();
+    open_anomalies(&library, &copy);
+    let again = create_shifted_copy(&copy, 3600 * second).unwrap();
+    open_anomalies(&library, &again);
+    assert_eq!(read(&again, "annotations.csv").lines().count(), 2);
 }

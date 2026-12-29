@@ -317,7 +317,10 @@
   }
 
   // Il grafico `name` di `chart`; con una media, l'originale resta sottile sotto di lei.
-  function paint(canvas, status, name, chart, { failed, fuso, selection = null, note = "" }) {
+  // `points` sono le proposte di anomalia, cerchi vuoti o pieni; `meanName` dice che
+  // cos'è la linea spessa.
+  function paint(canvas, status, name, chart, options) {
+    const { failed, fuso, selection = null, note = "", points = [], meanName = "media mobile" } = options;
     if (!chart) return placeholder(canvas, status, failed ? "Non disponibile" : "Caricamento...");
     const curve = chart[name];
     const mean = chart.media?.[name];
@@ -464,6 +467,16 @@
     trace(curve, css.color, mean ? 1 : 1.2);
     if (mean) trace(mean, color("--testo"), 2.5);
 
+    g.lineWidth = 2;
+    for (const point of points) {
+      g.fillStyle = color(point.full ? "--testo" : "--superficie");
+      g.strokeStyle = color("--testo");
+      g.beginPath();
+      g.arc(x(point.ms), y(point.value), 5, 0, 2 * Math.PI);
+      g.fill();
+      g.stroke();
+    }
+
     // Bordi di interruzioni e annotazioni di un istante, sopra la curva.
     for (const mark of marks) {
       if (mark.tipo === "interruzione") {
@@ -496,9 +509,11 @@
     const title = name === "hrv" ? METRIC_LABELS[chart.metric] : { battito: "Battito, bpm", rr: "R-R, ms", ecg: "ECG, mV" }[name];
     const written = marks.length ? `. Segni: ${[...new Set(marks.map((m) => m.testo))].join(", ")}` : "";
     const source = note ? `. ${note}` : "";
-    const averaged = mean ? ", originale e media mobile" : "";
+    const averaged = mean ? `, originale e ${meanName}` : "";
+    const full = points.filter((point) => point.full).length;
+    const circled = points.length ? `. Proposte: ${points.length - full} da decidere, ${full} confermate` : "";
     const range = `da ${formatSessionTime(chart.da_ms, fuso)} a ${formatSessionTime(chart.a_ms, fuso)}`;
-    canvas.setAttribute("aria-label", `Grafico ${title}${averaged}, ${range}${written}${source}`);
+    canvas.setAttribute("aria-label", `Grafico ${title}${averaged}, ${range}${written}${circled}${source}`);
   }
 
   const clockTime = (ms) => formatSessionTime(ms, sessionState.detail.fuso);

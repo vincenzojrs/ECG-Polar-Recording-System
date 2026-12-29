@@ -1,11 +1,13 @@
 //! L'elenco corrente e la sessione aperta. Ha un blocco proprio, che non si tiene
 //! mai mentre si legge o si calcola, e non conosce la registrazione.
 
+use crate::anomalies::{find, Signal};
 use crate::night::{note_id, Night, Note};
-use crate::session::{annotation_row, write_annotations};
+use crate::session::{annotation_row, write_annotations, write_anomalies};
 use crate::sessions::{is_zip, scan, State, Summary};
 use crate::source::Source;
-use crate::view::{self, Annotazione, Chart, Detail, Listing, Metric};
+use crate::view::{self, Annotazione, Anomalie, Chart, Detail, Listing, Metric};
+use serde::Deserialize;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -15,6 +17,21 @@ pub const SUPERSEDED: &str = "Richiesta superata da un comando successivo.";
 const NOT_SAVED: &str = "Non riesco a scrivere annotations.csv. La nota resta nel modulo: controlla spazio e permessi, poi riprova. I campioni non sono stati toccati.";
 const NOT_REMOVED: &str = "Non riesco a scrivere annotations.csv: l'annotazione non è stata rimossa. Controlla spazio e permessi, poi riprova.";
 const READ_ONLY: &str = "Questa annotazione non si può modificare.";
+
+const NOISE_NOT_SAVED: &str = "Non riesco a scrivere annotations.csv: il rumore non è stato segnato. Controlla spazio e permessi, poi riprova.";
+const DECISION_NOT_SAVED: &str = "Non riesco a scrivere annotations.csv: la decisione non è stata salvata. Controlla spazio e permessi, poi riprova.";
+const DISCARD_NOT_SAVED: &str = "Non riesco a scrivere anomalies.csv: la decisione non è stata salvata. Controlla spazio e permessi, poi riprova.";
+const CHANGED: &str = "La sessione aperta è cambiata: nessuna modifica.";
+
+/// Ciò che si fa di una proposta.
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Decision {
+    Confirm,
+    Discard,
+    /// Torna "da decidere".
+    Undo,
+}
 
 #[derive(Default)]
 pub struct Library(
@@ -209,6 +226,14 @@ impl Library {
         ))
     }
 
+    /// Il grafico di tutta la notte per le anomalie di `signal`.
+    pub fn anomaly_chart(&self, signal: Signal, columns: usize) -> Result<Chart, String> {
+        let Some(night) = self.night() else {
+            return Err("Nessuna sessione aperta.".into());
+        };
+        Ok(view::anomaly_chart(&night, signal, columns))
+    }
+
     /// Crea (`id` è `None`) o modifica un'annotazione della sessione `chiave`.
     /// Torna l'elenco aggiornato.
     pub fn save_annotation(
@@ -223,7 +248,7 @@ impl Library {
         if !matches!(tipo, "awakening" | "movement" | "manual") {
             return Err("Tipo di annotazione non valido.".into());
         }
-        self.annotate(chiave, NOT_SAVED, |night, notes| {
+        let night = self.annotate(chiave, NOT_SAVED, false, |night, notes, _| {
             let at = id.map(|id| position(notes, id)).transpose()?;
             let old = at.map(|at| &notes[at]);
             if old.is_some_and(|n| n.quality != "manual") {
@@ -250,67 +275,175 @@ impl Library {
             }
             notes.sort_by_key(|n| n.start_ns);
             Ok(())
-        })
+        })?;
+        Ok(view::notes(&night))
     }
 
     pub fn remove_annotation(&self, chiave: &str, id: u64) -> Result<Vec<Annotazione>, String> {
-        self.annotate(chiave, NOT_REMOVED, |_, notes| {
+        let night = self.annotate(chiave, NOT_REMOVED, false, |_, notes, _| {
             let at = position(notes, id)?;
             if notes[at].quality != "manual" {
                 return Err(READ_ONLY.into());
             }
             notes.remove(at);
             Ok(())
-        })
+        })?;
+        Ok(view::notes(&night))
     }
 
-    /// Cambia le annotazioni su disco e poi in memoria, senza il blocco della libreria
-    /// mentre si legge e si scrive.
+    /// Le anomalie della sessione `chiave`. Il rumore degli eventi che manca in
+    /// `annotations.csv` si scrive ora, se la sessione lo permette.
+    pub fn anomalies(&self, chiave: &str) -> Result<Anomalie, String> {
+        let mut night = self.current(chiave)?;
+        if night.summary.state == State::Interrupted {
+            return Err("Anomalie non disponibili per una sessione interrotta.".into());
+        }
+        let mut error = None;
+        if view::not_decidable(&night).is_none() && !missing_noise(&night).is_empty() {
+            let written = self.annotate(chiave, NOISE_NOT_SAVED, true, |night, notes, _| {
+                for (start_ns, end_ns) in missing_noise(night) {
+                    let segment = view::segment_at(night, start_ns);
+                    notes.push(Note {
+                        id: note_id(),
+                        start_ns,
+                        end_ns: Some(end_ns),
+                        kind: "noise".into(),
+                        text: String::new(),
+                        quality: "automatic".into(),
+                        segment,
+                        row: String::new(),
+                    });
+                }
+                notes.sort_by_key(|n| n.start_ns);
+                Ok(())
+            });
+            match written {
+                Ok(next) => night = next,
+                Err(reason) => error = Some(reason),
+            }
+        }
+        Ok(view::anomalies(&night, error))
+    }
+
+    /// Conferma, scarta o rimette da decidere la proposta di `signal` che inizia a
+    /// `start_ns`. Ogni decisione scrive un file solo.
+    pub fn decide(
+        &self,
+        chiave: &str,
+        signal: Signal,
+        start_ns: i64,
+        decision: Decision,
+    ) -> Result<Anomalie, String> {
+        let failed = DECISION_NOT_SAVED;
+        let night = self.annotate(chiave, failed, true, |night, notes, discarded| {
+            let kind = signal.kind();
+            let confirmed = notes
+                .iter()
+                .position(|n| n.quality == "confirmed" && n.kind == kind && n.start_ns == start_ns);
+            let gone = discarded
+                .iter()
+                .position(|d| d.0 == kind && d.1 == start_ns);
+            let decided = "Prima annulla la decisione presa su questa proposta.";
+            let proposal = || {
+                find(night)
+                    .into_iter()
+                    .find(|p| p.signal == signal && p.start_ns == start_ns)
+                    .ok_or_else(|| "Questa proposta non c'è più.".to_string())
+            };
+            match decision {
+                Decision::Undo => match (confirmed, gone) {
+                    (Some(at), _) => drop(notes.remove(at)),
+                    (None, Some(at)) => drop(discarded.remove(at)),
+                    (None, None) => {}
+                },
+                Decision::Confirm if confirmed.is_some() => {}
+                Decision::Discard if gone.is_some() => {}
+                Decision::Confirm if gone.is_some() => return Err(decided.into()),
+                Decision::Discard if confirmed.is_some() => return Err(decided.into()),
+                Decision::Confirm => {
+                    let p = proposal()?;
+                    let unit = if signal == Signal::Hr { "bpm" } else { "ms" };
+                    let (value, median) = (p.value.round(), p.median.round());
+                    notes.push(Note {
+                        id: note_id(),
+                        start_ns,
+                        end_ns: p.end_ns,
+                        kind: kind.into(),
+                        text: format!("{value} {unit}, mediana {median} {unit}"),
+                        quality: "confirmed".into(),
+                        segment: view::segment_at(night, start_ns),
+                        row: String::new(),
+                    });
+                    notes.sort_by_key(|n| n.start_ns);
+                }
+                Decision::Discard => {
+                    proposal()?;
+                    discarded.push((kind.into(), start_ns));
+                }
+            }
+            Ok(())
+        })?;
+        Ok(view::anomalies(&night, None))
+    }
+
+    /// La sessione aperta, se è ancora quella che la pagina mostra.
+    fn current(&self, chiave: &str) -> Result<Arc<Night>, String> {
+        let night = self.night().filter(|n| view::key(&n.summary) == chiave);
+        night.ok_or_else(|| CHANGED.into())
+    }
+
+    /// Cambia annotazioni e scartate su disco e poi in memoria, senza il blocco della
+    /// libreria mentre si legge e si scrive. Con `decides` si lavora sulle anomalie,
+    /// e conta anche `anomalies.csv`.
     fn annotate(
         &self,
         chiave: &str,
         failed: &str,
-        change: impl FnOnce(&Night, &mut Vec<Note>) -> Result<(), String>,
-    ) -> Result<Vec<Annotazione>, String> {
+        decides: bool,
+        change: impl FnOnce(&Night, &mut Vec<Note>, &mut Vec<(String, i64)>) -> Result<(), String>,
+    ) -> Result<Arc<Night>, String> {
         let _one_at_a_time = self.1.lock().unwrap_or_else(|e| e.into_inner());
-        let Some(night) = self.night().filter(|n| view::key(&n.summary) == chiave) else {
-            return Err("La sessione aperta è cambiata: nessuna modifica.".into());
+        let night = self.current(chiave)?;
+        let refused = if decides {
+            view::not_decidable(&night)
+        } else {
+            view::not_annotatable(&night)
         };
-        if let Some(reason) = view::not_annotatable(&night) {
+        if let Some(reason) = refused {
             return Err(reason.into());
         }
         let Source::Folder(folder) = &night.summary.source else {
             return Err(failed.into());
         };
-        // Mai sopra a ciò che qualcun altro ha scritto nel frattempo.
-        let on_disk = match std::fs::read(folder.join("annotations.csv")) {
-            Ok(content) => Some(content),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
-            Err(_) => return Err(failed.into()),
-        };
-        if on_disk != night.annotations_file {
-            return Err("annotations.csv è cambiato sul disco dopo l'apertura: non lo sovrascrivo. Riapri la sessione in Consultazione.".into());
+        unchanged(folder, "annotations.csv", &night.annotations_file, failed)?;
+        if decides {
+            unchanged(folder, "anomalies.csv", &night.discarded_file, failed)?;
         }
-        let mut notes = night.annotations.clone();
-        change(&night, &mut notes)?;
-        // Le righe non toccate tornano com'erano.
-        let rows = notes.iter().map(|n| match n.row.as_str() {
-            "" => annotation_row(
-                n.start_ns, &n.kind, n.end_ns, &n.text, &n.quality, &n.segment,
-            ),
-            row => row.into(),
-        });
-        let content = write_annotations(folder, rows).map_err(|_| failed.to_string())?;
         let mut next = Night::clone(&night);
-        next.annotations = notes;
-        next.annotations_file = Some(content);
-        let list = view::notes(&next);
+        change(&night, &mut next.annotations, &mut next.discarded)?;
+        if next.annotations != night.annotations {
+            // Le righe non toccate tornano com'erano.
+            let rows = next.annotations.iter().map(|n| match n.row.as_str() {
+                "" => annotation_row(
+                    n.start_ns, &n.kind, n.end_ns, &n.text, &n.quality, &n.segment,
+                ),
+                row => row.into(),
+            });
+            let content = write_annotations(folder, rows).map_err(|_| failed.to_string())?;
+            next.annotations_file = Some(content);
+        }
+        if next.discarded != night.discarded {
+            let content = write_anomalies(folder, &next.discarded)
+                .map_err(|_| DISCARD_NOT_SAVED.to_string())?;
+            next.discarded_file = Some(content);
+        }
+        let next = Arc::new(next);
         let mut inner = self.lock();
         // Se intanto la sessione è stata chiusa o cambiata, in memoria non c'è altro da fare.
         if inner.night.as_ref().is_some_and(|n| Arc::ptr_eq(n, &night)) {
-            inner.night = Some(Arc::new(next));
+            inner.night = Some(next.clone());
         }
-        Ok(list)
+        Ok(next)
     }
 
     /// Chiude la sessione e annulla le aperture ancora in corso.
@@ -332,6 +465,31 @@ impl Library {
             Source::Zip { archive, .. } => Some(archive.clone()),
         }
     }
+}
+
+/// Mai sopra a ciò che qualcun altro ha scritto nel frattempo.
+fn unchanged(
+    folder: &Path,
+    name: &str,
+    known: &Option<Vec<u8>>,
+    failed: &str,
+) -> Result<(), String> {
+    let on_disk = match std::fs::read(folder.join(name)) {
+        Ok(content) => Some(content),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+        Err(_) => return Err(failed.into()),
+    };
+    if on_disk != *known {
+        return Err(format!("{name} è cambiato sul disco dopo l'apertura: non lo sovrascrivo. Riapri la sessione in Consultazione."));
+    }
+    Ok(())
+}
+
+/// I tratti di rumore degli eventi non ancora scritti.
+fn missing_noise(night: &Night) -> Vec<(i64, i64)> {
+    let mut noise = view::noise(night);
+    noise.retain(|&(start, end)| !view::noted_noise(night, start, end));
+    noise
 }
 
 fn position(notes: &[Note], id: u64) -> Result<usize, String> {
