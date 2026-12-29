@@ -1,8 +1,9 @@
 //! I file di una sessione, da una cartella o da un archivio ZIP.
 
 use std::fs::{self, File};
-use std::io::{self, BufRead, BufReader};
+use std::io::{self, BufRead, BufReader, Read as _, Seek as _, SeekFrom};
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 use zip::result::ZipError;
 use zip::ZipArchive;
 
@@ -43,6 +44,36 @@ impl Source {
             Self::Folder(folder) => f(&mut BufReader::new(File::open(folder.join(name))?)),
             Self::Zip { archive, prefix } => zip_read(&mut open_zip(archive)?, prefix, name, f),
         }
+    }
+
+    /// Come `read`, dal byte `offset`. Da uno ZIP non si salta: si decomprime fino a lì.
+    pub fn read_at(
+        &self,
+        name: &str,
+        offset: u64,
+        f: &mut dyn FnMut(&mut dyn BufRead) -> io::Result<()>,
+    ) -> io::Result<()> {
+        match self {
+            Self::Folder(folder) => {
+                let mut file = File::open(folder.join(name))?;
+                file.seek(SeekFrom::Start(offset))?;
+                f(&mut BufReader::new(file))
+            }
+            Self::Zip { .. } => self.read(name, &mut |input| {
+                io::copy(&mut (&mut *input).take(offset), &mut io::sink())?;
+                f(input)
+            }),
+        }
+    }
+
+    /// Dimensione e data di modifica del file, o dell'archivio che lo contiene:
+    /// se cambiano, ciò che si era letto non vale più.
+    pub(crate) fn stamp(&self, name: &str) -> io::Result<(u64, SystemTime)> {
+        let data = match self {
+            Self::Folder(folder) => fs::metadata(folder.join(name))?,
+            Self::Zip { archive, .. } => fs::metadata(archive)?,
+        };
+        Ok((data.len(), data.modified()?))
     }
 }
 

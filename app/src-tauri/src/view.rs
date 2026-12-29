@@ -10,6 +10,10 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
 const SECOND: i64 = 1_000_000_000;
+/// Sotto, l'HRV si disegna come una linea per finestra.
+const HRV_WINDOW_NS: i64 = 300 * SECOND;
+/// Fino a qui l'ECG mostra i campioni originali.
+pub const ORIGINAL_ECG_NS: i64 = 30 * SECOND;
 
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -37,6 +41,8 @@ pub struct Chart {
     pub rr: Curva,
     pub hrv: Curva,
     pub ecg: Curva,
+    /// `ecg` sono i campioni registrati e non la panoramica ridotta.
+    pub ecg_originale: bool,
     pub segni: Vec<Segno>,
     pub finestre: Vec<Finestra>,
     pub nota_hrv: &'static str,
@@ -67,8 +73,8 @@ pub struct Tacca {
 
 /// Al massimo nove, alle ore tonde del fuso, anche se l'intervallo dura anni.
 fn ticks(zone: &TimeZone, from: i64, to: i64) -> Vec<Tacca> {
-    const STEPS: [i64; 11] = [
-        60, 120, 300, 600, 900, 1800, 3600, 7200, 10_800, 21_600, 43_200,
+    const STEPS: [i64; 16] = [
+        2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 10_800, 21_600, 43_200,
     ];
     let span = (to / SECOND).saturating_sub(from / SECOND).max(1);
     // Oltre, si divide in otto parti.
@@ -144,8 +150,8 @@ pub fn range(night: &Night, da: &str, a: &str) -> Result<(i64, i64), String> {
     if to > end {
         return Err(outside());
     }
-    if to - from < 300 * SECOND {
-        return Err("L'intervallo minimo è 5 minuti.".into());
+    if to - from < 10 * SECOND {
+        return Err("L'intervallo minimo è 10 secondi.".into());
     }
     Ok((from, to))
 }
@@ -579,23 +585,35 @@ pub fn chart(
     let silent = |before, ns| ns - before > 4 * SECOND;
     let gaps = interruptions(night);
     let mut finestre = windows(night, &grid, screened, &gaps);
-    // Il punto di una finestra sta a metà.
-    let middle = |w: &Finestra| (w.da_ms + w.a_ms) / 2 * 1_000_000;
-    let points: Vec<(i64, f64, f64, u32)> = finestre
-        .iter()
-        .filter_map(|w| {
-            let value = match hrv {
-                Metric::Rmssd => w.rmssd,
-                Metric::Sdrr => w.sdrr,
-                Metric::MeanRr => w.rr_medio,
-                Metric::Pnn50 => w.pnn50,
-            }?;
-            Some((middle(w), value, value, 0))
-        })
-        .filter(|p| (grid.from..=grid.to).contains(&p.0))
-        .collect();
+    let valued = finestre.iter().filter_map(|w| {
+        let value = match hrv {
+            Metric::Rmssd => w.rmssd,
+            Metric::Sdrr => w.sdrr,
+            Metric::MeanRr => w.rr_medio,
+            Metric::Pnn50 => w.pnn50,
+        }?;
+        Some((w, value))
+    });
+    let short = grid.to - grid.from < HRV_WINDOW_NS;
+    let points: Vec<(i64, f64, f64, u32)> = if short {
+        // Ogni finestra è una linea piatta, un tratto a sé, tagliata ai bordi.
+        valued
+            .zip(0..)
+            .flat_map(|((w, value), line)| {
+                [w.da_ms, w.a_ms]
+                    .map(|ms| (ms * 1_000_000).clamp(grid.from, grid.to))
+                    .map(|ns| (ns, value, value, line))
+            })
+            .collect()
+    } else {
+        // Il punto di una finestra sta a metà.
+        valued
+            .map(|(w, value)| ((w.da_ms + w.a_ms) / 2 * 1_000_000, value, value, 0))
+            .filter(|p| (grid.from..=grid.to).contains(&p.0))
+            .collect()
+    };
     // Tra due finestre di fila i punti distano 5 minuti, con un secondo di margine.
-    let hrv_gap = |before, ns| ns - before > 301 * SECOND || touches(&gaps, before, ns);
+    let hrv_gap = |before, ns| !short && (ns - before > 301 * SECOND || touches(&gaps, before, ns));
     // La tabella mostra numeri interi; la curva no.
     for w in &mut finestre {
         for value in [&mut w.rr_medio, &mut w.sdrr, &mut w.rmssd, &mut w.pnn50] {
@@ -610,6 +628,7 @@ pub fn chart(
         rr: grid.curve(rr, silent),
         hrv: grid.curve(points.into_iter(), hrv_gap),
         ecg: grid.curve(ecg, |before, ns| ns - before > 3 * SECOND),
+        ecg_originale: false,
         segni: marks(night, &grid),
         finestre,
         nota_rr_medio: "da R-R grezzi",
@@ -619,6 +638,19 @@ pub fn chart(
             "R-R grezzi. Battiti NN non verificati. Non per diagnosi."
         },
     }
+}
+
+/// Mette in `chart` i campioni originali al posto della panoramica, senza ridurli.
+pub fn original_ecg(chart: &mut Chart, from_ns: i64, to_ns: i64, samples: &[Point]) {
+    // Una colonna per nanosecondo: nessun campione si unisce a un altro.
+    let grid = Grid {
+        from: from_ns,
+        to: to_ns.max(from_ns.saturating_add(1)),
+        columns: usize::try_from(to_ns.saturating_sub(from_ns).max(1)).unwrap_or(usize::MAX),
+    };
+    let points = samples.iter().map(|p| (p.ns, p.value, p.value, p.segment));
+    chart.ecg = grid.curve(points, |before, ns| ns - before > 50_000_000);
+    chart.ecg_originale = true;
 }
 
 /// Da un evento che apre al successivo che chiude.

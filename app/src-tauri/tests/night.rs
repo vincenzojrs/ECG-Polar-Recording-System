@@ -506,3 +506,120 @@ fn nessun_file_cambia() {
     assert_eq!(night.hr.len(), 2);
     assert_eq!(snapshot(&folder), before);
 }
+
+/// Il campione numero `i` scritto a partire da `from`, a 130 Hz.
+fn sample(from: i64, i: i64) -> Point {
+    let ns = from + i * SECOND / 130;
+    point(ns, (i % 977) as f64 / 1000.0 - 0.4)
+}
+
+fn write_samples(w: &mut SessionWriter, now: i64, samples: &[Point]) {
+    for p in samples {
+        ecg(w, now, p.ns, &format!("{:.6}", p.value));
+    }
+}
+
+/// I campioni attesi in `[from, to]`, con i mV riletti dal testo scritto.
+fn between(samples: &[Point], from: i64, to: i64) -> Vec<Point> {
+    samples
+        .iter()
+        .filter(|p| (from..=to).contains(&p.ns))
+        .map(|p| point(p.ns, format!("{:.6}", p.value).parse().unwrap()))
+        .collect()
+}
+
+#[test]
+fn campioni_originali_uguali_a_quelli_scritti() {
+    let temp = TempDir::new();
+    let mut w = writer(&temp.0);
+    let boundary = START + HOUR;
+    // Due file orari di 2500 campioni: ogni blocco è di 1000 righe.
+    let first: Vec<Point> = (0..2500)
+        .map(|i| sample(boundary - 20 * SECOND, i))
+        .collect();
+    let second: Vec<Point> = (0..2500).map(|i| sample(boundary, i)).collect();
+    write_samples(&mut w, START, &first);
+    write_samples(&mut w, boundary, &second);
+    let night = load(&finish(w, boundary + 30 * SECOND));
+    let all = [first.clone(), second].concat();
+
+    for (from, to) in [
+        (first[0].ns, first[10].ns),
+        (first[990].ns, first[1010].ns),
+        (first[2400].ns, boundary + SECOND),
+        (boundary + 19 * SECOND, boundary + 30 * SECOND),
+        (START, boundary + 30 * SECOND),
+    ] {
+        let found = night.ecg_samples(from, to).unwrap();
+        assert!(!found.is_empty());
+        assert_eq!(found, between(&all, from, to));
+    }
+    assert_eq!(night.ecg_samples(START, START + SECOND).unwrap(), []);
+}
+
+#[test]
+fn campioni_con_file_sovrapposti_e_ore_all_indietro() {
+    let temp = TempDir::new();
+    let mut w = writer(&temp.0);
+    let boundary = START + HOUR;
+    let late: Vec<Point> = (0..1500).map(|i| sample(boundary, i)).collect();
+    // Scritti dopo, nel file dell'ora successiva, ma più vecchi e poi sovrapposti.
+    let back: Vec<Point> = (0..1500)
+        .map(|i| sample(boundary - 5 * SECOND + 1, i))
+        .collect();
+    write_samples(&mut w, START, &late);
+    write_samples(&mut w, boundary, &back);
+    let night = load(&finish(w, boundary + 30 * SECOND));
+    let mut all = [late, back].concat();
+    all.sort_by_key(|p| p.ns);
+
+    let (from, to) = (boundary - 2 * SECOND, boundary + 8 * SECOND);
+    assert_eq!(
+        night.ecg_samples(from, to).unwrap(),
+        between(&all, from, to)
+    );
+}
+
+#[test]
+fn campioni_validi_prima_della_riga_rovinata() {
+    let temp = TempDir::new();
+    let mut w = writer(&temp.0);
+    let valid: Vec<Point> = (0..1500).map(|i| sample(START, i)).collect();
+    write_samples(&mut w, START, &valid);
+    let folder = interrupt(w);
+    append(&folder, "000_ecg.csv", "rovinata\n");
+    let night = load(&folder);
+
+    assert_eq!(night.unreadable, ["000_ecg.csv"]);
+    let found = night.ecg_samples(START, START + HOUR).unwrap();
+    assert_eq!(found, between(&valid, START, START + HOUR));
+}
+
+#[test]
+fn campioni_di_un_file_cancellato_accorciato_o_cambiato_danno_errore() {
+    let temp = TempDir::new();
+    let mut w = writer(&temp.0);
+    let samples: Vec<Point> = (0..1500).map(|i| sample(START, i)).collect();
+    write_samples(&mut w, START, &samples);
+    let folder = finish(w, START + 20 * SECOND);
+    let path = folder.join("000_ecg.csv");
+    let text = fs::read(&path).unwrap();
+    // Anche un tratto che sta prima del punto cambiato.
+    let read = |night: &Night| night.ecg_samples(START, START + SECOND);
+
+    let night = load(&folder);
+    fs::write(&path, &text[..text.len() / 2]).unwrap();
+    assert!(read(&night).is_err());
+
+    fs::write(&path, &text).unwrap();
+    let night = load(&folder);
+    let later = std::time::SystemTime::now() + std::time::Duration::from_secs(5);
+    let file = fs::File::options().write(true).open(&path).unwrap();
+    file.set_modified(later).unwrap();
+    assert!(read(&night).is_err());
+
+    let night = load(&folder);
+    assert!(read(&night).is_ok());
+    fs::remove_file(&path).unwrap();
+    assert!(read(&night).is_err());
+}

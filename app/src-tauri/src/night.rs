@@ -8,6 +8,7 @@ use std::collections::BTreeSet;
 use std::io::{self, BufRead, Read as _};
 use std::str::FromStr;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::SystemTime;
 
 /// Passo della panoramica ECG.
 const BUCKET_NS: i64 = 100_000_000;
@@ -15,6 +16,8 @@ const BUCKET_NS: i64 = 100_000_000;
 const THREADS: usize = 4;
 const ANNOTATIONS: &str = "annotations.csv";
 const MAX_ECG_LINE: u64 = 4096;
+/// Righe ECG per blocco dell'indice, circa 8 secondi.
+const BLOCK_ROWS: usize = 1000;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Point {
@@ -84,12 +87,32 @@ pub struct Lost {
     pub kept_ns: Option<i64>,
 }
 
+/// Dove stanno in un file le righe di un blocco, e tra quali ore.
+#[derive(Debug)]
+struct Block {
+    start: u64,
+    end: u64,
+    min_ns: i64,
+    max_ns: i64,
+    rows: usize,
+}
+
+/// L'indice di un file ECG, per rileggerne un tratto.
+#[derive(Debug)]
+pub struct EcgFile {
+    name: String,
+    columns: Columns,
+    stamp: (u64, SystemTime),
+    blocks: Vec<Block>,
+}
+
 #[derive(Debug)]
 pub struct Night {
     pub summary: Summary,
     pub hr: Vec<Point>,
     pub rr: Vec<Point>,
     pub ecg: Vec<Bucket>,
+    pub ecg_files: Vec<EcgFile>,
     pub hrv: Vec<HrvRow>,
     pub events: Vec<EventRow>,
     pub annotations: Vec<Note>,
@@ -105,6 +128,7 @@ struct Part {
     hr: Vec<Point>,
     rr: Vec<Point>,
     ecg: Vec<Bucket>,
+    ecg_file: Option<EcgFile>,
     hrv: Vec<HrvRow>,
     events: Vec<EventRow>,
     annotations: Vec<Note>,
@@ -206,6 +230,7 @@ impl Night {
         let mut lost_rr = BTreeSet::new();
         let mut lost = Vec::new();
         let mut hrv = Vec::new();
+        let mut ecg_files = Vec::new();
         for (index, part, read) in results {
             let Job { name, stream } = &jobs[index];
             if let Err(error) = read {
@@ -252,6 +277,7 @@ impl Night {
             all.hr.extend(part.hr);
             all.rr.extend(part.rr);
             all.ecg.extend(part.ecg);
+            ecg_files.extend(part.ecg_file);
             all.events.extend(part.events);
             all.annotations.extend(part.annotations);
             all.last_ns = all.last_ns.max(part.last_ns);
@@ -291,6 +317,7 @@ impl Night {
             hr: all.hr,
             rr: all.rr,
             ecg: all.ecg,
+            ecg_files,
             hrv: all.hrv,
             events: all.events,
             annotations: all.annotations,
@@ -298,6 +325,43 @@ impl Night {
             last_ns: all.last_ns,
             lost,
         })
+    }
+
+    /// I campioni originali in `[from, to]`, in ordine di ora, riletti dai file.
+    /// Un file sparito o cambiato dopo il caricamento dà errore, mai un tratto parziale.
+    pub fn ecg_samples(&self, from: i64, to: i64) -> io::Result<Vec<Point>> {
+        let source = &self.summary.source;
+        let mut samples = Vec::new();
+        for file in &self.ecg_files {
+            let mut touching = file
+                .blocks
+                .iter()
+                .filter(|b| b.max_ns >= from && b.min_ns <= to);
+            let Some(first) = touching.next() else {
+                continue;
+            };
+            let end = touching.next_back().unwrap_or(first).end;
+            source.read_at(&file.name, first.start, &mut |input| {
+                let mut input = input.take(end - first.start);
+                let mut line = Vec::new();
+                while let Some(text) = ecg_line(&mut input, &mut line)? {
+                    let (ns, value, segment) = file.columns.row(text)?;
+                    if (from..=to).contains(&ns) {
+                        samples.push(Point { ns, value, segment });
+                    }
+                }
+                // Il file finisce prima del previsto.
+                if input.limit() > 0 {
+                    return Err(invalid());
+                }
+                Ok(())
+            })?;
+            if source.stamp(&file.name)? != file.stamp {
+                return Err(invalid());
+            }
+        }
+        samples.sort_by_key(|p| p.ns);
+        Ok(samples)
     }
 }
 
@@ -325,7 +389,8 @@ fn read_file(source: &Source, job: &Job, part: &mut Part) -> io::Result<()> {
         return read_annotations(source, name, part);
     };
     if kind == Stream::Ecg as usize {
-        return source.read(name, &mut |input| read_ecg(input, part));
+        let stamp = source.stamp(name)?;
+        return source.read(name, &mut |input| read_ecg(input, name, stamp, part));
     }
     if kind == Stream::Events as usize {
         return read_events(source, name, &mut |ns, event, detail| {
@@ -461,51 +526,98 @@ fn read_annotations(source: &Source, name: &str, part: &mut Part) -> io::Result<
     })
 }
 
-/// Milioni di righe: si leggono una alla volta, senza il lettore generale e senza
-/// allocazioni. Il file non ha testi tra virgolette.
-fn read_ecg(input: &mut dyn BufRead, part: &mut Part) -> io::Result<()> {
-    let mut line = Vec::new();
-    // Posizione di ora, mV e collegamento, e numero di colonne.
-    let mut columns = None;
-    loop {
-        line.clear();
-        (&mut *input)
-            .take(MAX_ECG_LINE)
-            .read_until(b'\n', &mut line)?;
-        // Una riga finale senza a capo è troncata; oltre il limite il file è rovinato.
-        let Some(text) = line.strip_suffix(b"\n") else {
-            if line.len() as u64 == MAX_ECG_LINE {
-                return Err(invalid());
-            }
-            return columns.map(drop).ok_or_else(invalid);
-        };
-        let text = std::str::from_utf8(text).map_err(|_| invalid())?;
-        let fields = text.strip_suffix('\r').unwrap_or(text).split(',');
-        let Some((wanted, length)) = columns else {
-            let find = |name| fields.clone().position(|f| f == name).ok_or_else(invalid);
-            let wanted = [
+/// La prossima riga, senza a capo; `None` alla fine del file.
+/// Una riga finale senza a capo è troncata; oltre il limite il file è rovinato.
+fn ecg_line<'a>(input: &mut dyn BufRead, line: &'a mut Vec<u8>) -> io::Result<Option<&'a str>> {
+    line.clear();
+    input.take(MAX_ECG_LINE).read_until(b'\n', line)?;
+    let Some(text) = line.strip_suffix(b"\n") else {
+        if line.len() as u64 == MAX_ECG_LINE {
+            return Err(invalid());
+        }
+        return Ok(None);
+    };
+    let text = std::str::from_utf8(text).map_err(|_| invalid())?;
+    Ok(Some(text.strip_suffix('\r').unwrap_or(text)))
+}
+
+/// Posizione di ora, mV e collegamento, e numero di colonne.
+#[derive(Clone, Copy, Debug)]
+struct Columns {
+    wanted: [usize; 3],
+    length: usize,
+}
+
+impl Columns {
+    fn header(text: &str) -> io::Result<Columns> {
+        let fields = text.split(',');
+        let find = |name| fields.clone().position(|f| f == name).ok_or_else(invalid);
+        Ok(Columns {
+            wanted: [
                 find("timestamp_unix_ns")?,
                 find("ecg_mv")?,
                 find("connection_segment")?,
-            ];
-            columns = Some((wanted, fields.count()));
-            continue;
-        };
+            ],
+            length: fields.count(),
+        })
+    }
+
+    /// Ora, mV e collegamento di una riga.
+    fn row(&self, text: &str) -> io::Result<(i64, f64, u32)> {
         let mut values = [""; 3];
         let mut count = 0;
-        for field in fields {
-            if let Some(i) = wanted.iter().position(|&w| w == count) {
+        for field in text.split(',') {
+            if let Some(i) = self.wanted.iter().position(|&w| w == count) {
                 values[i] = field;
             }
             count += 1;
         }
-        let mv: f32 = parse(values[1])?;
-        if count != length || !mv.is_finite() {
+        let mv: f64 = parse(values[1])?;
+        // La panoramica li tiene in `f32`: deve restare finito anche lì.
+        if count != self.length || !(mv as f32).is_finite() {
             return Err(invalid());
         }
-        let ns: i64 = parse(values[0])?;
-        let segment = parse(values[2])?;
-        part.seen(ns);
+        Ok((parse(values[0])?, mv, parse(values[2])?))
+    }
+}
+
+/// Milioni di righe: si leggono una alla volta, senza il lettore generale e senza
+/// allocazioni. Il file non ha testi tra virgolette.
+fn read_ecg(
+    input: &mut dyn BufRead,
+    name: &str,
+    stamp: (u64, SystemTime),
+    part: &mut Part,
+) -> io::Result<()> {
+    let mut line = Vec::new();
+    let columns = Columns::header(ecg_line(input, &mut line)?.ok_or_else(invalid)?)?;
+    let mut offset = line.len() as u64;
+    // Nell'indice entrano solo le righe lette senza errori, anche se poi il file si rovina.
+    let file = part.ecg_file.insert(EcgFile {
+        name: name.into(),
+        columns,
+        stamp,
+        blocks: Vec::new(),
+    });
+    while let Some(text) = ecg_line(input, &mut line)? {
+        let (ns, mv, segment) = columns.row(text)?;
+        let mv = mv as f32;
+        let start = offset;
+        offset += line.len() as u64;
+        match file.blocks.last_mut() {
+            Some(b) if b.rows < BLOCK_ROWS => {
+                (b.end, b.rows) = (offset, b.rows + 1);
+                (b.min_ns, b.max_ns) = (b.min_ns.min(ns), b.max_ns.max(ns));
+            }
+            _ => file.blocks.push(Block {
+                start,
+                end: offset,
+                min_ns: ns,
+                max_ns: ns,
+                rows: 1,
+            }),
+        }
+        part.last_ns = part.last_ns.max(Some(ns));
         let start = ns.div_euclid(BUCKET_NS).saturating_mul(BUCKET_NS);
         match part.ecg.last_mut() {
             Some(b) if b.ns == start && b.segment == segment => {
@@ -520,4 +632,5 @@ fn read_ecg(input: &mut dyn BufRead, part: &mut Part) -> io::Result<()> {
             }),
         }
     }
+    Ok(())
 }

@@ -478,7 +478,8 @@
     }
     const title = name === "hrv" ? METRIC_LABELS[chart.metric] : { battito: "Battito, bpm", rr: "R-R, ms", ecg: "ECG, mV" }[name];
     const written = marks.length ? `. Segni: ${[...new Set(marks.map((m) => m.testo))].join(", ")}` : "";
-    canvas.setAttribute("aria-label", `Grafico ${title}, da ${clockTime(chart.da_ms)} a ${clockTime(chart.a_ms)}${written}`);
+    const source = name === "ecg" ? `. ${$(chart.ecg_originale ? "cons-ecg-originale" : "cons-ecg-ridotta").textContent}` : "";
+    canvas.setAttribute("aria-label", `Grafico ${title}, da ${clockTime(chart.da_ms)} a ${clockTime(chart.a_ms)}${written}${source}`);
   }
 
   const clockTime = (ms) => formatSessionTime(ms, sessionState.detail.fuso);
@@ -493,6 +494,11 @@
     text($("cons-hrv-titolo"), METRIC_LABELS[metric]);
     $("cons-hrv-nota-rr").hidden = !chart || metric !== "mean_rr";
     text($("cons-hrv-nota-rr"), chart?.nota_rr_medio ?? "");
+    const only = chart?.finestre.length === 1 ? chart.finestre[0] : null;
+    hide($("cons-hrv-una"), !(only && only.da_ms <= chart.da_ms && only.a_ms >= chart.a_ms));
+    const original = Boolean(chart?.ecg_originale);
+    hide($("cons-ecg-originale"), !original);
+    hide($("cons-ecg-ridotta"), original);
     drawCharts();
     renderHrvTable(chart);
   }
@@ -662,8 +668,9 @@
 
   // La scelta di "Ampiezza" che corrisponde a ciò che è disegnato.
   function widthOf(chart, full) {
-    const near = (seconds) => Math.abs(chart.a_ms - chart.da_ms - seconds * 1000) <= 1000;
-    return full && atFull(chart, full) ? "all" : near(3600) ? "3600" : near(300) ? "300" : "altro";
+    const near = (seconds) => Math.abs(chart.a_ms - chart.da_ms - seconds * 1000) < 1000;
+    const width = ["3600", "300", "30", "10"].find((s) => near(Number(s)));
+    return full && atFull(chart, full) ? "all" : (width ?? "altro");
   }
 
   function updateIntervalControls() {
@@ -731,13 +738,13 @@
     if (!full) return;
     const first = Math.floor(full.da_ms / 1000);
     const last = Math.floor(full.a_ms / 1000);
-    // Sotto i 5 minuti non si scende.
-    if (last - first < 300) return loadChart(null, null);
+    // Sotto i 10 secondi non si scende.
+    if (last - first < 10) return loadChart(null, null);
     let start = Math.floor(from / 1000);
     let end = Math.ceil(to / 1000);
-    if (end - start < 300) {
-      start = Math.floor((start + end) / 2) - 150;
-      end = start + 300;
+    if (end - start < 10) {
+      start = Math.floor((start + end) / 2) - 5;
+      end = start + 10;
     }
     const length = Math.min(end - start, last - first);
     start = Math.max(first, Math.min(start, last - length));

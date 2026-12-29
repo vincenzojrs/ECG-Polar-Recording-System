@@ -154,7 +154,7 @@ impl Library {
         self.lock().night.clone()
     }
 
-    /// Senza `da` e `a` si disegna tutta la notte, anche se dura meno di 5 minuti.
+    /// Senza `da` e `a` si disegna tutta la notte, anche se dura meno di 10 secondi.
     pub fn chart(
         &self,
         da: Option<&str>,
@@ -171,7 +171,14 @@ impl Library {
             // Un estremo solo è un'ora non scritta.
             _ => view::range(&night, da.unwrap_or_default(), a.unwrap_or_default())?,
         };
-        Ok(view::chart(&night, from, to, columns, hrv, screened))
+        let mut chart = view::chart(&night, from, to, columns, hrv, screened);
+        if to - from <= view::ORIGINAL_ECG_NS {
+            let samples = night.ecg_samples(from, to).map_err(|_| {
+                "Non riesco a leggere i campioni originali di questo intervallo.".to_string()
+            })?;
+            view::original_ecg(&mut chart, from, to, &samples);
+        }
+        Ok(chart)
     }
 
     /// Chiude la sessione e annulla le aperture ancora in corso.
