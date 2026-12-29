@@ -1,10 +1,11 @@
 //! L'elenco corrente e la sessione aperta. Ha un blocco proprio, che non si tiene
 //! mai mentre si legge o si calcola, e non conosce la registrazione.
 
-use crate::night::Night;
+use crate::night::{note_id, Night, Note};
+use crate::session::{annotation_row, write_annotations};
 use crate::sessions::{is_zip, scan, State, Summary};
 use crate::source::Source;
-use crate::view::{self, Chart, Detail, Listing, Metric};
+use crate::view::{self, Annotazione, Chart, Detail, Listing, Metric};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -12,7 +13,10 @@ use std::sync::{Arc, Mutex, MutexGuard};
 pub const SUPERSEDED: &str = "Richiesta superata da un comando successivo.";
 
 #[derive(Default)]
-pub struct Library(Mutex<Inner>);
+pub struct Library(
+    Mutex<Inner>,
+    /* le annotazioni si scrivono una alla volta */ Mutex<()>,
+);
 
 #[derive(Default)]
 struct Inner {
@@ -201,6 +205,82 @@ impl Library {
         ))
     }
 
+    /// Crea (`id` è `None`) o modifica un'annotazione della sessione `chiave`.
+    /// Torna l'elenco aggiornato.
+    pub fn save_annotation(
+        &self,
+        chiave: &str,
+        id: Option<u64>,
+        inizio: &str,
+        fine: &str,
+        tipo: &str,
+        nota: &str,
+    ) -> Result<Vec<Annotazione>, String> {
+        self.annotate(chiave, |night, notes| {
+            let (start_ns, end_ns) = view::note_times(night, inizio, fine)?;
+            let note = Note {
+                id: id.unwrap_or_else(note_id),
+                start_ns,
+                end_ns,
+                kind: tipo.into(),
+                text: nota.into(),
+                quality: "manual".into(),
+                segment: view::segment_at(night, start_ns),
+            };
+            match id {
+                Some(id) => {
+                    let at = position(notes, id)?;
+                    notes[at] = note;
+                }
+                None => notes.push(note),
+            }
+            notes.sort_by_key(|n| n.start_ns);
+            Ok(())
+        })
+    }
+
+    pub fn remove_annotation(&self, chiave: &str, id: u64) -> Result<Vec<Annotazione>, String> {
+        self.annotate(chiave, |_, notes| {
+            let at = position(notes, id)?;
+            notes.remove(at);
+            Ok(())
+        })
+    }
+
+    /// Cambia le annotazioni su disco e poi in memoria, senza il blocco della libreria
+    /// mentre si legge e si scrive.
+    fn annotate(
+        &self,
+        chiave: &str,
+        change: impl FnOnce(&Night, &mut Vec<Note>) -> Result<(), String>,
+    ) -> Result<Vec<Annotazione>, String> {
+        let _one_at_a_time = self.1.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(night) = self.night().filter(|n| view::key(&n.summary) == chiave) else {
+            return Err("La sessione aperta è cambiata: nessuna modifica.".into());
+        };
+        let Source::Folder(folder) = &night.summary.source else {
+            return Err("Per annotare estrai prima l'archivio.".into());
+        };
+        let mut notes = night.annotations.clone();
+        change(&night, &mut notes)?;
+        let rows = notes.iter().map(|n| {
+            annotation_row(
+                n.start_ns, &n.kind, n.end_ns, &n.text, &n.quality, &n.segment,
+            )
+        });
+        let content = write_annotations(folder, rows).map_err(|e| e.to_string())?;
+        let mut next = Night::clone(&night);
+        next.annotations = notes;
+        next.annotations_file = Some(content);
+        let list = view::notes(&next);
+        let mut inner = self.lock();
+        // Se intanto la sessione è stata chiusa o cambiata, in memoria non c'è altro da fare.
+        if inner.night.as_ref().is_some_and(|n| Arc::ptr_eq(n, &night)) {
+            inner.night = Some(Arc::new(next));
+        }
+        Ok(list)
+    }
+
     /// Chiude la sessione e annulla le aperture ancora in corso.
     pub fn close(&self) {
         let mut inner = self.lock();
@@ -220,6 +300,11 @@ impl Library {
             Source::Zip { archive, .. } => Some(archive.clone()),
         }
     }
+}
+
+fn position(notes: &[Note], id: u64) -> Result<usize, String> {
+    let found = notes.iter().position(|n| n.id == id);
+    found.ok_or_else(|| "Questa annotazione non c'è più.".into())
 }
 
 fn sessions(path: &Path, recording: Option<&Path>) -> Result<Vec<Summary>, String> {

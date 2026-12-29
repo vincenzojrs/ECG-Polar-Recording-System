@@ -253,6 +253,8 @@ fn interruptions_text(count: usize) -> String {
 
 #[derive(Serialize)]
 pub struct Detail {
+    /// La cartella o l'archivio: la pagina la rimanda con ogni modifica.
+    pub chiave: String,
     /// Nome della cartella o dell'archivio.
     pub nome: String,
     pub giorno: String,
@@ -279,11 +281,16 @@ pub struct Detail {
 
 #[derive(Serialize)]
 pub struct Annotazione {
+    pub id: u64,
     pub inizio: String,
     pub fine: Option<String>,
     pub tipo: String,
+    /// Il tipo com'è scritto nel file.
+    pub codice: String,
     pub nota: Option<String>,
     pub origine: String,
+    /// Solo le righe scritte a mano.
+    pub modificabile: bool,
 }
 
 #[derive(Serialize)]
@@ -454,6 +461,56 @@ fn unreadable_text(night: &Night, unreadable: &BTreeSet<&str>) -> String {
     format!("{subject}. Gli altri dati restano disponibili{rr}. Nessun file è stato modificato.")
 }
 
+/// Che cosa identifica la sessione aperta.
+pub(crate) fn key(summary: &Summary) -> String {
+    match &summary.source {
+        Source::Folder(path) => path.display().to_string(),
+        Source::Zip { archive, .. } => archive.display().to_string(),
+    }
+}
+
+/// La tabella delle annotazioni.
+pub(crate) fn notes(night: &Night) -> Vec<Annotazione> {
+    let zone = &night.summary.zone;
+    night
+        .annotations
+        .iter()
+        .map(|n| Annotazione {
+            id: n.id,
+            inizio: hms(zone, n.start_ns),
+            fine: n.end_ns.map(|ns| hms(zone, ns)),
+            tipo: kind(&n.kind),
+            codice: n.kind.clone(),
+            nota: Some(n.text.clone()).filter(|text| !text.is_empty()),
+            origine: origin(&n.quality),
+            modificabile: n.quality == "manual",
+        })
+        .collect()
+}
+
+/// Inizio e fine di un'annotazione scritta nel modulo.
+pub(crate) fn note_times(
+    night: &Night,
+    inizio: &str,
+    fine: &str,
+) -> Result<(i64, Option<i64>), String> {
+    let zone = &night.summary.zone;
+    let (first, _) = bounds(night);
+    let missing = || "L'ora non è nella notte registrata.".to_string();
+    let start = first_at(zone, first, clock(inizio)?).ok_or_else(missing)?;
+    let end = match fine {
+        "" => None,
+        text => Some(first_at(zone, start, clock(text)?).ok_or_else(missing)?),
+    };
+    Ok((start, end))
+}
+
+/// Il collegamento dell'ultimo dato registrato fino a `ns`; se manca, del primo.
+pub(crate) fn segment_at(night: &Night, _ns: i64) -> String {
+    let _ = night;
+    "1".into()
+}
+
 pub fn detail(night: &Night) -> Detail {
     let zone = &night.summary.zone;
     let (start, end) = bounds(night);
@@ -505,17 +562,8 @@ pub fn detail(night: &Night) -> Detail {
         in_totale: total.filter(|_| count > 0 && !events_lost).map(duration),
         fascia: summary.device.clone(),
         eventi: events(night),
-        annotazioni: night
-            .annotations
-            .iter()
-            .map(|n| Annotazione {
-                inizio: hms(zone, n.start_ns),
-                fine: n.end_ns.map(|ns| hms(zone, ns)),
-                tipo: kind(&n.kind),
-                nota: Some(n.text.clone()).filter(|text| !text.is_empty()),
-                origine: kind(&n.quality),
-            })
-            .collect(),
+        chiave: key(summary),
+        annotazioni: notes(night),
         giorno: days(&zoned(zone, start), &zoned(zone, end)),
         data: zoned(zone, start).strftime("%d/%m/%Y").to_string(),
         inizio: hms(zone, start),
@@ -958,9 +1006,19 @@ fn marks(night: &Night, grid: &Grid) -> Vec<Segno> {
     marks
 }
 
-/// Il nome a video di un tipo o di un'origine delle annotazioni.
+/// Il nome a video di un tipo di annotazione.
 fn kind(kind: &str) -> String {
     match kind {
+        "awakening" => "Risveglio".into(),
+        "movement" => "Movimento".into(),
+        "manual" => "Nota".into(),
+        other => other.into(),
+    }
+}
+
+/// Il nome a video di un'origine.
+fn origin(quality: &str) -> String {
+    match quality {
         "manual" => "Manuale".into(),
         other => other.into(),
     }

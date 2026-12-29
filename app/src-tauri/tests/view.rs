@@ -46,6 +46,7 @@ fn night(start: i64, end: i64) -> Night {
         hrv: Vec::new(),
         events: Vec::new(),
         annotations: Vec::new(),
+        annotations_file: None,
         unreadable: Vec::new(),
         last_ns: Some(end),
         lost: Vec::new(),
@@ -297,6 +298,8 @@ fn segni_di_interruzioni_e_annotazioni_nell_intervallo() {
         kind: kind.into(),
         text: text.into(),
         quality: "manual".into(),
+        id: 0,
+        segment: "1".into(),
     };
     night.annotations = vec![
         note(100, None, "manual", ""),
@@ -326,7 +329,7 @@ fn segni_di_interruzioni_e_annotazioni_nell_intervallo() {
                 Some(ms(end - start)),
                 "Interruzione"
             ),
-            row("annotazione", 100_000, None, "Manuale"),
+            row("annotazione", 100_000, None, "Nota"),
             row("annotazione", 200_000, Some(300_000), "tosse"),
         ]
     );
@@ -685,6 +688,8 @@ fn annotazioni_pronte_per_la_tabella() {
             kind: "manual".into(),
             text: String::new(),
             quality: "manual".into(),
+            id: 1,
+            segment: "1".into(),
         },
         Note {
             start_ns: at("2026-01-15T23:40:00"),
@@ -692,6 +697,8 @@ fn annotazioni_pronte_per_la_tabella() {
             kind: "Risveglio".into(),
             text: "Alzato per bere".into(),
             quality: "Automatico".into(),
+            id: 2,
+            segment: "1".into(),
         },
     ];
     let rows: Vec<_> = detail(&night)
@@ -703,7 +710,7 @@ fn annotazioni_pronte_per_la_tabella() {
     assert_eq!(
         rows,
         [
-            (s("22:50:10"), None, s("Manuale"), None, s("Manuale")),
+            (s("22:50:10"), None, s("Nota"), None, s("Manuale")),
             (
                 s("23:40:00"),
                 Some(s("23:52:00")),
