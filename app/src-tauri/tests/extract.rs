@@ -4,6 +4,7 @@ mod common;
 
 use common::{archive, corrupt_entry_payload, entries, session, TempDir, SECOND, START};
 use polarpap::extract::extract;
+use polarpap::library::Library;
 use polarpap::sessions::scan;
 use std::collections::BTreeMap;
 use std::fs;
@@ -139,6 +140,70 @@ fn nome_pericoloso() {
     assert_eq!(
         reason,
         "L'archivio ZIP contiene un nome non valido: non ho estratto nulla."
+    );
+    assert!(nothing(&parent));
+}
+
+#[test]
+fn dopo_l_estrazione_si_annota() {
+    let temp = TempDir::new();
+    let folder = session(&temp.0, START);
+    let zip = archive(&temp.0.join("notte.zip"), &entries(&folder, "notte/"));
+    let parent = empty(&temp.0, "fuori");
+    let library = Library::default();
+    let before = library.open_path(&zip).unwrap();
+
+    let after = library.extract(&before.chiave, &parent).unwrap();
+
+    assert_eq!(after.chiave, parent.join("notte").display().to_string());
+    assert_eq!(after.non_annotabile, None);
+    assert_eq!(
+        (&after.inizio, &after.durata),
+        (&before.inizio, &before.durata)
+    );
+    assert_eq!(library.reveal_path(), Some(parent.join("notte")));
+    library
+        .save_annotation(&after.chiave, None, &after.inizio, "", "manual", "prova")
+        .unwrap();
+}
+
+#[test]
+fn archivio_cambiato_non_si_estrae() {
+    let temp = TempDir::new();
+    let folder = session(&temp.0, START);
+    let zip = archive(&temp.0.join("notte.zip"), &entries(&folder, "notte/"));
+    let parent = empty(&temp.0, "fuori");
+    let library = Library::default();
+    let detail = library.open_path(&zip).unwrap();
+    let reason = "L'archivio ZIP è cambiato o non c'è più: riapri la sessione.";
+
+    let mut all = entries(&folder, "notte/");
+    all.push(("notte/altro.txt".into(), b"nuovo".to_vec()));
+    archive(&zip, &all);
+    let changed = library.extract(&detail.chiave, &parent);
+    assert_eq!(changed.err().as_deref(), Some(reason));
+
+    fs::remove_file(&zip).unwrap();
+    let gone = library.extract(&detail.chiave, &parent);
+    assert_eq!(gone.err().as_deref(), Some(reason));
+    assert!(nothing(&parent));
+}
+
+#[test]
+fn chiave_superata() {
+    let temp = TempDir::new();
+    let folder = session(&temp.0, START);
+    let zip = archive(&temp.0.join("notte.zip"), &entries(&folder, "notte/"));
+    let parent = empty(&temp.0, "fuori");
+    let library = Library::default();
+    let detail = library.open_path(&zip).unwrap();
+    library.close();
+
+    let refused = library.extract(&detail.chiave, &parent);
+
+    assert_eq!(
+        refused.err().as_deref(),
+        Some("La sessione aperta è cambiata: nessuna modifica.")
     );
     assert!(nothing(&parent));
 }

@@ -2,8 +2,9 @@
 //! mai mentre si legge o si calcola, e non conosce la registrazione.
 
 use crate::anomalies::{find, Signal};
+use crate::extract;
 use crate::log::{self, Registro};
-use crate::night::{note_id, Night, Note};
+use crate::night::{note_id, stamps, Night, Note};
 use crate::package;
 use crate::session::{annotation_row, write_annotations, write_anomalies};
 use crate::sessions::{is_zip, scan, State, Summary};
@@ -25,6 +26,7 @@ const NOISE_NOT_SAVED: &str = "Non riesco a scrivere annotations.csv: il rumore 
 const DECISION_NOT_SAVED: &str = "Non riesco a scrivere annotations.csv: la decisione non è stata salvata. Controlla spazio e permessi, poi riprova.";
 const DISCARD_NOT_SAVED: &str = "Non riesco a scrivere anomalies.csv: la decisione non è stata salvata. Controlla spazio e permessi, poi riprova.";
 const CHANGED: &str = "La sessione aperta è cambiata: nessuna modifica.";
+const ARCHIVE_CHANGED: &str = "L'archivio ZIP è cambiato o non c'è più: riapri la sessione.";
 
 /// Ciò che si fa di una proposta.
 #[derive(Clone, Copy, Debug, Deserialize)]
@@ -164,11 +166,33 @@ impl Library {
             inner.opening += 1;
             inner.opening
         };
-        let summary = sessions(path, None).and_then(|mut found| match found.pop() {
-            Some(summary) if found.is_empty() => Ok(summary),
-            _ => Err("Qui non c'è una sola sessione.".into()),
-        });
-        self.load(order, summary)
+        self.load(order, only_session(path))
+    }
+
+    /// Estrae in `parent` la sessione `chiave`, aperta da ZIP, e apre la cartella nata.
+    /// Se intanto è arrivato un altro comando, la cartella resta ma non si apre.
+    pub fn extract(&self, chiave: &str, parent: &Path) -> Result<Detail, String> {
+        let (order, night) = {
+            let inner = self.lock();
+            let night = inner.night.clone();
+            let night = night.filter(|n| view::key(&n.summary) == chiave);
+            (inner.opening, night.ok_or(CHANGED)?)
+        };
+        let source = &night.summary.source;
+        let names = source.names().map_err(|_| ARCHIVE_CHANGED)?;
+        if stamps(source, &names) != night.stamps {
+            return Err(ARCHIVE_CHANGED.into());
+        }
+        let folder = extract::extract(&night.summary, parent)?;
+        let order = {
+            let mut inner = self.lock();
+            if inner.opening != order {
+                return Err(SUPERSEDED.into());
+            }
+            inner.opening += 1;
+            inner.opening
+        };
+        self.load(order, only_session(&folder))
     }
 
     /// Carica senza blocco. Se intanto è arrivato un altro comando, non conta
@@ -588,6 +612,15 @@ fn missing_noise(night: &Night) -> Vec<(i64, i64)> {
 fn position(notes: &[Note], id: u64) -> Result<usize, String> {
     let found = notes.iter().position(|n| n.id == id);
     found.ok_or_else(|| "Questa annotazione non c'è più.".into())
+}
+
+/// La sessione che sta in `path`, se è una sola.
+fn only_session(path: &Path) -> Result<Summary, String> {
+    let mut found = sessions(path, None)?;
+    match found.pop() {
+        Some(summary) if found.is_empty() => Ok(summary),
+        _ => Err("Qui non c'è una sola sessione.".into()),
+    }
 }
 
 fn sessions(path: &Path, recording: Option<&Path>) -> Result<Vec<Summary>, String> {
