@@ -61,7 +61,8 @@
     const { failed, fuso, selection = null, note = "", points = [], meanName = "media mobile" } = options;
     if (!chart) return placeholder(canvas, status, failed ? "Non disponibile" : "Caricamento...");
     const curve = chart[name];
-    const mean = chart.media?.[name];
+    // Una media spenta arriva senza tratti.
+    const mean = chart.media?.[name]?.tratti.length ? chart.media[name] : null;
     const marks = chart.segni.filter((m) => m.grafico === null || m.grafico === name);
     if (curve.tratti.length === 0) {
       const lost = marks.filter((m) => m.tipo === "non_disponibile").map((m) => m.testo);
@@ -72,6 +73,8 @@
     // Nascosto: si ridisegna quando torna visibile.
     if (!width) return;
 
+    // Sotto una media l'originale è grigio.
+    canvas.classList.toggle("con-media", Boolean(mean));
     // I colori vengono dal foglio di stile a ogni disegno, così seguono il tema.
     const css = getComputedStyle(canvas);
     const color = (token) => css.getPropertyValue(token).trim();
@@ -294,6 +297,7 @@
   const plotWidth = (canvas) => canvas.clientWidth - LEFT - RIGHT;
 
   const NAMES = { battito: "Battito", rr: "R-R", hrv: "HRV", ecg: "ECG" };
+  const HRV_NAMES = { rmssd: "RMSSD", sdrr: "SDRR", mean_rr: "R-R medio", pnn50: "pNN50" };
   const UNITS = { battito: [" bpm", 0], rr: [" ms", 0], ecg: [" mV", 2] };
 
   // Cursore, punto fissato, trascinamento per ingrandire e con Maiusc per spostarsi,
@@ -368,6 +372,17 @@
       return `${found.toLocaleString("it-IT", { maximumFractionDigits: digits, useGrouping: false })}${unit}`;
     }
 
+    // ", media 64,7": dalla curva disegnata, solo accanto a un valore di questo istante e
+    // se curva e valore sono della stessa HRV.
+    function averaged(name, next) {
+      const drawn = chart();
+      const found = got && same(got.asked, next) ? got.found?.[name] : null;
+      if (found === null || found === undefined) return "";
+      if (name === "hrv" && (drawn.metric !== next.valore || drawn.filtrati !== next.filtrati)) return "";
+      const mean = window.vista.meanAt(drawn.media?.[name], next.ms);
+      return mean === null ? "" : `, media ${mean.toLocaleString("it-IT", { maximumFractionDigits: 1, useGrouping: false })}`;
+    }
+
     // Ciò che si legge senza vedere il cursore: solo per il punto fissato.
     function tell(next) {
       const at = point();
@@ -375,7 +390,7 @@
       const hour = formatSessionTime(at, query().fuso);
       if (!next) return announce(`Punto fissato alle ${hour}, fuori dalla vista`);
       if (!got || !same(got.asked, next) || !got.found) return;
-      const read = names.map((name) => `${NAMES[name]} ${written(name, next)}`);
+      const read = names.map((name) => `${NAMES[name]} ${written(name, next)}${averaged(name, next)}`);
       announce(`Punto alle ${hour}: ${read.join(", ")}`);
     }
 
@@ -403,7 +418,8 @@
         Object.assign(line.style, { left: `${left}px`, top: `${top}px`, height: `${PLOT}px` });
         const label = written(name, next);
         value.hidden = label === null;
-        text(value, label ?? "");
+        const prefix = name === "ecg" ? "" : `${name === "hrv" ? HRV_NAMES[next.valore] : NAMES[name]} `;
+        text(value, label === null ? "" : `${prefix}${label}${averaged(name, next)}`);
         text(hour, formatSessionTime(at, query().fuso));
         // Centrate sulla linea, ma dentro il grafico: il valore in alto, l'ora in basso.
         for (const [chip, chipTop] of [[value, top + 2], [hour, top + PLOT + 1]]) {

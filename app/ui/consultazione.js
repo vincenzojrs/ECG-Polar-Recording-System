@@ -248,6 +248,20 @@
     $("cons-hrv-righe").replaceChildren(...rows);
   }
 
+  const AVERAGED = ["battito", "rr", "hrv"];
+  const amplitude = (name) => Number($(`cons-ampiezza-${name}`).value);
+  const chosenAverage = (name) => ($(`cons-media-${name}`).checked ? amplitude(name) : null);
+
+  // Slider e legenda tengono il loro spazio anche a media spenta: nulla si sposta.
+  function renderAverage(name) {
+    const visibility = $(`cons-media-${name}`).checked ? "visible" : "hidden";
+    const label = window.vista[name === "hrv" ? "windows" : "seconds"](amplitude(name));
+    $(`cons-ampiezza-${name}`).setAttribute("aria-valuetext", label);
+    text($(`cons-ampiezza-${name}-testo`), label);
+    $(`cons-ampiezza-${name}-box`).style.visibility = visibility;
+    $(`cons-legenda-${name}`).style.visibility = visibility;
+  }
+
   const loaded = () => (sessionState && !sessionState.loading ? sessionState : null);
   const chartCanvas = (name) => $(`cons-grafico-${name}`);
   // Larghezza in pixel della parte disegnata: Rust riduce le curve a queste colonne.
@@ -502,6 +516,7 @@
       state.stale = false;
       const view = state.view;
       const metric = hrvMetric;
+      const filtered = hrvFiltered;
       // La notte intera si chiede senza istanti.
       const all = !view || isWhole(view);
       try {
@@ -510,14 +525,15 @@
           a: all ? null : view.stop,
           colonne: columns(),
           valore: metric,
-          filtrati: hrvFiltered,
+          filtrati: filtered,
+          medie: { hr: chosenAverage("battito"), rr: chosenAverage("rr"), hrv: chosenAverage("hrv") },
         });
         if (loaded() !== state) {
           state.stale = true;
           break;
         }
         zoomError("");
-        state.chart = { ...chart, metric };
+        state.chart = { ...chart, metric, filtrati: filtered };
         state.failed = false;
         state.view ??= window.vista.night(chart.da_ms, chart.a_ms);
         state.shown = view ?? state.view;
@@ -853,6 +869,16 @@
       // Resta la vista mostrata, o quella appena chiesta.
       loadChart();
     });
+  }
+
+  for (const name of AVERAGED) {
+    for (const [id, event] of [[`cons-media-${name}`, "change"], [`cons-ampiezza-${name}`, "input"]]) {
+      $(id).addEventListener(event, () => {
+        renderAverage(name);
+        loadChart();
+      });
+    }
+    renderAverage(name);
   }
 
   durations().forEach((button, i) => {

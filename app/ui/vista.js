@@ -39,7 +39,26 @@
     return Math.max(state.start, Math.min(state.stop, from + direction * by));
   }
 
-  const vista = { SPANS, night, go, shift, undo, whole, step };
+  // Il valore di una curva disegnata `{tratti: [[ms, min, max]]}` all'istante `ms`, lungo
+  // la linea: da max di un punto a min del successivo. Fuori dai tratti non c'è.
+  function meanAt(curve, ms) {
+    for (const part of curve?.tratti ?? []) {
+      if (ms < part[0][0] || ms > part.at(-1)[0]) continue;
+      const next = part.findIndex((p) => p[0] >= ms);
+      const [at, low, high] = part[next];
+      if (at === ms) return (low + high) / 2;
+      const [before, , from] = part[next - 1];
+      return from + ((low - from) * (ms - before)) / (at - before);
+    }
+    return null;
+  }
+
+  // Le ampiezze delle medie mobili, come si leggono accanto allo slider.
+  const seconds = (s) => [s >= 60 && `${Math.floor(s / 60)} min`, s % 60 && `${s % 60} s`].filter(Boolean).join(" ");
+  // Ogni finestra HRV copre 5 minuti.
+  const windows = (n) => `${n} finestre, ${n * 5} min`;
+
+  const vista = { SPANS, night, go, shift, undo, whole, step, meanAt, seconds, windows };
   if (typeof module === "object") module.exports = vista;
   else window.vista = vista;
 })();

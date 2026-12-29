@@ -159,6 +159,21 @@ main:has(> #area-registrazione:not([hidden])) > .avviso-reg { display: none; }
 .tratto { width: 24px; }
 .tratto.originale { border-top: 1px solid var(--accento-medio); }
 .tratto.media { border-top: 3px solid var(--testo); }
+
+/* Consultazione: ogni segnale ha la sua media mobile, accanto al grafico. */
+.segnale-testa { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--spazio-4); margin-bottom: var(--spazio-2); }
+.segnale-testa .titolo-grafico { margin: 0; align-items: center; }
+.media-comandi { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spazio-2) var(--spazio-4); min-height: var(--spazio-8); margin-left: auto; }
+.media-ampiezza { display: inline-flex; align-items: center; gap: var(--spazio-2); min-height: var(--spazio-8); }
+.media-ampiezza input[type="range"] { width: 170px; margin: 0; padding: 0; border: 0; background: none; accent-color: var(--accento); cursor: pointer; }
+.media-ampiezza output { width: 5.6em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.media-comandi[aria-label$="HRV"] output { width: 9.2em; }
+.media-attiva { display: inline-flex; align-items: center; gap: var(--spazio-2); min-height: var(--spazio-8); cursor: pointer; }
+.media-attiva input { width: 18px; height: 18px; min-height: 0; margin: 0; accent-color: var(--accento); }
+#cons-vista-grafici canvas.con-media { color: var(--accento-medio); }
+.piede { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--spazio-4); margin-top: var(--spazio-2); min-height: 20px; }
+.piede .legenda { padding-left: 48px; }
+.nota-grafico { margin: 0 30px 0 auto; font-size: 12px; line-height: 20px; text-align: right; color: var(--testo-secondario); }
 .ampiezze { display: flex; flex-direction: column; align-items: stretch; gap: var(--spazio-3); }
 
 /* Annotazioni */

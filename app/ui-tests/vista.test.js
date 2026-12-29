@@ -60,3 +60,24 @@ test("un punto fuori vista riparte dal centro", () => {
   assert.equal(vista.step(view, s.origin, 1), center + 36000);
   assert.equal(vista.step(view, s.end, -1), center - 36000);
 });
+
+// Due tratti separati da un'interruzione; la seconda colonna del primo ha minimo e massimo.
+const curve = { tratti: [[[1000, 60, 60], [2000, 62, 64], [3000, 66, 66]], [[8000, 70, 70]]] };
+test("la media al cursore è quella della linea disegnata", () => {
+  assert.equal(vista.meanAt(curve, 1000), 60);
+  assert.equal(vista.meanAt(curve, 1500), 61);
+  assert.equal(vista.meanAt(curve, 2000), 63);
+  assert.equal(vista.meanAt(curve, 2500), 65);
+  assert.equal(vista.meanAt(curve, 3000), 66);
+  assert.equal(vista.meanAt(curve, 8000), 70);
+});
+test("dove la media non è disegnata non ha valore", () => {
+  for (const ms of [0, 3001, 5000, 7999, 9000]) assert.equal(vista.meanAt(curve, ms), null);
+  assert.equal(vista.meanAt({ tratti: [] }, 1000), null);
+  assert.equal(vista.meanAt(undefined, 1000), null);
+});
+test("le ampiezze si scrivono in secondi, minuti o finestre", () => {
+  assert.deepEqual([10, 60, 90, 300].map(vista.seconds), ["10 s", "1 min", "1 min 30 s", "5 min"]);
+  assert.equal(vista.windows(3), "3 finestre, 15 min");
+  assert.equal(vista.windows(9), "9 finestre, 45 min");
+});

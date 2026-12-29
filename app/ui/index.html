@@ -330,26 +330,52 @@
           </section>
 
           <section class="card">
-            <div class="titolo-grafico">
-              <h3>Battito (bpm)</h3>
+            <div class="segnale-testa">
+              <div class="titolo-grafico">
+                <h3>Battito (bpm)</h3>
+              </div>
+              <div class="media-comandi" role="group" aria-label="Media mobile, battito">
+                <label id="cons-ampiezza-battito-box" class="media-ampiezza" style="visibility: hidden"><span>Ampiezza</span><input id="cons-ampiezza-battito" type="range" min="10" max="300" step="10" value="60"><output id="cons-ampiezza-battito-testo">1 min</output></label>
+                <label class="media-attiva"><input id="cons-media-battito" type="checkbox">Media mobile</label>
+              </div>
             </div>
             <div class="chart" tabindex="0" role="group" aria-label="Grafico Battito: Invio fissa il punto, frecce per spostarti, Esc per la notte intera">
               <canvas id="cons-grafico-battito" role="img" aria-label="Grafico Battito, bpm"></canvas>
               <p id="cons-stato-battito"></p>
             </div>
+            <div class="piede"><div id="cons-legenda-battito" class="legenda soft" style="visibility: hidden"><span><span class="tratto originale" aria-hidden="true"></span>Originale</span><span><span class="tratto media" aria-hidden="true"></span>Media mobile</span></div></div>
           </section>
 
           <section class="card">
-            <div class="titolo-grafico">
-              <h3>R-R (ms)</h3>
+            <div class="segnale-testa">
+              <div class="titolo-grafico">
+                <h3>R-R (ms)</h3>
+              </div>
+              <div class="media-comandi" role="group" aria-label="Media mobile, R-R">
+                <label id="cons-ampiezza-rr-box" class="media-ampiezza" style="visibility: hidden"><span>Ampiezza</span><input id="cons-ampiezza-rr" type="range" min="10" max="300" step="10" value="60"><output id="cons-ampiezza-rr-testo">1 min</output></label>
+                <label class="media-attiva"><input id="cons-media-rr" type="checkbox">Media mobile</label>
+              </div>
             </div>
             <div class="chart" tabindex="0" role="group" aria-label="Grafico R-R: Invio fissa il punto, frecce per spostarti, Esc per la notte intera">
               <canvas id="cons-grafico-rr" role="img" aria-label="Grafico R-R, ms"></canvas>
               <p id="cons-stato-rr"></p>
             </div>
+            <div class="piede"><div id="cons-legenda-rr" class="legenda soft" style="visibility: hidden"><span><span class="tratto originale" aria-hidden="true"></span>Originale</span><span><span class="tratto media" aria-hidden="true"></span>Media mobile</span></div></div>
           </section>
 
           <section class="card">
+            <div class="segnale-testa">
+              <div class="titolo-grafico">
+                <h3 id="cons-hrv-titolo">HRV - RMSSD (ms)</h3>
+                <span class="soft">Finestre di 5 minuti</span>
+                <span id="cons-hrv-nota-rr" class="soft" hidden></span>
+                <span id="cons-hrv-una" class="soft" hidden>Una sola finestra di 5 minuti copre tutto questo intervallo.</span>
+              </div>
+              <div class="media-comandi" role="group" aria-label="Media mobile, HRV">
+                <label id="cons-ampiezza-hrv-box" class="media-ampiezza" style="visibility: hidden"><span>Ampiezza</span><input id="cons-ampiezza-hrv" type="range" min="3" max="9" step="2" value="3"><output id="cons-ampiezza-hrv-testo">3 finestre, 15 min</output></label>
+                <label class="media-attiva"><input id="cons-media-hrv" type="checkbox">Media mobile</label>
+              </div>
+            </div>
             <div id="cons-hrv-controlli" class="row hrv-controlli" hidden>
               <label>Valore
                 <select id="cons-hrv-valore">
@@ -365,17 +391,14 @@
                   <option value="false">R-R grezzi</option>
                 </select>
               </label>
-              <p class="forte">Battiti NN non verificati. Non per diagnosi.</p>
-            </div>
-            <div class="titolo-grafico">
-              <h3 id="cons-hrv-titolo">HRV - RMSSD (ms)</h3>
-              <span class="soft">Finestre di 5 minuti</span>
-              <span id="cons-hrv-nota-rr" class="soft" hidden></span>
-              <span id="cons-hrv-una" class="soft" hidden>Una sola finestra di 5 minuti copre tutto questo intervallo.</span>
             </div>
             <div class="chart" tabindex="0" role="group" aria-label="Grafico HRV: Invio fissa il punto, frecce per spostarti, Esc per la notte intera">
               <canvas id="cons-grafico-hrv" role="img" aria-label="Grafico HRV"></canvas>
               <p id="cons-stato-hrv"></p>
+            </div>
+            <div class="piede">
+              <div id="cons-legenda-hrv" class="legenda soft" style="visibility: hidden"><span><span class="tratto originale" aria-hidden="true"></span>Originale</span><span><span class="tratto media" aria-hidden="true"></span>Media mobile</span></div>
+              <p class="nota-grafico">Battiti NN non verificati. Non per diagnosi.</p>
             </div>
           </section>
 
