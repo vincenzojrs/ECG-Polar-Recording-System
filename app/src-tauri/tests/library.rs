@@ -293,24 +293,21 @@ fn apertura_da_percorso_e_grafico_di_tutta_la_notte() {
     let temp = TempDir::new();
     let folder = session(&temp.0, START);
     let library = Library::default();
-    let chart = |da, a| library.chart(da, a, 800, Metric::Rmssd, false);
+    let chart = |range| library.chart(range, 800, Metric::Rmssd, false);
     let span = |c: polarpap::view::Chart| (c.da_ms, c.a_ms);
     assert_eq!(
-        chart(None, None).map(span),
+        chart(None).map(span),
         Err("Nessuna sessione aperta.".into())
     );
 
     assert_eq!(library.open_path(&folder).unwrap().nome, name(&folder));
 
     let start = START / 1_000_000;
-    assert_eq!(chart(None, None).map(span), Ok((start, start + 3_600_000)));
+    assert_eq!(chart(None).map(span), Ok((start, start + 3_600_000)));
     assert_eq!(
-        chart(Some("16:13:20"), Some("16:18:20")).map(span),
+        chart(Some((start, start + 300_000))).map(span),
         Ok((start, start + 300_000))
     );
-    let format = Err("Scrivi le ore nel formato hh:mm:ss.".to_string());
-    assert_eq!(chart(Some("16:13:20"), None).map(span), format);
-    assert_eq!(chart(None, Some("16:18:20")).map(span), format);
     library.close();
     assert_eq!(library.reveal_path(), None);
 }
@@ -404,9 +401,11 @@ fn opened(parent: &Path, samples: &[(i64, i64, u32)]) -> (Library, PathBuf) {
     (library, folder)
 }
 
-/// Da 16:13:20, l'inizio, a `a`.
-fn until(library: &Library, a: &str) -> Result<polarpap::view::Chart, String> {
-    library.chart(Some("16:13:20"), Some(a), 100, Metric::Rmssd, true)
+/// Dall'inizio della notte per `seconds` secondi.
+fn until(library: &Library, seconds: i64) -> Result<polarpap::view::Chart, String> {
+    let start = START / 1_000_000;
+    let range = Some((start, start + seconds * 1000));
+    library.chart(range, 100, Metric::Rmssd, true)
 }
 
 #[test]
@@ -414,7 +413,7 @@ fn fino_a_30_secondi_i_campioni_originali() {
     let temp = TempDir::new();
     let (library, _) = opened(&temp.0, &minute());
 
-    let chart = until(&library, "16:13:50").unwrap();
+    let chart = until(&library, 30).unwrap();
     assert!(chart.ecg_originale);
     let points = chart.ecg.tratti.concat();
     assert_eq!(chart.ecg.tratti.len(), 1);
@@ -425,7 +424,7 @@ fn fino_a_30_secondi_i_campioni_originali() {
     }
     assert_eq!((chart.ecg.basso, chart.ecg.alto), (-0.15, 0.15));
 
-    let chart = until(&library, "16:13:51").unwrap();
+    let chart = until(&library, 31).unwrap();
     assert!(!chart.ecg_originale);
     assert!(chart.ecg.tratti.concat().len() <= 100);
 }
@@ -438,7 +437,7 @@ fn i_vuoti_spezzano_la_curva_originale() {
     let samples = [at(1, 1), at(10, 1), at(60, 1), at(180, 1), at(188, 2)];
     let (library, _) = opened(&temp.0, &samples);
 
-    let chart = until(&library, "16:13:30").unwrap();
+    let chart = until(&library, 10).unwrap();
 
     let lengths: Vec<usize> = chart.ecg.tratti.iter().map(Vec::len).collect();
     assert_eq!(lengths, [3, 1, 1]);
@@ -450,13 +449,35 @@ fn campioni_illeggibili_danno_un_errore() {
     let (library, folder) = opened(&temp.0, &minute());
     fs::remove_file(folder.join("000_ecg.csv")).unwrap();
 
-    let error = until(&library, "16:13:30").map(|c| c.da_ms);
+    let error = until(&library, 10).map(|c| c.da_ms);
     assert_eq!(
         error,
         Err("Non riesco a leggere i campioni originali di questo intervallo.".into())
     );
     // La panoramica è già in memoria.
-    assert!(until(&library, "16:14:00").is_ok());
+    assert!(until(&library, 40).is_ok());
+}
+
+#[test]
+fn valori_al_cursore_con_il_campione_ecg_vicino() {
+    let temp = TempDir::new();
+    let start = START / 1_000_000;
+    let at = |library: &Library, ms| library.values(start + ms, Metric::Rmssd, true);
+    assert_eq!(
+        at(&Library::default(), 0).map(|v| v.ecg_mv),
+        Err("Nessuna sessione aperta.".into())
+    );
+    // Campioni a 1 ms (-0,15 mV) e a 9 ms (-0,149 mV), poi più nulla.
+    let samples = [(1, -150), (9, -149)].map(|(ms, uv)| (START + ms * 1_000_000, uv, 1));
+    let (library, folder) = opened(&temp.0, &samples);
+
+    let ecg = |ms| at(&library, ms).map(|v| v.ecg_mv);
+    assert_eq!(ecg(4), Ok(Some(-0.15)));
+    assert_eq!(ecg(6), Ok(Some(-0.149)));
+    // Oltre 1/130 di secondo non c'è campione.
+    assert_eq!(ecg(17), Ok(None));
+    fs::remove_file(folder.join("000_ecg.csv")).unwrap();
+    assert_eq!(ecg(4), Ok(None));
 }
 
 #[test]

@@ -7,7 +7,7 @@ use crate::night::{note_id, Night, Note};
 use crate::session::{annotation_row, write_annotations, write_anomalies};
 use crate::sessions::{is_zip, scan, State, Summary};
 use crate::source::Source;
-use crate::view::{self, Annotazione, Anomalie, Chart, Detail, Listing, Metric};
+use crate::view::{self, Annotazione, Anomalie, Chart, Detail, Listing, Metric, Values};
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -183,11 +183,10 @@ impl Library {
         self.lock().night.clone()
     }
 
-    /// Senza `da` e `a` si disegna tutta la notte, anche se dura meno di 10 secondi.
+    /// Senza `range`, istanti in millisecondi, si disegna tutta la notte.
     pub fn chart(
         &self,
-        da: Option<&str>,
-        a: Option<&str>,
+        range: Option<(i64, i64)>,
         columns: usize,
         hrv: Metric,
         screened: bool,
@@ -195,10 +194,9 @@ impl Library {
         let Some(night) = self.night() else {
             return Err("Nessuna sessione aperta.".into());
         };
-        let (from, to) = match (da, a) {
-            (None, None) => view::bounds(&night),
-            // Un estremo solo è un'ora non scritta.
-            _ => view::range(&night, da.unwrap_or_default(), a.unwrap_or_default())?,
+        let (from, to) = match range {
+            None => view::bounds(&night),
+            Some((da, a)) => view::window(&night, da, a),
         };
         let mut chart = view::chart(&night, from, to, columns, hrv, screened);
         if to - from <= view::ORIGINAL_ECG_NS {
@@ -208,6 +206,14 @@ impl Library {
             view::original_ecg(&mut chart, from, to, &samples);
         }
         Ok(chart)
+    }
+
+    /// I valori della sessione aperta all'istante `ms`.
+    pub fn values(&self, ms: i64, hrv: Metric, screened: bool) -> Result<Values, String> {
+        let Some(night) = self.night() else {
+            return Err("Nessuna sessione aperta.".into());
+        };
+        Ok(view::values(&night, ms, hrv, screened))
     }
 
     /// Le medie mobili di tutta la notte, nelle sole ampiezze che la pagina offre.

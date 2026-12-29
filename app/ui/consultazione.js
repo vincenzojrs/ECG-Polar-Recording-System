@@ -784,7 +784,7 @@
     }
     const length = Math.min(end - start, last - first);
     start = Math.max(first, Math.min(start, last - length));
-    return loadChart(clockTime(start * 1000), clockTime((start + length) * 1000));
+    return loadChart(start * 1000, (start + length) * 1000);
   }
 
   function chooseWidth() {
@@ -801,7 +801,26 @@
     showRange(chart.da_ms + direction * span, chart.a_ms + direction * span);
   }
 
-  const showTyped = () => loadChart($("cons-da").value.trim(), $("cons-a").value.trim());
+  // shortcut: converte le ore di Da e A nella pagina, finché questi campi restano.
+  function showTyped() {
+    const full = loaded()?.fullRange;
+    if (!full) return loadChart(null, null);
+    const typed = ["cons-da", "cons-a"].map((id) => $(id).value.trim());
+    if (!typed.every((value) => /^([01]\d|2[0-3])(:[0-5]\d){2}$/.test(value))) {
+      $("cons-errore-intervallo").hidden = false;
+      return text($("cons-errore-intervallo"), "Scrivi le ore nel formato hh:mm:ss.");
+    }
+    const seconds = (value) => value.split(":").reduce((sum, part) => sum * 60 + Number(part), 0);
+    const [from, to] = typed.map((value) => {
+      const passed = (seconds(value) - seconds(clockTime(full.da_ms)) + 86400) % 86400;
+      // Un'ora in più o in meno al cambio dell'ora; vale il primo passaggio.
+      const found = [passed - 3600, passed, passed + 3600]
+        .map((s) => full.da_ms + s * 1000)
+        .find((ms) => ms >= full.da_ms && clockTime(ms) === value);
+      return found ?? full.da_ms + passed * 1000;
+    });
+    return loadChart(from, to);
+  }
 
   // Dopo un salvataggio in Postprocessing: tabella e segni nei grafici.
   function notesChanged(detail) {

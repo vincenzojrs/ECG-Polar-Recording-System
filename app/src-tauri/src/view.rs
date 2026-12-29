@@ -33,6 +33,17 @@ pub struct Curva {
     pub alto: f64,
 }
 
+impl Finestra {
+    fn value(&self, metric: Metric) -> Option<f64> {
+        match metric {
+            Metric::Rmssd => self.rmssd,
+            Metric::Sdrr => self.sdrr,
+            Metric::MeanRr => self.rr_medio,
+            Metric::Pnn50 => self.pnn50,
+        }
+    }
+}
+
 #[derive(Serialize)]
 pub struct Chart {
     pub da_ms: i64,
@@ -150,21 +161,18 @@ pub(crate) fn zoned(zone: &TimeZone, ns: i64) -> ZonedDateTime {
         .to_zoned_datetime(zone.clone())
 }
 
-/// Da `hh:mm:ss` a nanosecondi; `a` prima di `da` vale il giorno dopo.
-pub fn range(night: &Night, da: &str, a: &str) -> Result<(i64, i64), String> {
-    let zone = &night.summary.zone;
+/// Da due istanti in millisecondi, in qualunque ordine, all'intervallo in nanosecondi:
+/// almeno 10 secondi attorno al centro, e sempre dentro la notte.
+pub fn window(night: &Night, da_ms: i64, a_ms: i64) -> (i64, i64) {
     let (start, end) = bounds(night);
-    let outside = || "L'intervallo è fuori dalla notte registrata.".to_string();
-    let from = first_at(zone, start, clock(da)?).ok_or_else(outside)?;
-    let to = first_at(zone, from, clock(a)?).ok_or_else(outside)?;
-    // La fine mostrata è troncata al secondo, quindi si può riscrivere.
-    if to > end {
-        return Err(outside());
-    }
-    if to - from < 10 * SECOND {
-        return Err("L'intervallo minimo è 10 secondi.".into());
-    }
-    Ok((from, to))
+    let ns = |ms: i64| ms.saturating_mul(1_000_000);
+    let (from, to) = (ns(da_ms.min(a_ms)), ns(da_ms.max(a_ms)));
+    let asked = to.saturating_sub(from);
+    let length = asked.max(10 * SECOND);
+    let from = from.saturating_sub((length - asked) / 2);
+    let length = length.min(end - start);
+    let from = from.clamp(start, end - length);
+    (from, from + length)
 }
 
 fn clock(text: &str) -> Result<Time, String> {
@@ -175,6 +183,38 @@ fn clock(text: &str) -> Result<Time, String> {
         });
     let time = if shape { text.parse().ok() } else { None };
     time.ok_or_else(|| "Scrivi le ore nel formato hh:mm:ss.".into())
+}
+
+/// I valori all'istante del cursore. Ciò che non c'è manca.
+#[derive(Serialize)]
+pub struct Values {
+    pub ora: String,
+    pub battito: Option<f64>,
+    pub rr: Option<f64>,
+    pub hrv: Option<f64>,
+    pub ecg_mv: Option<f64>,
+}
+
+/// Battito e R-R: il punto più vicino entro 4 s. HRV: la finestra che contiene
+/// l'istante. ECG: il campione più vicino entro 1/130 s, riletto dai file.
+pub fn values(night: &Night, ms: i64, hrv: Metric, screened: bool) -> Values {
+    let ns = ms.saturating_mul(1_000_000);
+    let near = |points: &[Point], within: i64| {
+        let grid = Grid::new(ns.saturating_sub(within), ns.saturating_add(within), 1);
+        let found = grid.inside(points, |p| p.ns).iter();
+        found.min_by_key(|p| p.ns.abs_diff(ns)).map(|p| p.value)
+    };
+    let instant = Grid::new(ns, ns.saturating_add(1), 1);
+    let window = windows(night, &instant, screened, &interruptions(night)).pop();
+    let step = SECOND / 130;
+    let samples = night.ecg_samples(ns.saturating_sub(step), ns.saturating_add(step));
+    Values {
+        ora: hms(&night.summary.zone, ns),
+        battito: near(&night.hr, 4 * SECOND),
+        rr: near(&night.rr, 4 * SECOND),
+        hrv: window.and_then(|w| w.value(hrv)),
+        ecg_mv: samples.ok().and_then(|samples| near(&samples, step)),
+    }
 }
 
 #[derive(Serialize)]
@@ -973,12 +1013,7 @@ fn draw(
     let valued: Vec<(i64, i64, f64)> = finestre
         .iter()
         .filter_map(|w| {
-            let value = match hrv {
-                Metric::Rmssd => w.rmssd,
-                Metric::Sdrr => w.sdrr,
-                Metric::MeanRr => w.rr_medio,
-                Metric::Pnn50 => w.pnn50,
-            }?;
+            let value = w.value(hrv)?;
             Some((w.da_ms * 1_000_000, w.a_ms * 1_000_000, value))
         })
         .collect();

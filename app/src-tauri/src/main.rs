@@ -8,7 +8,7 @@ use polarpap::anomalies::Signal;
 use polarpap::library::{Decision, Library};
 use polarpap::shift::Progress;
 use polarpap::shift_view::{self, Anteprima};
-use polarpap::view::{Annotazione, Anomalie, Chart, Detail, Listing, Metric};
+use polarpap::view::{Annotazione, Anomalie, Chart, Detail, Listing, Metric, Values};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -177,13 +177,23 @@ fn open_last(app: State<Arc<App>>, library: State<Library>) -> Result<Detail, St
 #[tauri::command(async)]
 fn session_chart(
     library: State<Library>,
-    da: Option<String>,
-    a: Option<String>,
+    da: Option<i64>,
+    a: Option<i64>,
     colonne: usize,
     valore: Metric,
     filtrati: bool,
 ) -> Result<Chart, String> {
-    library.chart(da.as_deref(), a.as_deref(), colonne, valore, filtrati)
+    library.chart(da.zip(a), colonne, valore, filtrati)
+}
+
+#[tauri::command(async)]
+fn session_values(
+    library: State<Library>,
+    ms: i64,
+    valore: Metric,
+    filtrati: bool,
+) -> Result<Values, String> {
+    library.values(ms, valore, filtrati)
 }
 
 #[tauri::command(async)]
@@ -406,6 +416,7 @@ fn main() {
             open_session,
             open_last,
             session_chart,
+            session_values,
             session_average,
             close_session,
             reveal_session,
