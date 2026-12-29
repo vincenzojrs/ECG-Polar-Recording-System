@@ -5,6 +5,7 @@ mod common;
 
 use common::{info, TempDir};
 use polarpap::hrv::{Beat, HrvWindow};
+use polarpap::library::Library;
 use polarpap::night::Night;
 use polarpap::session::{number, utc, SessionWriter, Stream};
 use polarpap::sessions::scan;
@@ -133,6 +134,8 @@ fn notte_di_nove_ore_entro_due_secondi() {
     println!("elenco di 30 sessioni: {:?}", clock.elapsed());
     assert_eq!(list.len(), 30);
 
+    last_thirty_seconds(w.directory(), "cartella");
+
     // Misure su ZIP: stessa notte di 9 ore e stesso elenco di 30 sessioni.
     let night_zip = temp.0.join("notte.zip");
     {
@@ -159,6 +162,8 @@ fn notte_di_nove_ore_entro_due_secondi() {
     assert_eq!(night.hr.len(), SECONDS as usize);
     assert_eq!(night.ecg.len(), SECONDS as usize * 10);
 
+    last_thirty_seconds(&night_zip, "ZIP");
+
     let many_zip = temp.0.join("elenco.zip");
     {
         let mut zip = ZipWriter::new(File::create(&many_zip).unwrap());
@@ -173,6 +178,31 @@ fn notte_di_nove_ore_entro_due_secondi() {
     let list = scan(&many_zip, None).unwrap();
     println!("elenco di 30 sessioni da ZIP: {:?}", clock.elapsed());
     assert_eq!(list.len(), 30);
+}
+
+/// Gli ultimi 30 secondi con i campioni originali, entro 500 ms e uguali ai generati.
+fn last_thirty_seconds(path: &Path, what: &str) {
+    let library = Library::default();
+    library.open_path(path).unwrap();
+    // La notte va dalle 16:13:20 alle 01:13:20, ora di Roma.
+    let clock = Instant::now();
+    let page = library
+        .chart(Some("01:12:50"), Some("01:13:20"), 800, Metric::Rmssd, true)
+        .unwrap();
+    let elapsed = clock.elapsed();
+    println!("ultimi 30 secondi da {what}: {elapsed:?}");
+    assert!(page.ecg_originale);
+    let points = page.ecg.tratti.concat();
+    assert_eq!(points.len(), 3900);
+    let expected = (SECONDS - 30..SECONDS).flat_map(|s| {
+        (0..130).map(move |i| {
+            let ns = START + s * SECOND + i * SECOND / 130;
+            let mv = ((i * 37 % 400) - 200) as f64 / 1000.0;
+            [(ns / 1_000_000) as f64, mv, mv]
+        })
+    });
+    assert!(points.into_iter().eq(expected));
+    assert!(elapsed < Duration::from_millis(500), "{elapsed:?}");
 }
 
 fn add_folder_to_zip(zip: &mut ZipWriter<File>, folder: &Path, prefix: &str) {
