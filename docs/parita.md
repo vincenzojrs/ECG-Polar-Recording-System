@@ -17,7 +17,7 @@ Il confronto è stato fatto il 2026-12-29 leggendo il codice delle due app (`Sou
 | Avvio e stop, durata trascorsa, scelta della cartella | Coperta |
 | File `schema_version` 1: ECG, battito, R-R, HRV, eventi, orologio | Coperta. Il confronto automatico con i file prodotti dal codice Swift passa |
 | Mac tenuto sveglio, conferma in uscita a registrazione in corso | Coperta |
-| Eventi recenti | Coperta in parte, da correggere ([PP-26](https://github.com/vincenzojrs/ECG-Polar-Recording-System/issues/57)) |
+| Eventi recenti | Solo dall'avvio della registrazione, per scelta (PP-23). Coperta in parte, da correggere ([PP-26](https://github.com/vincenzojrs/ECG-Polar-Recording-System/issues/57)) |
 | Accesso alla cartella dal Finder | Coperta, con "Mostra nella cartella" |
 
 ## Consultazione
@@ -66,7 +66,8 @@ Decise il 2026-12-29, in [PP-26](https://github.com/vincenzojrs/ECG-Polar-Record
 
 1. **Eventi tecnici**
    In parole semplici: quando qualcosa va storto, la nuova app spesso non dice che cosa.
-   Firmware, ECG o battito mancanti, riconnessione richiesta, errori Bluetooth, cambio dell'ora del Mac e riallineamento degli R-R compaiono come "Avviso tecnico", senza dettaglio. Anche il motivo di una disconnessione non si vede. Nei file della sessione i dati restano.
+   Firmware, stato del Bluetooth, errori Bluetooth, ECG o battito mancanti, riconnessione richiesta, salti dell'orologio della fascia, R-R arrivati tardi, cambio dell'ora del Mac e riallineamento degli R-R compaiono come "Avviso tecnico", senza dettaglio. Nei file della sessione restano.
+   Il motivo di una disconnessione non compare tra gli eventi e non resta nei file: la nuova app scrive sempre `Disconnected`, PolarPAP scrive il motivo dato da macOS quando c'è. Come correggerlo è da decidere.
 
 2. **Anteprima dello Shift**
    In parole semplici: si vede la nuova ora ma non il giorno.
