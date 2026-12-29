@@ -139,6 +139,7 @@ Solo di questa app:
 - Il testo scritto nel modulo di un'annotazione e non salvato si perde uscendo dall'app, senza domande.
 - L'app non scrive `annotations.csv` se è illeggibile (anche per una riga finale incompleta o un'intestazione diversa) o se è cambiato sul disco dopo l'apertura: in questo caso va riaperta la sessione.
 - Nella notte del ritorno all'ora solare, un'annotazione scritta o scelta dal grafico nell'ora ripetuta vale la prima volta.
+- In una registrazione più lunga di 24 ore, un'ora di un'annotazione scritta o scelta sul grafico vale il primo giorno: correggere l'inizio di una nota del secondo giorno la sposta al primo.
 - Il tratto "Dati non validi" è scritto quando l'app se ne accorge, circa 5 s dopo l'inizio reale: in Postprocessing quei secondi entrano nella media. Anche la fine è scritta circa 5 s dopo, quindi circa 5 s di segnale buono ne restano esclusi.
 - In Postprocessing non si ingrandisce un intervallo e l'ECG non si smussa. Le ampiezze scelte non si ricordano tra un avvio e l'altro.
 - I grafici sono ridotti alle colonne disponibili quando si calcolano: allargando molto la finestra si ridisegnano gli stessi punti, fino a un nuovo cambio di scelta.
