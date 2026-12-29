@@ -157,9 +157,10 @@ function events(r) {
   shown = key;
   const rows = r.eventi.map((e) => {
     const row = document.createElement("tr");
-    // Il nome di un'annotazione resta come è stato scritto.
-    const detail = e.nome === "annotation" ? e.dettaglio : capital(e.dettaglio);
-    for (const cell of [time(e.ora_ms), EVENTS[e.nome] ?? "Avviso tecnico", detail]) {
+    // Annotazioni, motivi e testi dei file restano come sono scritti.
+    const asWritten = e.titolo || e.nome === "annotation" || e.nome === "disconnected";
+    const detail = asWritten ? e.dettaglio : capital(e.dettaglio);
+    for (const cell of [time(e.ora_ms), e.titolo ?? EVENTS[e.nome] ?? "Avviso tecnico", detail]) {
       row.insertCell().textContent = cell;
     }
     return row;

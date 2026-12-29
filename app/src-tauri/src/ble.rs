@@ -9,6 +9,7 @@ use btleplug::api::{
 use btleplug::platform::{Adapter, Manager, Peripheral, PeripheralId};
 use futures::StreamExt;
 use polarpap::arrivals::Arrivals;
+use polarpap::event_text;
 use polarpap::folder;
 use polarpap::pmd::{Pmd, STOP_ECG};
 use polarpap::quality::Reason;
@@ -318,7 +319,9 @@ pub struct Note {
 pub struct Event {
     ora_ms: i64,
     nome: String,
-    /// In italiano, o vuoto: il dettaglio interno in inglese non va a schermo.
+    /// Solo per gli eventi tecnici: gli altri nomi li traduce la pagina.
+    titolo: Option<&'static str>,
+    /// In italiano; un testo mai visto resta com'è scritto nel file.
     /// Per "annotation" è il nome scritto da chi registra.
     dettaglio: String,
 }
@@ -332,8 +335,12 @@ fn reason_text(reason: Reason) -> &'static str {
     }
 }
 
-fn event_text(name: &str, detail: &str) -> &'static str {
-    match name {
+/// Titolo (dei soli eventi tecnici) e dettaglio a video.
+fn shown_event(name: &str, detail: &str) -> (Option<&'static str>, String) {
+    if let Some((title, shown)) = event_text::technical(name, detail) {
+        return (Some(title), shown);
+    }
+    let text = match name {
         "invalid_data_start" => [
             Reason::NoContact,
             Reason::MissingData,
@@ -345,8 +352,10 @@ fn event_text(name: &str, detail: &str) -> &'static str {
         .map_or("", reason_text),
         "auto_stop" => "15 minuti senza dati validi",
         "write_error" => "Impossibile scrivere nella cartella",
+        "disconnected" => return (None, event_text::reason(detail).unwrap_or_default()),
         _ => "",
-    }
+    };
+    (None, text.into())
 }
 
 #[derive(Serialize)]
@@ -429,12 +438,17 @@ impl App {
             .map(|a| Event {
                 ora_ms: a.start_ns / 1_000_000,
                 nome: "annotation".into(),
+                titolo: None,
                 dettaglio: a.name.clone(),
             })
-            .chain(recorder.recent_events().map(|(ns, name, detail)| Event {
-                ora_ms: ns / 1_000_000,
-                nome: name.into(),
-                dettaglio: event_text(name, detail).into(),
+            .chain(recorder.recent_events().map(|(ns, name, detail)| {
+                let (titolo, dettaglio) = shown_event(name, detail);
+                Event {
+                    ora_ms: ns / 1_000_000,
+                    nome: name.into(),
+                    titolo,
+                    dettaglio,
+                }
             }))
             .collect();
         eventi.sort_by_key(|e| std::cmp::Reverse(e.ora_ms));

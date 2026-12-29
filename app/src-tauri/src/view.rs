@@ -1,6 +1,7 @@
 //! Ciò che la pagina disegna di una notte: intervalli, curve ridotte, tabelle e testi.
 
 use crate::anomalies::{find, Signal};
+use crate::event_text;
 use crate::night::{Bucket, EventRow, Night, Note, Point};
 use crate::sessions::{State, Summary};
 use crate::source::Source;
@@ -357,7 +358,7 @@ pub struct Evento {
     pub dettaglio: String,
 }
 
-/// La tabella degli eventi. I dettagli interni, in inglese, non si mostrano.
+/// La tabella degli eventi.
 pub(crate) fn events(night: &Night) -> Vec<Evento> {
     // Nome e ora di apertura dell'ultimo tratto, per dire quanto è durato.
     let mut lost = None;
@@ -394,6 +395,9 @@ pub(crate) fn events(night: &Night) -> Vec<Evento> {
                     }
                     lost.get_or_insert(e.ns);
                     detail = "Riconnessione automatica avviata".into();
+                    if let Some(why) = event_text::reason(&e.detail) {
+                        detail = format!("{}. {detail}", why.trim_end_matches('.'));
+                    }
                     "Collegamento perso"
                 }
                 "connected" => {
@@ -422,7 +426,13 @@ pub(crate) fn events(night: &Night) -> Vec<Evento> {
                     "Segnale valido"
                 }
                 "write_error" => "Errore di scrittura",
-                _ => "Avviso tecnico",
+                other => match event_text::technical(other, &e.detail) {
+                    Some((title, shown)) => {
+                        detail = shown;
+                        title
+                    }
+                    None => "Avviso tecnico",
+                },
             };
             Evento {
                 ora: hms(&night.summary.zone, e.ns),
