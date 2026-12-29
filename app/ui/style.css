@@ -32,6 +32,8 @@ select { min-width: 260px; height: var(--spazio-8); }
 #verso { min-width: 0; }
 input { width: 6em; background: var(--superficie); font-variant-numeric: tabular-nums; }
 fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+/* Il grigio predefinito del testo di esempio non arriva a 4.5:1. */
+::placeholder { color: var(--testo-secondario); }
 .path { overflow-wrap: anywhere; }
 #copia-errore { white-space: pre-line; }
 button.main { background: var(--accento-pieno); border-color: var(--accento-pieno); color: var(--su-pieno); font-weight: 500; }
@@ -101,7 +103,7 @@ tbody td, tbody th[scope="row"] { font-weight: 400; }
 canvas { display: block; width: 100%; height: 180px; color: var(--dato-rosa); border: 0 solid var(--filetto); }
 .chart p { position: absolute; inset: 0; display: grid; place-content: center; margin: 0; padding: var(--spazio-3); text-align: center; background: var(--superficie-quieta); color: var(--testo-secondario); }
 .axis { display: flex; justify-content: space-between; margin-top: var(--spazio-1); }
-dialog { width: min(480px, calc(100vw - 32px)); color: var(--testo); background: var(--superficie); border: 1px solid var(--bordo-scheda); border-radius: var(--raggio-scheda); box-shadow: var(--ombra-scheda); padding: var(--spazio-5); }
+dialog { width: min(480px, calc(100vw - var(--spazio-7))); color: var(--testo); background: var(--superficie); border: 1px solid var(--bordo-scheda); border-radius: var(--raggio-scheda); box-shadow: var(--ombra-scheda); padding: var(--spazio-5); }
 dialog dd { margin-bottom: var(--spazio-3); }
 .spunta { display: flex; align-items: center; gap: var(--spazio-2); min-height: var(--spazio-8); margin-top: var(--spazio-3); }
 .spunta input { width: auto; min-height: 0; margin: 0; }
@@ -187,7 +189,7 @@ main:has(> #area-registrazione:not([hidden])) > .avviso-reg { display: none; }
 .tabella-voci td:nth-child(4) { overflow-wrap: anywhere; }
 .azioni { display: flex; flex-wrap: nowrap; gap: var(--spazio-2); }
 .azioni button { padding: 0 var(--spazio-3); font-size: 14px; white-space: nowrap; }
-button.ora { min-width: 44px; padding: 0; border: 0; background: none; color: var(--accento-forte); text-decoration: underline; text-underline-offset: 3px; font-variant-numeric: tabular-nums; }
+button.ora { min-width: var(--spazio-8); padding: 0; border: 0; background: none; color: var(--accento-forte); text-decoration: underline; text-underline-offset: 3px; font-variant-numeric: tabular-nums; }
 .regola { margin: var(--spazio-2) 0; padding-left: var(--spazio-5); }
 @media (max-width: 1000px) {
   .tabella-voci :is(th, td) { padding-left: 4px; padding-right: 4px; font-size: 13px; }
@@ -216,7 +218,7 @@ button.ora { min-width: 44px; padding: 0; border: 0; background: none; color: va
 .shift-campi select, .shift-campi input { width: 100%; min-width: 0; margin: 0; }
 
 /* Esporta: una finestra sola per le scelte, l'avanzamento e l'esito. */
-#finestra-esporta { width: min(560px, calc(100vw - 32px)); box-shadow: var(--ombra-finestra); }
+#finestra-esporta { width: min(560px, calc(100vw - var(--spazio-7))); box-shadow: var(--ombra-finestra); }
 #finestra-esporta::backdrop { background: var(--velo); }
 .scelte-esporta { display: flex; flex-direction: column; margin: var(--spazio-4) 0; border-top: 1px solid var(--filetto); }
 .scelta-esporta { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: var(--spazio-3); align-items: start; padding: var(--spazio-3) 0; border-bottom: 1px solid var(--filetto); }
