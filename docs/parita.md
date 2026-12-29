@@ -67,7 +67,7 @@ Decise il 2026-12-29, in [PP-26](https://github.com/vincenzojrs/ECG-Polar-Record
 1. **Eventi tecnici**
    In parole semplici: quando qualcosa va storto, la nuova app spesso non dice che cosa.
    Firmware, stato del Bluetooth, errori Bluetooth, ECG o battito mancanti, riconnessione richiesta, salti dell'orologio della fascia, R-R arrivati tardi, cambio dell'ora del Mac e riallineamento degli R-R compaiono come "Avviso tecnico", senza dettaglio. Nei file della sessione restano.
-   Il motivo di una disconnessione non compare tra gli eventi e non resta nei file: la nuova app scrive sempre `Disconnected`, PolarPAP scrive il motivo dato da macOS quando c'è. Come correggerlo è da decidere.
+   Il motivo di una disconnessione non compare tra gli eventi e non resta nei file: la nuova app scrive sempre `Disconnected`, PolarPAP scrive il motivo dato da macOS quando c'è. Deciso il 2026-12-29: la nuova app scriverà il motivo come PolarPAP.
 
 2. **Anteprima dello Shift**
    In parole semplici: si vede la nuova ora ma non il giorno.
