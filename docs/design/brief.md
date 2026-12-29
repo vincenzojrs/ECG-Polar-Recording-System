@@ -89,7 +89,7 @@ Scopo: lavorare sulla sessione aperta senza cambiare i campioni originali. Quatt
 
 - **Media mobile** su battito, R-R e HRV, con ampiezza scelta. L'originale resta visibile sotto la media; le interruzioni restano vuote. L'ECG non si smussa. Non modifica i file. Le ampiezze del wireframe (30 secondi, 1 minuto, 5 minuti; 3 o 5 finestre per HRV) sono esempi.
 - **Annotazioni** su un istante o un intervallo: creare (dal grafico o dal modulo), modificare, rimuovere con conferma. Campi a video: inizio, fine facoltativa, tipo, nota. Si salvano nel file `annotations.csv` della sessione. Deciso il 29/12/2026: i tipi sono Risveglio (`awakening`), Movimento (`movement`) e Nota (`manual`, che come origine si legge "Manuale"); si annota anche una sessione chiusa per errore di scrittura, non una interrotta né una da ZIP; con un modulo non salvato, chiudere la sessione o aprirne un'altra chiede conferma, mentre all'uscita dall'app il testo si perde; un clic sul grafico scrive l'inizio e svuota la fine, un trascinamento riempie entrambi.
-- **Anomalie** proposte su battito, R-R e HRV con la mediana mobile della stessa notte: ognuna si conferma o si scarta, le scartate non ricompaiono. La regola è sempre spiegata a video (ampiezza e soglia non ancora fissate) e non è una diagnosi. I tratti di rumore sono segnati in automatico, con etichetta "Automatico", distinti dalle conferme manuali.
+- **Anomalie** proposte su battito, R-R e HRV con la mediana mobile della stessa notte: ognuna si conferma o si scarta, le scartate non ricompaiono. La regola è sempre spiegata a video e non è una diagnosi. I tratti di rumore sono segnati in automatico, con etichetta "Automatico", distinti dalle conferme manuali. Deciso il 29/12/2026: battito almeno 15 bpm e R-R filtrati almeno il 25% dalla mediana dei 5 minuti attorno, RMSSD almeno il 50% dalla mediana di circa 1 ora (valori di partenza, non validati); le scartate stanno in `anomalies.csv` nella cartella della sessione; il rumore si scrive quando si apre lo strumento; conferma e scarto si possono annullare.
 - **Esportazione EDF+** di ECG e annotazioni in un file separato. A video: le interruzioni restano interruzioni; gli orari sono locali e il formato non ha un campo per il fuso; da una copia con scarto escono gli orari spostati.
 
 ### 4.4 Shift
@@ -197,7 +197,7 @@ Dopo il ritorno al segnale buono, lo stato torna quello normale di registrazione
 
 1. Assente non è zero: si scrive "non disponibile". I buchi nei dati non si colmano e le curve restano spezzate.
 2. L'HRV porta sempre "Battiti NN non verificati" e "Non per diagnosi".
-3. I campioni e i file registrati non si modificano mai. Postprocessing aggiunge `annotations.csv` nella cartella della sessione; Shift e l'esportazione EDF+ creano file nuovi.
+3. I campioni e i file registrati non si modificano mai. Postprocessing aggiunge `annotations.csv` e `anomalies.csv` nella cartella della sessione; Shift e l'esportazione EDF+ creano file nuovi.
 4. Nell'area Consultazione non si scrive e non si modifica nessun file. Il limite riguarda l'area, non la sessione.
 5. Stati e gravità si capiscono dal testo, non solo da colore o tono. Vale anche con i colori definitivi.
 6. Tutto si usa da tastiera, con focus sempre visibile. Ogni azione sui grafici fatta con il mouse ha un'alternativa da tastiera. Dopo un comando il focus va a un elemento vicino sensato (per esempio da Avvia a Ferma e viceversa, da Rimuovi a Conferma rimozione, dopo una decisione alla proposta successiva), mai all'inizio della pagina.
@@ -226,13 +226,12 @@ Mancano:
 
 Da decidere (non inventare una risposta; il designer può proporre, dichiarandolo):
 
-- Ampiezze delle medie mobili, soglia e ampiezza delle anomalie.
+- Ampiezze delle medie mobili.
 - Livello (informazione, attenzione, allarme) di ogni stato di Registrazione: quello in tabella è la proposta del wireframe.
 - Tema scuro e leggibilità a distanza.
 - Priorità tra problemi simultanei, per esempio rumore e ECG interrotto insieme.
 - Conteggio verso lo stop durante disconnessione ed ECG interrotto: come si mostra. È già deciso che i dati mancanti sono non validi e che lo stop vale anche con la fascia disconnessa.
 - Se un tratto buono inferiore a 1 minuto conta nei 15 minuti. È già deciso che non azzera il conteggio.
-- Se si possono annullare la conferma o lo scarto di un'anomalia.
 - Cosa viene ricordato tra un avvio e l'altro dell'app (per esempio cartella, scarto, sessione aperta).
 - Quali HRV e R-R mostrare aprendo una copia con il filtro R-R. È già deciso che i valori HRV nei file restano quelli calcolati sull'originale.
 - Il segno dello scarto: la proposta "+ = orologio del PAP avanti rispetto al computer, copia spostata in avanti" va confermata dal proprietario.
