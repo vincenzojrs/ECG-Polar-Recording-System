@@ -10,6 +10,8 @@ Apri `index.html` in un browser. Non serve la rete. Colori e carattere vengono d
 
 ![Finestra Esporta](screenshot/Cons-Esporta.png)
 
+Per scrivere il codice si parte dal [piano di consegna](../../superpowers/plans/2026-12-29-consultazione-unica.md).
+
 ## Da sapere
 
 - Sono pagine ferme: i comandi non rispondono. Gesti, limiti e testi sono nel [brief](../brief.md), 4.2 e 4.3.
@@ -24,7 +26,7 @@ Apri `index.html` in un browser. Non serve la rete. Colori e carattere vengono d
 | Quattro aree | Due: Registrazione e Consultazione |
 | Annotazioni, anomalie e medie in Postprocessing | In Consultazione: una tabella sola, medie in ogni grafico |
 | Shift crea una cartella `_shifted` | Shift imposta lo scarto, "Esporta" lo applica |
-| Esportazione EDF+ | Tolta. "Esporta" crea un solo ZIP per SleepGuardian |
+| Esportazione EDF+ | Tolta. "Esporta" crea un solo ZIP per SleepGuardian, sempre con i segnali originali |
 | Campi "Da" e "A" | Durate, gesti e cursore di SleepGuardian |
 
 La copia con scarto creata allo stop della registrazione resta com'è.
