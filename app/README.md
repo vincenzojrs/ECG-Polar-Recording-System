@@ -152,6 +152,7 @@ Le scartate stanno a parte, in `anomalies.csv` (`start_unix_ns,type`), che nasce
 6. Ripeti con uno scarto e con "Escludi gli R-R che tornano indietro nel tempo": orari spostati e campi `time_shift_*` in `session.json`. Importa il file in Sleep Guardian.
 7. Su una notte intera premi "Annulla esportazione" a metà: non resta nessun file, né nascosto. Poi togli il permesso di scrittura alla cartella che contiene la sessione ed esporta: "Esportazione non riuscita", "Riprova".
 8. Con uno ZIP, una sessione interrotta, una chiusa per errore di scrittura e durante una registrazione "Esporta" è spento, con il motivo accanto. Con una copia già spostata "Shift" avvisa "Scarto già applicato".
+9. Apri uno ZIP di una sessione completata: nel riquadro "Aperta da archivio ZIP" premi "Estrai in una cartella..." e annulla la scelta: non succede nulla. Ripeti e scegli una cartella: nasce lì la cartella della sessione (se il nome è preso, con `-2`), resta aperta la stessa sessione, ora annotabile ed esportabile; l'elenco resta quello dello ZIP e l'archivio non cambia. Durante una registrazione il pulsante è spento, con il motivo accanto, e si riattiva allo stop.
 
 Il pacchetto contiene `session.json`, i file `NNN_*.csv` e, se scelto, `annotations.csv` intero (rumore compreso); `anomalies.csv` resta fuori. Le medie stanno nel campo facoltativo `moving_averages` di `session.json`, come impostazioni e non come curve; la media HRV entra solo con RMSSD sugli R-R filtrati a video. `schema_version` resta 1.
 
@@ -184,7 +185,7 @@ Solo di questa app:
 - I grafici sono ridotti alle colonne disponibili quando si calcolano: allargando molto la finestra si ridisegnano gli stessi punti, fino a un nuovo cambio di scelta.
 - Se allo stop la copia con scarto è in corso, l'uscita aspetta che finisca; se fallisce con "Ferma e chiudi", l'app resta aperta. Un'uscita forzata può lasciare una cartella nascosta `.PolarPAP-shift-*` incompleta; l'originale resta intatto.
 - Lo "scarto già applicato" è quello scritto in `session.json`, cioè dell'ultima copia: dopo più copie una dall'altra non è la somma di tutte.
-- Una sessione aperta da ZIP va estratta a mano per annotare, decidere sulle anomalie o esportare.
+- Un'uscita dall'app durante l'estrazione da ZIP può lasciare una cartella nascosta `.PolarPAP-extract-<codice>.tmp`, che l'elenco ignora. L'archivio resta intatto.
 - Se dei battiti si perdono con il collegamento attivo, quelli successivi hanno un orario stimato in anticipo di quanto è lungo il vuoto. Se il ritardo supera 1,5 secondi per almeno 5 secondi, l'orario viene riancorato all'arrivo; uno scarto più piccolo (per esempio un solo battito perso) può restare fino alla riconnessione. Una differenza tra battiti successivi può scavalcare il vuoto ed entrare nell'HRV.
 - In Consultazione, dalla notte intera, il trascinamento è grossolano (un pixel vale circa 30 secondi): per un punto preciso serve un secondo ingrandimento.
 - Una sessione che un'altra app sta ancora registrando appare "Interrotta": fino a 30 secondi gli intervalli dell'ora in corso possono dare errore. Conviene riaprirla a registrazione finita.

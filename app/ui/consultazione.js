@@ -55,9 +55,9 @@
     text($("cons-errore"), msg);
   }
 
+  const ZIP_TITLE = "Aperta da archivio ZIP";
   const fromZip = (detail) =>
-    detail.titolo === "Aperta da archivio ZIP" ||
-    detail.altri.some((a) => a.titolo === "Aperta da archivio ZIP");
+    detail.titolo === ZIP_TITLE || detail.altri.some((a) => a.titolo === ZIP_TITLE);
 
   const sessionStatusLabel = (detail) => (fromZip(detail) ? `${detail.stato}, da ZIP` : detail.stato);
 
@@ -359,6 +359,8 @@
 
   function renderDetail() {
     updateVisibility();
+    extractButton.remove();
+    extractReason.remove();
     if (!sessionState) return;
 
     if (sessionState.loading) {
@@ -434,6 +436,10 @@
     }
     extra.replaceChildren(...items);
     extra.hidden = items.length === 0;
+    // Il riquadro ZIP è il titolo del pannello oppure uno degli altri avvisi.
+    if (d.titolo === ZIP_TITLE) $("cons-stato").querySelector(".comando").append(extractButton);
+    else items[d.altri.findIndex((a) => a.titolo === ZIP_TITLE)]?.append(extractButton);
+    if (extractButton.parentNode) extractButton.after(extractReason);
 
     text($("cons-info-data"), d.data);
     $("cons-info-fascia-box").hidden = false;
@@ -659,6 +665,62 @@
     }
   }
 
+  // "Estrai in una cartella...", per una sessione aperta da ZIP: uno solo, spostato
+  // nel riquadro che dice da dove viene.
+  let extracting = false;
+  const extractButton = document.createElement("button");
+  extractButton.type = "button";
+  const extractReason = document.createElement("p");
+  extractReason.id = "cons-estrai-motivo";
+  extractReason.className = "soft";
+  extractButton.setAttribute("aria-describedby", extractReason.id);
+
+  function renderExtract() {
+    const reason = registration?.attiva ? "Durante una registrazione non si estrae." : "";
+    extractButton.disabled = extracting || Boolean(reason);
+    text(extractButton, extracting ? "Estrazione in corso..." : "Estrai in una cartella...");
+    hide(extractReason, !reason);
+    text(extractReason, reason);
+  }
+
+  async function extractSession() {
+    const detail = loaded()?.detail;
+    if (!detail || extracting) return;
+    clearError();
+    const seq = openSeq;
+    extracting = true;
+    renderExtract();
+    let state = null;
+    try {
+      // `null`: la scelta della cartella è stata annullata.
+      const opened = await invoke("extract_session", { chiave: detail.chiave });
+      if (opened) state = freshState(opened);
+    } catch (err) {
+      if (String(err) !== SUPERSEDED) showError(err);
+    }
+    extracting = false;
+    renderExtract();
+    if (state && seq >= stored.seq) stored = { seq, state };
+    // Intanto si è aperta o chiusa un'altra sessione: la schermata non cambia.
+    if (seq !== openSeq) return;
+    if (!state) {
+      extractButton.focus();
+      return;
+    }
+    sessionState = state;
+    cursor.reset();
+    renderSidebar();
+    renderDetail();
+    $("cons-titolo").focus();
+    await loadChart();
+  }
+
+  extractButton.addEventListener("click", extractSession);
+  renderExtract();
+
+  // `view` è la vista chiesta, `shown` quella disegnata; `point` il punto fissato.
+  const freshState = (detail) => ({ loading: false, detail, chart: null, view: null, shown: null, point: null });
+
   // Con un'annotazione scritta a metà si chiede prima di lasciare la sessione.
   const mayLeave = () => window.areaAnnotazioni.confirmLeave();
 
@@ -676,8 +738,7 @@
     let failure = null;
     try {
       const detail = await invoke(command, args);
-      // `view` è la vista chiesta, `shown` quella disegnata; `point` il punto fissato.
-      state = { loading: false, detail, chart: null, view: null, shown: null, point: null };
+      state = freshState(detail);
       // Il motore l'ha aperta anche se intanto la pagina ha chiesto altro.
       if (seq > stored.seq) stored = { seq, state };
     } catch (err) {
@@ -802,6 +863,7 @@
   function tick(view, pageError) {
     registration = view.registrazione;
     window.areaEsporta.recording(registration.attiva);
+    renderExtract();
     banner(view, pageError);
     if (liveCell) text(liveCell, liveText());
     // Avvio, stop e copia creata cambiano le cartelle: l'elenco si rilegge.

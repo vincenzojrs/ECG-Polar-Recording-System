@@ -2,61 +2,13 @@
 
 mod common;
 
-use common::{info, TempDir};
+use common::{archive, corrupt_entry_payload, entries, session, TempDir, SECOND, START};
 use polarpap::library::Library;
 use polarpap::night::Night;
-use polarpap::session::{utc, SessionWriter, Stream};
 use polarpap::sessions::{scan, State};
 use polarpap::view::{bounds, chart, detail, Metric};
-use std::fs::{self, File};
-use std::io::Write as _;
-use std::path::{Path, PathBuf};
-use zip::write::SimpleFileOptions;
-use zip::ZipWriter;
-
-const SECOND: i64 = 1_000_000_000;
-const START: i64 = 1_790_000_000 * SECOND;
-
-/// Dieci minuti di battito ed ECG.
-fn session(parent: &Path, start: i64) -> PathBuf {
-    let mut w = SessionWriter::new(parent, start, "Polar H10 finta", &info()).unwrap();
-    w.event(start, "recording_started", "prova").unwrap();
-    for s in 0..600 {
-        let ns = start + s * SECOND;
-        let at = ns.to_string();
-        let mv = format!("0.{}", s % 7);
-        let fields = [&at, &utc(ns), "0", "0", &mv, "0", "1", "prova"];
-        w.row(Stream::Ecg, ns, &fields).unwrap();
-        let fields = [&at, &utc(ns), "60", "true", "1", "prova"];
-        w.row(Stream::Hr, ns, &fields).unwrap();
-    }
-    w.finish(start + 600 * SECOND, "completed").unwrap();
-    w.directory().to_path_buf()
-}
-
-/// Le voci sono `(nome nell'archivio, contenuto)`.
-fn archive(path: &Path, entries: &[(String, Vec<u8>)]) -> PathBuf {
-    let mut zip = ZipWriter::new(File::create(path).unwrap());
-    for (name, data) in entries {
-        zip.start_file(name.as_str(), SimpleFileOptions::default())
-            .unwrap();
-        zip.write_all(data).unwrap();
-    }
-    zip.finish().unwrap();
-    path.to_path_buf()
-}
-
-/// I file di `folder`, sotto `prefix`.
-fn entries(folder: &Path, prefix: &str) -> Vec<(String, Vec<u8>)> {
-    fs::read_dir(folder)
-        .unwrap()
-        .map(|entry| {
-            let entry = entry.unwrap();
-            let name = entry.file_name().into_string().unwrap();
-            (format!("{prefix}{name}"), fs::read(entry.path()).unwrap())
-        })
-        .collect()
-}
+use std::fs;
+use std::path::Path;
 
 /// I grafici di tutta la notte.
 fn whole(path: &Path) -> serde_json::Value {
@@ -275,25 +227,6 @@ fn session_json_di_un_mb_esatto_accettato() {
     assert_eq!(summary.state, State::Completed);
     assert_eq!(summary.device.len(), padding.len());
     assert!(Night::load(summary).is_ok());
-}
-
-/// Corrompe l'ultimo byte dei dati compressi di `target` lasciando intatta la directory centrale.
-fn corrupt_entry_payload(bytes: &mut [u8], target: &str) {
-    for i in 0..bytes.len().saturating_sub(30) {
-        if &bytes[i..i + 4] == b"PK\x03\x04" {
-            let compressed = u32::from_le_bytes(bytes[i + 18..i + 22].try_into().unwrap()) as usize;
-            let name_len = u16::from_le_bytes(bytes[i + 26..i + 28].try_into().unwrap()) as usize;
-            let extra_len = u16::from_le_bytes(bytes[i + 28..i + 30].try_into().unwrap()) as usize;
-            let name_start = i + 30;
-            if &bytes[name_start..name_start + name_len] == target.as_bytes() {
-                assert!(compressed > 10);
-                let data_start = name_start + name_len + extra_len;
-                bytes[data_start + compressed - 1] ^= 0xff;
-                return;
-            }
-        }
-    }
-    panic!("voce {target} non trovata nello ZIP");
 }
 
 #[test]

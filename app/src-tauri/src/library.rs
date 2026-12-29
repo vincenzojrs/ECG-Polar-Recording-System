@@ -2,6 +2,7 @@
 //! mai mentre si legge o si calcola, e non conosce la registrazione.
 
 use crate::anomalies::{find, Signal};
+use crate::extract;
 use crate::log::{self, Registro};
 use crate::night::{note_id, Night, Note};
 use crate::package;
@@ -43,6 +44,12 @@ pub struct Request {
     pub medie: Option<Averages>,
     pub scarto_s: i64,
     pub filtro: bool,
+}
+
+/// Un'estrazione chiesta e non ancora fatta.
+pub struct Extraction {
+    order: u64,
+    night: Arc<Night>,
 }
 
 #[derive(Default)]
@@ -164,11 +171,52 @@ impl Library {
             inner.opening += 1;
             inner.opening
         };
-        let summary = sessions(path, None).and_then(|mut found| match found.pop() {
-            Some(summary) if found.is_empty() => Ok(summary),
-            _ => Err("Qui non c'è una sola sessione.".into()),
-        });
-        self.load(order, summary)
+        self.load(order, only_session(path))
+    }
+
+    /// Estrae in `parent` la sessione `chiave`, aperta da ZIP, e apre la cartella nata.
+    /// Se intanto è arrivato un altro comando, la cartella resta ma non si apre.
+    /// Fissa la sessione `chiave` e l'ordine dei comandi, prima di chiedere dove estrarre:
+    /// più sessioni di uno stesso ZIP hanno la stessa chiave.
+    pub fn begin_extract(&self, chiave: &str) -> Result<Extraction, String> {
+        let inner = self.lock();
+        let night = inner.night.clone();
+        let night = night.filter(|n| view::key(&n.summary) == chiave);
+        Ok(Extraction {
+            order: inner.opening,
+            night: night.ok_or(CHANGED)?,
+        })
+    }
+
+    /// Estrae in `parent` la sessione fissata, aperta da ZIP, e apre la cartella nata.
+    /// Un comando arrivato prima della copia la annulla; arrivato durante, la cartella
+    /// resta ma non si apre. `recording`: è in corso una registrazione.
+    pub fn extract(
+        &self,
+        pending: Extraction,
+        parent: &Path,
+        recording: bool,
+    ) -> Result<Detail, String> {
+        if recording {
+            return Err("Durante una registrazione non si estrae.".into());
+        }
+        let Extraction { order, night } = pending;
+        if self.lock().opening != order {
+            return Err(SUPERSEDED.into());
+        }
+        if !extract::unchanged(&night) {
+            return Err(extract::ARCHIVE_CHANGED.into());
+        }
+        let folder = extract::extract(&night, parent, &|| {})?;
+        let order = {
+            let mut inner = self.lock();
+            if inner.opening != order {
+                return Err(SUPERSEDED.into());
+            }
+            inner.opening += 1;
+            inner.opening
+        };
+        self.load(order, only_session(&folder))
     }
 
     /// Carica senza blocco. Se intanto è arrivato un altro comando, non conta
@@ -588,6 +636,15 @@ fn missing_noise(night: &Night) -> Vec<(i64, i64)> {
 fn position(notes: &[Note], id: u64) -> Result<usize, String> {
     let found = notes.iter().position(|n| n.id == id);
     found.ok_or_else(|| "Questa annotazione non c'è più.".into())
+}
+
+/// La sessione che sta in `path`, se è una sola.
+fn only_session(path: &Path) -> Result<Summary, String> {
+    let mut found = sessions(path, None)?;
+    match found.pop() {
+        Some(summary) if found.is_empty() => Ok(summary),
+        _ => Err("Qui non c'è una sola sessione.".into()),
+    }
 }
 
 fn sessions(path: &Path, recording: Option<&Path>) -> Result<Vec<Summary>, String> {

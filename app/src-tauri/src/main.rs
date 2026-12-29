@@ -165,6 +165,28 @@ fn open_session(library: State<Library>, id: u64) -> Result<Detail, String> {
     library.open(id)
 }
 
+/// Apre la finestra di sistema sulla cartella dell'archivio; `None` se si annulla.
+#[tauri::command(async)]
+fn extract_session(
+    handle: AppHandle,
+    app: State<Arc<App>>,
+    library: State<Library>,
+    chiave: String,
+) -> Result<Option<Detail>, String> {
+    // Sessione e ordine si fissano prima della finestra di scelta.
+    let pending = library.begin_extract(&chiave)?;
+    let mut dialog = handle.dialog().file();
+    dialog = dialog.set_title("Scegli dove estrarre la sessione");
+    if let Some(parent) = library.reveal_path().as_deref().and_then(Path::parent) {
+        dialog = dialog.set_directory(parent);
+    }
+    let picked = dialog.blocking_pick_folder();
+    let Some(parent) = picked.and_then(|folder| folder.into_path().ok()) else {
+        return Ok(None);
+    };
+    library.extract(pending, &parent, app.recording()).map(Some)
+}
+
 /// La sessione appena chiusa.
 #[tauri::command(async)]
 fn open_last(app: State<Arc<App>>, library: State<Library>) -> Result<Detail, String> {
@@ -371,6 +393,7 @@ fn main() {
             choose_sessions,
             open_session,
             open_last,
+            extract_session,
             session_chart,
             session_values,
             close_session,
