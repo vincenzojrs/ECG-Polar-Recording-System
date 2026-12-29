@@ -31,10 +31,12 @@
 
   const whole = (state) => go(state, state.origin, "all");
 
-  // Il punto fissato dopo un passo da tastiera.
+  // Il punto fissato dopo un passo da tastiera: resta nella vista, così si vede.
+  // Da fuori vista si riparte dal centro.
   function step(state, point, direction) {
     const by = Math.max(1000, Math.round((state.stop - state.start) / 100));
-    return Math.max(state.origin, Math.min(state.end, point + direction * by));
+    const from = point >= state.start && point <= state.stop ? point : Math.round((state.start + state.stop) / 2);
+    return Math.max(state.start, Math.min(state.stop, from + direction * by));
   }
 
   const vista = { SPANS, night, go, shift, undo, whole, step };

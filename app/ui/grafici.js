@@ -49,7 +49,8 @@
     status.hidden = false;
     text(status, message);
     canvas.style.height = "";
-    canvas.plotTop = null;
+    // La linea del cursore si vede anche su un grafico senza dati.
+    canvas.plotTop = 6;
     canvas.setAttribute("aria-label", message);
   }
 
@@ -357,10 +358,10 @@
 
     // Il valore scritto sul grafico `name`, o null finché non è arrivato.
     function written(name, next) {
-      if (name === "ecg" && !next.ecg) return "Panoramica ridotta";
-      const last = got?.found;
-      // Mentre il mouse si muove resta l'ultimo valore arrivato, della stessa scelta.
-      if (!last || !["session", "ecg", "valore", "filtrati"].every((key) => got.asked[key] === next[key])) return null;
+      if (name === "ecg" && !next.ecg) return chart().ecg.tratti.length ? "Panoramica ridotta" : "non disponibile";
+      // Solo la risposta di questo istante: un valore di prima sembrerebbe un dato.
+      const last = got && same(got.asked, next) ? got.found : null;
+      if (!last) return null;
       const found = last[name === "ecg" ? "ecg_mv" : name];
       if (found === null) return "non disponibile";
       const [unit, digits] = UNITS[name] ?? (next.valore === "pnn50" ? [" %", 1] : [" ms", 1]);

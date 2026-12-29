@@ -48,5 +48,15 @@ test("Maiusc e frecce spostano il punto di 1/100 della vista, almeno 1 s, dentro
   assert.equal(vista.step(view, s.origin + 60000, 1), s.origin + 96000);
   assert.equal(vista.step(go(s, s.origin, 10000), s.origin + 5000, -1), s.origin + 4000);
   assert.equal(vista.step(view, s.origin, -1), s.origin);
-  assert.equal(vista.step(view, s.end, 1), s.end);
+});
+test("il punto spostato da tastiera resta nella vista", () => {
+  const view = go(s, s.origin + HOUR, HOUR);
+  assert.equal(vista.step(view, view.stop - 1000, 1), view.stop);
+  assert.equal(vista.step(view, view.start + 1000, -1), view.start);
+});
+test("un punto fuori vista riparte dal centro", () => {
+  const view = go(s, s.origin + HOUR, HOUR);
+  const center = view.start + HOUR / 2;
+  assert.equal(vista.step(view, s.origin, 1), center + 36000);
+  assert.equal(vista.step(view, s.end, -1), center - 36000);
 });
