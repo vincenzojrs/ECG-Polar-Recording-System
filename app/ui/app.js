@@ -159,6 +159,7 @@ const EVENTS = {
   invalid_data_start: "Dati non validi",
   invalid_data_end: "Segnale di nuovo valido",
   write_error: "Errore di scrittura",
+  annotation: "Annotazione",
 };
 
 let shown = "";
@@ -169,7 +170,9 @@ function events(r) {
   shown = key;
   const rows = r.eventi.map((e) => {
     const row = document.createElement("tr");
-    for (const cell of [time(e.ora_ms), EVENTS[e.nome] ?? "Avviso tecnico", capital(e.dettaglio)]) {
+    // Il nome di un'annotazione resta come è stato scritto.
+    const detail = e.nome === "annotation" ? e.dettaglio : capital(e.dettaglio);
+    for (const cell of [time(e.ora_ms), EVENTS[e.nome] ?? "Avviso tecnico", detail]) {
       row.insertCell().textContent = cell;
     }
     return row;

@@ -58,6 +58,8 @@ pub struct Recorder {
     ecg_gap_logged: bool,
     hr_gap_logged: bool,
     recording: Option<Recording>,
+    /// Annotazioni dell'ultima registrazione chiusa.
+    closed_annotations: Vec<Annotation>,
     /// Cartella appena chiusa come completata, finché qualcuno non la ritira.
     completed: Option<PathBuf>,
     last_clock_warning: i64,
@@ -92,6 +94,7 @@ impl Default for Recorder {
             ecg_gap_logged: false,
             hr_gap_logged: false,
             recording: None,
+            closed_annotations: Vec::new(),
             completed: None,
             last_clock_warning: 0,
             ticks: 0,
@@ -349,6 +352,7 @@ impl Recorder {
         self.error = None;
         self.write_failure = None;
         self.events.clear();
+        self.closed_annotations.clear();
         self.session = None;
         let writer = match SessionWriter::new(parent, now, &self.device, info) {
             Ok(writer) => writer,
@@ -418,6 +422,13 @@ impl Recorder {
         self.recording.as_ref().map_or(&[], |r| &r.annotations)
     }
 
+    /// Quelle della registrazione in corso o, dopo la chiusura, dell'ultima.
+    pub fn session_annotations(&self) -> &[Annotation] {
+        self.recording
+            .as_ref()
+            .map_or(&self.closed_annotations, |r| &r.annotations)
+    }
+
     /// Cambia l'elenco e lo salva. Se il salvataggio fallisce, elenco e file restano com'erano.
     fn edit_annotations(
         &mut self,
@@ -454,6 +465,7 @@ impl Recorder {
             return Ok(());
         };
         self.session = Some((r.writer.start_ns(), now));
+        self.closed_annotations = std::mem::take(&mut r.annotations);
         let detail = format!("ecg_samples={}; rr_intervals={}", self.samples, self.beats);
         let mut close = || -> io::Result<()> {
             for window in r.accumulator.advance(now) {
@@ -652,6 +664,7 @@ impl Recorder {
         ));
         if let Some(mut r) = self.recording.take() {
             self.session = Some((r.writer.start_ns(), now));
+            self.closed_annotations = std::mem::take(&mut r.annotations);
             // Se anche la chiusura fallisce, resta lo stato "recording" su disco.
             let _ = r.writer.finish(now, "write_error");
             self.write_failed(now, r.writer.directory());
