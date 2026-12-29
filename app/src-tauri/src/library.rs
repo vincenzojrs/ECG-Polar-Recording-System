@@ -154,7 +154,7 @@ impl Library {
         self.lock().night.clone()
     }
 
-    /// Senza `da` e `a` si disegna tutta la notte, anche se dura meno di 5 minuti.
+    /// Senza `da` e `a` si disegna tutta la notte, anche se dura meno di 10 secondi.
     pub fn chart(
         &self,
         da: Option<&str>,

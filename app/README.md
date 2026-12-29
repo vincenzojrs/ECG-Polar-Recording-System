@@ -98,5 +98,7 @@ Solo di questa app:
 - Una copia non riuscita non si può ripetere da questa app: si crea con l'area Shift di PolarPAP, senza le annotazioni.
 - Se dei battiti si perdono con il collegamento attivo, quelli successivi hanno un orario stimato in anticipo di quanto è lungo il vuoto. Se il ritardo supera 1,5 secondi per almeno 5 secondi, l'orario viene riancorato all'arrivo; uno scarto più piccolo (per esempio un solo battito perso) può restare fino alla riconnessione. Una differenza tra battiti successivi può scavalcare il vuoto ed entrare nell'HRV.
 - In Consultazione, dalla notte intera, il trascinamento è grossolano (un pixel vale circa 30 secondi): per un punto preciso servono "Da" e "A" o un secondo ingrandimento.
+- "Da" e "A" sono a secondi interi: l'ultima frazione di secondo della notte non si può ingrandire e si vede solo nella panoramica.
+- Una sessione che un'altra app sta ancora registrando appare "Interrotta": fino a 30 secondi gli intervalli dell'ora in corso possono dare errore. Conviene riaprirla a registrazione finita.
 - Nella notte del ritorno all'ora solare un'ora si ripete: in Consultazione la seconda volta non si può scegliere, né con "Da" e "A", né con "Precedente" e "Successivo", né trascinando. Trascinando lì si vede la prima, senza avviso.
 - Una registrazione avviata da PolarPAP nella stessa cartella non è riconosciuta come in corso: Consultazione la mostra "Interrotta" (la legge soltanto).
