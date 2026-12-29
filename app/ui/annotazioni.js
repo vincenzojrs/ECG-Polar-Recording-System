@@ -33,8 +33,10 @@
   // Riempie il modulo, per una nuova annotazione o per modificare `row`.
   function fill(row) {
     editing = row?.id ?? null;
-    pristine = row ? { inizio: row.inizio, fine: row.fine ?? "", tipo: row.codice, nota: row.nota ?? "" } : EMPTY;
-    for (const name of FIELDS) $(`ann-${name}`).value = pristine[name];
+    const next = row ? { inizio: row.inizio, fine: row.fine ?? "", tipo: row.codice, nota: row.nota ?? "" } : EMPTY;
+    for (const name of FIELDS) $(`ann-${name}`).value = next[name];
+    // Ciò che i campi tengono davvero: un tipo sconosciuto o un a capo non fanno "non salvato".
+    pristine = values();
     failed = "";
     message("ann-errore", "");
     renderForm();
