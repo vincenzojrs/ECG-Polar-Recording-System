@@ -181,6 +181,26 @@ impl Library {
         Ok(chart)
     }
 
+    /// Le medie mobili di tutta la notte, nelle sole ampiezze che la pagina offre.
+    pub fn average(
+        &self,
+        columns: usize,
+        hrv: Metric,
+        screened: bool,
+        seconds: u32,
+        windows: usize,
+    ) -> Result<Chart, String> {
+        if !matches!(seconds, 30 | 60 | 300) || !matches!(windows, 3 | 5) {
+            return Err("Ampiezza non valida.".into());
+        }
+        let Some(night) = self.night() else {
+            return Err("Nessuna sessione aperta.".into());
+        };
+        Ok(view::average(
+            &night, columns, hrv, screened, seconds, windows,
+        ))
+    }
+
     /// Chiude la sessione e annulla le aperture ancora in corso.
     pub fn close(&self) {
         let mut inner = self.lock();

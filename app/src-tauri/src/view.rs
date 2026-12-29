@@ -48,6 +48,16 @@ pub struct Chart {
     pub nota_hrv: &'static str,
     /// Da mostrare accanto all'R-R medio, anche con i filtrati.
     pub nota_rr_medio: &'static str,
+    /// Le medie mobili, solo per Postprocessing.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub media: Option<Media>,
+}
+
+#[derive(Serialize)]
+pub struct Media {
+    pub battito: Curva,
+    pub rr: Curva,
+    pub hrv: Curva,
 }
 
 /// Una riga della tabella delle finestre HRV.
@@ -572,48 +582,64 @@ pub fn chart(
     hrv: Metric,
     screened: bool,
 ) -> Chart {
-    let grid = Grid {
-        from: from_ns,
-        to: to_ns.max(from_ns.saturating_add(1)),
-        columns: columns.clamp(100, 4000),
-    };
+    draw(night, from_ns, to_ns, columns, hrv, screened, None)
+}
+
+/// Tutta la notte, con le medie mobili: battito e R-R su `seconds` centrati, HRV
+/// su `windows` finestre, 3 o 5.
+pub fn average(
+    night: &Night,
+    columns: usize,
+    hrv: Metric,
+    screened: bool,
+    seconds: u32,
+    windows: usize,
+) -> Chart {
+    let (from, to) = bounds(night);
+    let average = Some((seconds, windows));
+    draw(night, from, to, columns, hrv, screened, average)
+}
+
+fn draw(
+    night: &Night,
+    from_ns: i64,
+    to_ns: i64,
+    columns: usize,
+    hrv: Metric,
+    screened: bool,
+    average: Option<(u32, usize)>,
+) -> Chart {
+    let grid = Grid::new(from_ns, to_ns, columns);
     let point = |p: &Point| (p.ns, p.value, p.value, p.segment);
     let bucket = |b: &Bucket| (b.ns, f64::from(b.min), f64::from(b.max), b.segment);
     let hr = grid.inside(&night.hr, |p| p.ns).iter().map(point);
     let rr = grid.inside(&night.rr, |p| p.ns).iter().map(point);
     let ecg = grid.inside(&night.ecg, |b| b.ns).iter().map(bucket);
-    let silent = |before, ns| ns - before > 4 * SECOND;
     let gaps = interruptions(night);
     let mut finestre = windows(night, &grid, screened, &gaps);
-    let valued = finestre.iter().filter_map(|w| {
-        let value = match hrv {
-            Metric::Rmssd => w.rmssd,
-            Metric::Sdrr => w.sdrr,
-            Metric::MeanRr => w.rr_medio,
-            Metric::Pnn50 => w.pnn50,
-        }?;
-        Some((w, value))
+    let valued: Vec<(i64, i64, f64)> = finestre
+        .iter()
+        .filter_map(|w| {
+            let value = match hrv {
+                Metric::Rmssd => w.rmssd,
+                Metric::Sdrr => w.sdrr,
+                Metric::MeanRr => w.rr_medio,
+                Metric::Pnn50 => w.pnn50,
+            }?;
+            Some((w.da_ms * 1_000_000, w.a_ms * 1_000_000, value))
+        })
+        .collect();
+    let media = average.map(|(seconds, windows)| {
+        let invalid = spans(night, "invalid_data_start", "invalid_data_end");
+        let half = i64::from(seconds) * SECOND / 2;
+        let mean = |points| moving_average(&grid, points, half, &invalid);
+        Media {
+            battito: mean(&night.hr),
+            rr: mean(&night.rr),
+            hrv: hrv_curve(&grid, &valued, &gaps, &invalid, windows / 2),
+        }
     });
-    let short = grid.to - grid.from < HRV_WINDOW_NS;
-    let points: Vec<(i64, f64, f64, u32)> = if short {
-        // Ogni finestra è una linea piatta, un tratto a sé, tagliata ai bordi.
-        valued
-            .zip(0..)
-            .flat_map(|((w, value), line)| {
-                [w.da_ms, w.a_ms]
-                    .map(|ms| (ms * 1_000_000).clamp(grid.from, grid.to))
-                    .map(|ns| (ns, value, value, line))
-            })
-            .collect()
-    } else {
-        // Il punto di una finestra sta a metà.
-        valued
-            .map(|(w, value)| ((w.da_ms + w.a_ms) / 2 * 1_000_000, value, value, 0))
-            .filter(|p| (grid.from..=grid.to).contains(&p.0))
-            .collect()
-    };
-    // Tra due finestre di fila i punti distano 5 minuti, con un secondo di margine.
-    let hrv_gap = |before, ns| !short && (ns - before > 301 * SECOND || touches(&gaps, before, ns));
+    let original_hrv = hrv_curve(&grid, &valued, &gaps, &[], 0);
     // La tabella mostra numeri interi; la curva no.
     for w in &mut finestre {
         for value in [&mut w.rr_medio, &mut w.sdrr, &mut w.rmssd, &mut w.pnn50] {
@@ -626,7 +652,7 @@ pub fn chart(
         tacche: ticks(&night.summary.zone, grid.from, grid.to),
         battito: grid.curve(hr, silent),
         rr: grid.curve(rr, silent),
-        hrv: grid.curve(points.into_iter(), hrv_gap),
+        hrv: original_hrv,
         ecg: grid.curve(ecg, |before, ns| ns - before > 3 * SECOND),
         ecg_originale: false,
         segni: marks(night, &grid),
@@ -637,7 +663,113 @@ pub fn chart(
         } else {
             "R-R grezzi. Battiti NN non verificati. Non per diagnosi."
         },
+        media,
     }
+}
+
+/// Per ogni punto la media di quelli del suo tratto a non più di `half`. Un tratto
+/// finisce dove finisce quello della curva originale e a ogni tratto non valido,
+/// i cui punti non hanno media. Il costo cresce in modo lineare con i punti.
+fn moving_average(grid: &Grid, points: &[Point], half: i64, invalid: &[Span]) -> Curva {
+    let mut tracts: Vec<Vec<&Point>> = Vec::new();
+    // Quanti tratti non validi sono già iniziati, e quanti al punto di prima.
+    let (mut started, mut before) = (0, None::<(&Point, usize)>);
+    for p in grid.inside(points, |p| p.ns) {
+        while invalid.get(started).is_some_and(|s| s.open.ns <= p.ns) {
+            started += 1;
+        }
+        let excluded = started
+            .checked_sub(1)
+            .is_some_and(|i| p.ns < invalid[i].excluded_until());
+        if excluded {
+            before = None;
+            continue;
+        }
+        let same = before.is_some_and(|(at, count)| {
+            count == started && at.segment == p.segment && !silent(at.ns, p.ns)
+        });
+        if !same {
+            tracts.push(Vec::new());
+        }
+        if let Some(tract) = tracts.last_mut() {
+            tract.push(p);
+        }
+        before = Some((p, started));
+    }
+    let mut means = Vec::new();
+    for (tract, id) in tracts.iter().zip(0..) {
+        let (mut low, mut high, mut sum) = (0, 0, 0.0);
+        for p in tract {
+            while high < tract.len() && tract[high].ns - p.ns <= half {
+                sum += tract[high].value;
+                high += 1;
+            }
+            while p.ns - tract[low].ns > half {
+                sum -= tract[low].value;
+                low += 1;
+            }
+            let mean = sum / (high - low) as f64;
+            means.push((p.ns, mean, mean, id));
+        }
+    }
+    grid.curve(means.into_iter(), |_, _| false)
+}
+
+/// La curva HRV di finestre `(inizio, fine, valore)`, ognuna mediata con le `side`
+/// prima e dopo del suo tratto: con 0 è la curva originale. Una finestra che tocca un
+/// tratto di `invalid` non ha valore e spezza il tratto.
+fn hrv_curve(
+    grid: &Grid,
+    windows: &[(i64, i64, f64)],
+    gaps: &[Span],
+    invalid: &[Span],
+    side: usize,
+) -> Curva {
+    let short = grid.to - grid.from < HRV_WINDOW_NS;
+    // Il punto di una finestra sta a metà.
+    let middle = |from: i64, to: i64| (from / 1_000_000 + to / 1_000_000) / 2 * 1_000_000;
+    let mut tracts: Vec<Vec<(i64, i64, f64)>> = Vec::new();
+    let mut before = None;
+    for &(from, to, value) in windows {
+        let at = middle(from, to);
+        if !short && !(grid.from..=grid.to).contains(&at) {
+            continue;
+        }
+        if touches(invalid, from, to) {
+            before = None;
+            continue;
+        }
+        // Tra due finestre di fila i punti distano 5 minuti, con un secondo di margine.
+        // Sotto i 5 minuti di grafico ogni finestra è un tratto a sé.
+        let broken = short || before.is_none_or(|b| at - b > 301 * SECOND || touches(gaps, b, at));
+        if broken {
+            tracts.push(Vec::new());
+        }
+        if let Some(tract) = tracts.last_mut() {
+            tract.push((from, to, value));
+        }
+        before = Some(at);
+    }
+    let mut points = Vec::new();
+    for (tract, id) in tracts.iter().zip(0..) {
+        for (i, &(from, to, _)) in tract.iter().enumerate() {
+            let near = &tract[i.saturating_sub(side)..(i + side + 1).min(tract.len())];
+            let mean = near.iter().map(|w| w.2).sum::<f64>() / near.len() as f64;
+            if short {
+                // Una linea piatta, tagliata ai bordi.
+                let ends = [from, to].map(|ns| ns.clamp(grid.from, grid.to));
+                points.extend(ends.map(|ns| (ns, mean, mean, id)));
+            } else {
+                points.push((middle(from, to), mean, mean, id));
+            }
+        }
+    }
+    grid.curve(points.into_iter(), |_, _| false)
+}
+
+/// Più di 4 s senza battiti o R-R: la curva si spezza.
+fn silent(before: i64, ns: i64) -> bool {
+    ns - before > 4 * SECOND
 }
 
 /// Mette in `chart` i campioni originali al posto della panoramica, senza ridurli.
@@ -658,6 +790,19 @@ struct Span<'a> {
     open: &'a EventRow,
     /// Senza chiusura, la fine della notte; `None` se con gli eventi persi non si sa.
     end: Option<i64>,
+    closed: bool,
+}
+
+impl Span<'_> {
+    /// Il primo istante che non è più nel tratto: chiuso, la sua fine; mai chiuso,
+    /// nessuno; con la fine ignota solo l'istante d'inizio è nel tratto.
+    fn excluded_until(&self) -> i64 {
+        match self.end {
+            Some(end) if self.closed => end,
+            Some(_) => i64::MAX,
+            None => self.open.ns + 1,
+        }
+    }
 }
 
 fn spans<'a>(night: &'a Night, open: &str, close: &str) -> Vec<Span<'a>> {
@@ -668,6 +813,7 @@ fn spans<'a>(night: &'a Night, open: &str, close: &str) -> Vec<Span<'a>> {
     let span = |open, close: Option<&'a EventRow>| Span {
         open,
         end: close.map(|e| e.ns).or(open_end),
+        closed: close.is_some(),
     };
     for event in &night.events {
         if event.name == open {
@@ -828,6 +974,14 @@ struct Grid {
 }
 
 impl Grid {
+    fn new(from: i64, to: i64, columns: usize) -> Self {
+        Grid {
+            from,
+            to: to.max(from.saturating_add(1)),
+            columns: columns.clamp(100, 4000),
+        }
+    }
+
     /// Gli elementi dell'intervallo, da un elenco in ordine di ora.
     fn inside<'a, T>(&self, items: &'a [T], ns: impl Fn(&T) -> i64) -> &'a [T] {
         let start = items.partition_point(|item| ns(item) < self.from);

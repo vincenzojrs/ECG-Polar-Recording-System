@@ -68,12 +68,11 @@
     text($("cons-errore"), msg);
   }
 
-  function sessionStatusLabel(detail) {
-    const fromZip =
-      detail.titolo === "Aperta da archivio ZIP" ||
-      detail.altri.some((a) => a.titolo === "Aperta da archivio ZIP");
-    return fromZip ? `${detail.stato}, da ZIP` : detail.stato;
-  }
+  const fromZip = (detail) =>
+    detail.titolo === "Aperta da archivio ZIP" ||
+    detail.altri.some((a) => a.titolo === "Aperta da archivio ZIP");
+
+  const sessionStatusLabel = (detail) => (fromZip(detail) ? `${detail.stato}, da ZIP` : detail.stato);
 
   function formatSessionTime(ms, fuso) {
     const utcMatch = /^UTC([+-])(\d{2}):(\d{2})$/.exec(fuso || "");
@@ -101,7 +100,8 @@
   }
 
   function renderSidebar() {
-    // L'area Shift lavora sulla stessa sessione.
+    // Le aree Postprocessing e Shift lavorano sulla stessa sessione.
+    window.areaPost?.session(sessionState);
     window.areaShift?.session(sessionState);
     if (!sessionState) {
       $("sessione-nessuna").hidden = false;
@@ -135,7 +135,7 @@
   const liveText = () => (liveDuration() ? `${liveDuration()}, in corso` : "in corso");
 
   function showArea(name) {
-    for (const area of ["registrazione", "consultazione", "shift"]) {
+    for (const area of ["registrazione", "consultazione", "postprocessing", "shift"]) {
       $(`area-${area}`).hidden = area !== name;
       if (area === name) $(`nav-${area}`).setAttribute("aria-current", "page");
       else $(`nav-${area}`).removeAttribute("aria-current");
@@ -295,26 +295,36 @@
     return width > 0 ? width : 800;
   }
 
-  function placeholder(name, message) {
-    const status = $(`cons-stato-${name}`);
+  function placeholder(canvas, status, message) {
     status.hidden = false;
     text(status, message);
-    chartCanvas(name).style.height = "";
-    chartCanvas(name).setAttribute("aria-label", message);
+    canvas.style.height = "";
+    canvas.setAttribute("aria-label", message);
   }
 
   function drawChart(name) {
     const state = loaded();
-    const chart = state?.chart;
-    if (!chart) return placeholder(name, state?.failed ? "Non disponibile" : "Caricamento...");
+    paint(chartCanvas(name), $(`cons-stato-${name}`), name, state?.chart, {
+      failed: state?.failed,
+      fuso: state?.detail.fuso,
+      selection: drag,
+      note: name === "ecg" && state?.chart
+        ? $(state.chart.ecg_originale ? "cons-ecg-originale" : "cons-ecg-ridotta").textContent
+        : "",
+    });
+  }
+
+  // Il grafico `name` di `chart`; con una media, l'originale resta sottile sotto di lei.
+  function paint(canvas, status, name, chart, { failed, fuso, selection = null, note = "" }) {
+    if (!chart) return placeholder(canvas, status, failed ? "Non disponibile" : "Caricamento...");
     const curve = chart[name];
+    const mean = chart.media?.[name];
     const marks = chart.segni.filter((m) => m.grafico === null || m.grafico === name);
     if (curve.tratti.length === 0) {
       const lost = marks.filter((m) => m.tipo === "non_disponibile").map((m) => m.testo);
-      return placeholder(name, ["Nessun dato", ...lost].join(". "));
+      return placeholder(canvas, status, ["Nessun dato", ...lost].join(". "));
     }
-    $(`cons-stato-${name}`).hidden = true;
-    const canvas = chartCanvas(name);
+    status.hidden = true;
     const width = canvas.clientWidth;
     // Nascosto: si ridisegna quando torna visibile.
     if (!width) return;
@@ -430,22 +440,27 @@
     }
 
     // La curva: di ogni colonna il minimo e il massimo; i tratti restano separati.
-    g.strokeStyle = g.fillStyle = css.color;
-    g.lineWidth = 1.2;
-    g.lineJoin = "round";
-    for (const part of curve.tratti) {
-      g.beginPath();
-      part.forEach(([ms, min, max], i) => {
-        if (i === 0) g.moveTo(x(ms), y(min));
-        else g.lineTo(x(ms), y(min));
-        if (max !== min) g.lineTo(x(ms), y(max));
-      });
-      g.stroke();
-      // Un punto isolato non ha una linea: si disegna un quadratino.
-      if (part.length === 1) {
-        for (const v of [part[0][1], part[0][2]]) g.fillRect(x(part[0][0]) - 1.5, y(v) - 1.5, 3, 3);
+    const trace = ({ tratti }, stroke, thickness) => {
+      g.strokeStyle = g.fillStyle = stroke;
+      g.lineWidth = thickness;
+      g.lineJoin = "round";
+      for (const part of tratti) {
+        g.beginPath();
+        part.forEach(([ms, min, max], i) => {
+          if (i === 0) g.moveTo(x(ms), y(min));
+          else g.lineTo(x(ms), y(min));
+          if (max !== min) g.lineTo(x(ms), y(max));
+        });
+        g.stroke();
+        // Un punto isolato non ha una linea: si disegna un quadratino.
+        const side = thickness * 2.5;
+        if (part.length === 1) {
+          for (const v of [part[0][1], part[0][2]]) g.fillRect(x(part[0][0]) - side / 2, y(v) - side / 2, side, side);
+        }
       }
-    }
+    };
+    trace(curve, css.color, mean ? 1 : 1.2);
+    if (mean) trace(mean, color("--testo"), 2.5);
 
     // Bordi di interruzioni e annotazioni di un istante, sopra la curva.
     for (const mark of marks) {
@@ -470,16 +485,18 @@
       g.fillText(label, left, row * LINE + LINE / 2);
     }
 
-    if (drag && drag.to !== null) {
+    if (selection && selection.to !== null) {
       g.globalAlpha = 0.35;
       g.fillStyle = color("--accento");
-      g.fillRect(inside(drag.from), top, inside(drag.to) - inside(drag.from), PLOT);
+      g.fillRect(inside(selection.from), top, inside(selection.to) - inside(selection.from), PLOT);
       g.globalAlpha = 1;
     }
     const title = name === "hrv" ? METRIC_LABELS[chart.metric] : { battito: "Battito, bpm", rr: "R-R, ms", ecg: "ECG, mV" }[name];
     const written = marks.length ? `. Segni: ${[...new Set(marks.map((m) => m.testo))].join(", ")}` : "";
-    const source = name === "ecg" ? `. ${$(chart.ecg_originale ? "cons-ecg-originale" : "cons-ecg-ridotta").textContent}` : "";
-    canvas.setAttribute("aria-label", `Grafico ${title}, da ${clockTime(chart.da_ms)} a ${clockTime(chart.a_ms)}${written}${source}`);
+    const source = note ? `. ${note}` : "";
+    const averaged = mean ? ", originale e media mobile" : "";
+    const range = `da ${formatSessionTime(chart.da_ms, fuso)} a ${formatSessionTime(chart.a_ms, fuso)}`;
+    canvas.setAttribute("aria-label", `Grafico ${title}${averaged}, ${range}${written}${source}`);
   }
 
   const clockTime = (ms) => formatSessionTime(ms, sessionState.detail.fuso);
@@ -962,7 +979,8 @@
     const hadFocus = box.contains(document.activeElement);
     hide(box, !shown);
     if (!shown) {
-      if (hadFocus) $($("area-shift").hidden ? "cons-titolo-pagina" : "shift-titolo-pagina").focus();
+      // Il titolo dell'area che è a video.
+      if (hadFocus) document.querySelector("main > section:not([hidden]) h1")?.focus();
       return;
     }
     const problem = r.attiva && (view.stato.livello !== "info" || r.non_valido_s !== null);
@@ -1006,6 +1024,12 @@
 
   $("nav-consultazione").addEventListener("click", enter);
   $("nav-registrazione").addEventListener("click", () => showArea("registrazione"));
+  $("nav-postprocessing").addEventListener("click", () => {
+    showArea("postprocessing");
+    window.areaPost.enter();
+  });
+  $("post-vai-consultazione").addEventListener("click", enter);
+  $("post-consultazione").addEventListener("click", enter);
   $("nav-shift").addEventListener("click", () => {
     showArea("shift");
     window.areaShift.enter();
@@ -1051,5 +1075,5 @@
     $(id).addEventListener("keydown", (e) => e.key === "Enter" && showTyped());
   }
 
-  window.consultazione = { tick };
+  window.consultazione = { tick, paint, fromZip, columns: (canvas) => Math.round(canvas.clientWidth - LEFT - RIGHT) };
 })();

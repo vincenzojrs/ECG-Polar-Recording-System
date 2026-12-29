@@ -11,7 +11,7 @@
     <nav aria-label="Aree">
       <button id="nav-registrazione" type="button" aria-current="page">Registrazione<span id="in-corso" hidden>&nbsp;(in corso)</span></button>
       <button id="nav-consultazione" type="button">Consultazione</button>
-      <button type="button" disabled>Postprocessing</button>
+      <button id="nav-postprocessing" type="button">Postprocessing</button>
       <button id="nav-shift" type="button">Shift</button>
     </nav>
     <section id="riquadro-sessione" class="card" aria-label="Sessione aperta">
@@ -465,6 +465,149 @@
       </div>
     </section>
 
+    <section id="area-postprocessing" aria-labelledby="post-titolo-pagina" hidden>
+      <div class="cons-header">
+        <h1 id="post-titolo-pagina" tabindex="-1">Postprocessing</h1>
+        <div id="post-strumenti" class="viste" role="group" aria-label="Strumenti" hidden>
+          <button type="button" aria-pressed="true">Media mobile</button>
+          <button type="button" disabled>Annotazioni</button>
+          <button type="button" disabled>Anomalie</button>
+          <button type="button" disabled>Esportazione EDF+</button>
+        </div>
+      </div>
+
+      <section id="post-nessuna" class="card vuoto">
+        <h2 id="post-nessuna-titolo">Nessuna sessione aperta</h2>
+        <p id="post-nessuna-testo">Apri una sessione in Consultazione: resta aperta anche qui.</p>
+        <button id="post-vai-consultazione" type="button" class="main">Vai a Consultazione</button>
+      </section>
+
+      <div id="post-sessione" hidden>
+        <p id="post-errore" class="msg alert" role="alert" hidden></p>
+
+        <div class="testa">
+          <section class="msg stato-pannello">
+            <p id="post-giorno" class="giorno"></p>
+            <div class="dice" role="status">
+              <p class="soft">Informazione</p>
+              <h2 id="post-titolo"></h2>
+              <p id="post-testo"></p>
+            </div>
+            <div class="comando">
+              <dl>
+                <dt>Durata</dt>
+                <dd id="post-durata"></dd>
+              </dl>
+              <p id="post-inizio" class="soft"></p>
+              <button id="post-consultazione" type="button" class="main">Apri in Consultazione</button>
+            </div>
+            <div class="esiti legenda">
+              <span><span class="tratto originale" aria-hidden="true"></span>Originale</span>
+              <span><span class="tratto media" aria-hidden="true"></span>Media mobile</span>
+            </div>
+          </section>
+
+          <div class="fianco">
+            <section class="card" aria-label="ECG, non attiva">
+              <h2>ECG</h2>
+              <p class="soft">Non si smussa</p>
+            </section>
+            <section class="card">
+              <h2>Ampiezza</h2>
+              <div class="hrv-controlli ampiezze">
+                <label>Battito e R-R
+                  <select id="post-secondi">
+                    <option value="30">30 secondi</option>
+                    <option value="60" selected>1 minuto</option>
+                    <option value="300">5 minuti</option>
+                  </select>
+                </label>
+                <label>HRV
+                  <select id="post-finestre">
+                    <option value="3" selected>3 finestre</option>
+                    <option value="5">5 finestre</option>
+                  </select>
+                </label>
+              </div>
+              <p class="soft">I file non vengono modificati.</p>
+            </section>
+          </div>
+        </div>
+
+        <div class="due">
+          <section class="card">
+            <h2>Sessione</h2>
+            <p id="post-sessione-data" class="forte"></p>
+          </section>
+          <section class="card">
+            <h2>Cartella</h2>
+            <p id="post-cartella" class="forte path"></p>
+          </section>
+        </div>
+
+        <div class="due">
+          <div class="card valori">
+            <dl><dt>Battito medio</dt><dd id="post-battito-medio"></dd></dl>
+          </div>
+          <div class="card valori">
+            <dl><dt>Interruzioni</dt><dd id="post-interruzioni"></dd></dl>
+            <dl id="post-in-totale-box" hidden><dt>In totale</dt><dd id="post-in-totale" class="forte"></dd></dl>
+          </div>
+        </div>
+
+        <div id="post-grafici">
+          <section class="card">
+            <div class="titolo-grafico">
+              <h3>Battito (bpm)</h3>
+              <span id="post-media-battito" class="soft"></span>
+            </div>
+            <div class="chart">
+              <canvas id="post-grafico-battito" role="img" aria-label="Grafico Battito, bpm"></canvas>
+              <p id="post-stato-battito"></p>
+            </div>
+          </section>
+          <section class="card">
+            <div class="titolo-grafico">
+              <h3>R-R (ms)</h3>
+              <span id="post-media-rr" class="soft"></span>
+            </div>
+            <div class="chart">
+              <canvas id="post-grafico-rr" role="img" aria-label="Grafico R-R, ms"></canvas>
+              <p id="post-stato-rr"></p>
+            </div>
+          </section>
+          <section class="card">
+            <div class="row hrv-controlli">
+              <label>Valore
+                <select id="post-hrv-valore">
+                  <option value="rmssd">RMSSD (ms)</option>
+                  <option value="sdrr">SDRR (ms)</option>
+                  <option value="mean_rr">R-R medio (ms)</option>
+                  <option value="pnn50">pNN50 (%)</option>
+                </select>
+              </label>
+              <label>Calcolata su
+                <select id="post-hrv-filtrati">
+                  <option value="true">R-R filtrati (candidati)</option>
+                  <option value="false">R-R grezzi</option>
+                </select>
+              </label>
+            </div>
+            <div class="titolo-grafico">
+              <h3 id="post-hrv-titolo">HRV - RMSSD (ms)</h3>
+              <span id="post-media-hrv" class="soft"></span>
+              <span class="soft">Finestre di 5 minuti. Battiti NN non verificati. Non per diagnosi.</span>
+              <span id="post-hrv-nota-rr" class="soft" hidden></span>
+            </div>
+            <div class="chart">
+              <canvas id="post-grafico-hrv" role="img" aria-label="Grafico HRV"></canvas>
+              <p id="post-stato-hrv"></p>
+            </div>
+          </section>
+        </div>
+      </div>
+    </section>
+
     <section id="area-shift" aria-labelledby="shift-titolo-pagina" hidden>
       <h1 id="shift-titolo-pagina" tabindex="-1">Shift</h1>
 
@@ -572,6 +715,7 @@
     </div>
   </dialog>
   <script src="consultazione.js"></script>
+  <script src="postprocessing.js"></script>
   <script src="shift.js"></script>
   <script src="app.js"></script>
 </body>

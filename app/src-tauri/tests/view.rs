@@ -8,7 +8,9 @@ use polarpap::session::SessionWriter;
 use polarpap::sessions::scan;
 use polarpap::sessions::{Interruptions, State, Summary};
 use polarpap::source::Source;
-use polarpap::view::{bounds, chart, detail, range, Metric};
+use polarpap::view::{average, bounds, chart, detail, range, Curva, Metric};
+use std::io::Write;
+use std::process::{Command, Stdio};
 
 const SECOND: i64 = 1_000_000_000;
 
@@ -999,4 +1001,254 @@ fn hrv_sotto_i_cinque_minuti_una_linea_per_finestra() {
         ]
     );
     assert!(lines(700, 710).is_empty());
+}
+
+/// I tratti calcolati da `media_riferimento.py`: `[ms, media]`, o con "colonne"
+/// `[ms, minimo, massimo]`.
+fn reference<T: serde::de::DeserializeOwned>(input: serde_json::Value) -> Vec<Vec<T>> {
+    let mut child = Command::new("python3")
+        .arg(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/media_riferimento.py"
+        ))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut stdin = child.stdin.take().unwrap();
+    stdin.write_all(input.to_string().as_bytes()).unwrap();
+    drop(stdin);
+    let output = child.wait_with_output().unwrap();
+    assert!(output.status.success());
+    serde_json::from_slice(&output.stdout).unwrap()
+}
+
+#[track_caller]
+fn assert_means(curve: &Curva, expected: &[Vec<(f64, f64)>]) {
+    let lengths: Vec<usize> = curve.tratti.iter().map(Vec::len).collect();
+    let wanted: Vec<usize> = expected.iter().map(Vec::len).collect();
+    assert_eq!(lengths, wanted);
+    for (got, want) in curve.tratti.iter().flatten().zip(expected.iter().flatten()) {
+        assert_eq!((got[0], got[1]), (got[0], got[2]), "punti uniti");
+        assert_eq!(got[0], want.0);
+        assert!((got[1] - want.1).abs() < 1e-9, "{got:?} {want:?}");
+    }
+}
+
+/// Venti minuti con buchi, un cambio di collegamento e tratti non validi; a 4000
+/// colonne nessun punto si unisce a un altro.
+fn broken_night() -> Night {
+    let start = at("2026-01-15T22:15:00");
+    let mut night = night(start, start + 1200 * SECOND);
+    // Circa un punto al secondo, con orari e valori irregolari.
+    for i in 0..900_i64 {
+        // Un buco di 4 s esatti non spezza, uno di 5 s sì.
+        if matches!(i, 101..=103 | 201..=204) {
+            continue;
+        }
+        let ns = start + i * SECOND + (i % 3) * 100_000_000 * i64::from(i > 300);
+        let segment = if i < 400 { 1 } else { 2 };
+        let value = 50.0 + ((i * 37) % 23) as f64;
+        night.hr.push(Point { ns, value, segment });
+        let value = 900.0 + ((i * 53) % 211) as f64;
+        night.rr.push(Point {
+            ns: ns + 250_000_000,
+            value,
+            segment,
+        });
+    }
+    night.events = vec![
+        event(start + 600 * SECOND, "invalid_data_start", "reason=noise"),
+        event(start + 660 * SECOND, "invalid_data_end", "reason=noise"),
+        // Senza punti dentro: spezza lo stesso.
+        event(
+            start + 700 * SECOND + 500_000_000,
+            "invalid_data_start",
+            "reason=noise",
+        ),
+        event(
+            start + 700 * SECOND + 600_000_000,
+            "invalid_data_end",
+            "reason=noise",
+        ),
+    ];
+    night
+}
+
+#[test]
+fn media_di_battito_e_rr_come_il_calcolo_indipendente() {
+    let night = broken_night();
+    let (start, end) = bounds(&night);
+    let invalid: Vec<_> = night.events.chunks(2).map(|p| [p[0].ns, p[1].ns]).collect();
+    let rows = |points: &[Point]| {
+        let row = |p: &Point| serde_json::json!([p.ns, p.value, p.segment]);
+        points.iter().map(row).collect::<Vec<_>>()
+    };
+    let original = chart(&night, start, end, 4000, Metric::Rmssd, true);
+    for seconds in [30, 60, 300] {
+        let page = average(&night, 4000, Metric::Rmssd, true, seconds, 3);
+        // Le curve originali restano quelle di Consultazione.
+        for (got, want) in [
+            (&page.battito, &original.battito),
+            (&page.rr, &original.rr),
+            (&page.hrv, &original.hrv),
+        ] {
+            assert_eq!(got.tratti, want.tratti);
+            assert_eq!((got.basso, got.alto), (want.basso, want.alto));
+        }
+        let media = page.media.unwrap();
+        for (curve, points) in [(&media.battito, &night.hr), (&media.rr, &night.rr)] {
+            let expected = reference(serde_json::json!({
+                "punti": rows(points),
+                "non_validi": invalid,
+                "meta_ns": i64::from(seconds) * SECOND / 2,
+            }));
+            assert_eq!(expected.len(), 5);
+            assert_means(curve, &expected);
+        }
+    }
+}
+
+#[test]
+fn un_tratto_non_valido_mai_chiuso_resta_senza_media() {
+    let mut night = evening();
+    let start = night.summary.start_ns.unwrap();
+    night.summary.state = State::Interrupted;
+    night.summary.end_ns = None;
+    night.last_ns = Some(start + 2 * SECOND);
+    night.hr = (0..3).map(|i| point(&night, i, 60.0, 1)).collect();
+    night.events = vec![event(start + SECOND, "invalid_data_start", "reason=noise")];
+    let media = average(&night, 600, Metric::Rmssd, true, 60, 3)
+        .media
+        .unwrap();
+    assert_eq!(values(&media.battito), [vec![60.0]]);
+    assert_eq!(media.battito.tratti[0][0][0], ms(start) as f64);
+}
+
+#[test]
+fn media_dell_hrv_come_il_calcolo_indipendente() {
+    let start = at("2026-01-15T22:15:00");
+    // L'ultima delle 20 finestre ha il punto oltre la fine: non si disegna.
+    let mut night = night(start, start + 5800 * SECOND);
+    let second = |s: i64| start + s * SECOND;
+    night.hrv = (0..20)
+        .map(|i| {
+            let value = (20 + (i * 17) % 31) as f64;
+            HrvRow {
+                rmssd_candidate_ms: (i != 4).then_some(value),
+                mean_rr_ms: Some(1000.0 + value),
+                ..window(&night, i, true)
+            }
+        })
+        .collect();
+    // Un'interruzione tra la finestra 7 e l'8, un tratto non valido dentro la 13.
+    night.events = vec![
+        event(second(2390), "disconnected", "Disconnected"),
+        event(second(2410), "connected", "prova"),
+        event(second(4000), "invalid_data_start", "reason=noise"),
+        event(second(4010), "invalid_data_end", "reason=noise"),
+    ];
+    for (metric, screened) in [(Metric::Rmssd, true), (Metric::MeanRr, false)] {
+        let rows: Vec<_> = night
+            .hrv
+            .iter()
+            .map(|w| {
+                let value = if screened {
+                    w.rmssd_candidate_ms
+                } else {
+                    w.mean_rr_ms
+                };
+                serde_json::json!([w.window_start_ns, w.window_end_ns, value])
+            })
+            .collect();
+        for windows in [3, 5] {
+            let expected = reference(serde_json::json!({
+                "finestre": rows,
+                "interruzioni": [[second(2390), second(2410)]],
+                "non_validi": [[second(4000), second(4010)]],
+                "inizio": start,
+                "fine": second(5800),
+                "lato": windows / 2,
+            }));
+            assert_eq!(expected.len(), if screened { 4 } else { 3 });
+            let page = average(&night, 4000, metric, screened, 60, windows);
+            assert_means(&page.media.unwrap().hrv, &expected);
+            let original = chart(&night, start, second(5800), 4000, metric, screened);
+            assert_eq!(page.hrv.tratti, original.hrv.tratti);
+        }
+    }
+}
+
+#[test]
+fn media_dell_hrv_su_una_notte_piu_corta_di_una_finestra() {
+    let mut night = evening();
+    let start = night.summary.start_ns.unwrap();
+    night.summary.end_ns = Some(start + 200 * SECOND);
+    night.last_ns = night.summary.end_ns;
+    night.hrv = vec![window(&night, 0, true)];
+    let page = average(&night, 600, Metric::Rmssd, true, 60, 3);
+    // La finestra è una linea, e da sola è la sua media.
+    assert_eq!(page.media.unwrap().hrv.tratti, page.hrv.tratti);
+    assert_eq!(values(&page.hrv), [vec![41.0, 41.0]]);
+    night.events = vec![
+        event(start + SECOND, "invalid_data_start", "reason=noise"),
+        event(start + 2 * SECOND, "invalid_data_end", "reason=noise"),
+    ];
+    let media = average(&night, 600, Metric::Rmssd, true, 60, 3)
+        .media
+        .unwrap();
+    assert!(media.hrv.tratti.is_empty());
+}
+
+#[test]
+fn la_media_si_calcola_sui_dati_completi_e_poi_si_riduce() {
+    let night = broken_night();
+    let (start, end) = bounds(&night);
+    let invalid: Vec<_> = night.events.chunks(2).map(|p| [p[0].ns, p[1].ns]).collect();
+    let media = average(&night, 100, Metric::Rmssd, true, 30, 3)
+        .media
+        .unwrap();
+    for (curve, points) in [(&media.battito, &night.hr), (&media.rr, &night.rr)] {
+        let points: Vec<_> = points
+            .iter()
+            .map(|p| serde_json::json!([p.ns, p.value, p.segment]))
+            .collect();
+        let expected: Vec<Vec<[f64; 3]>> = reference(serde_json::json!({
+            "punti": points,
+            "non_validi": invalid,
+            "meta_ns": 15 * SECOND,
+            "inizio": start,
+            "fine": end,
+            "colonne": 100,
+        }));
+        let lengths: Vec<usize> = curve.tratti.iter().map(Vec::len).collect();
+        let wanted: Vec<usize> = expected.iter().map(Vec::len).collect();
+        assert_eq!(lengths, wanted);
+        for (got, want) in curve.tratti.iter().flatten().zip(expected.iter().flatten()) {
+            assert!(
+                got.iter().zip(want).all(|(a, b)| (a - b).abs() < 1e-9),
+                "{got:?} {want:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn con_eventi_persi_un_tratto_non_valido_toglie_solo_l_istante_d_inizio() {
+    let mut night = evening();
+    let start = night.summary.start_ns.unwrap();
+    night.unreadable = vec!["001_events.csv".into()];
+    night.hr = (0..5)
+        .map(|i| point(&night, i, 60.0 + i as f64, 1))
+        .collect();
+    night.events = vec![event(
+        start + 2 * SECOND,
+        "invalid_data_start",
+        "reason=noise",
+    )];
+    let media = average(&night, 4000, Metric::Rmssd, true, 60, 3)
+        .media
+        .unwrap();
+    // A 4000 colonne su una notte intera i punti vicini si uniscono: resta il primo.
+    assert_eq!(values(&media.battito), [vec![60.5], vec![63.5]]);
 }

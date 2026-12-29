@@ -1,0 +1,152 @@
+"use strict";
+
+// L'area Postprocessing: la media mobile della sessione aperta in Consultazione.
+(() => {
+  const { invoke } = window.__TAURI__.core;
+  const $ = (id) => document.getElementById(id);
+  const CHARTS = ["battito", "rr", "hrv"];
+  const GAPS = "Le interruzioni restano vuote.";
+  const INVALID = "I tratti segnati Dati non validi non entrano nella media.";
+  // Il numero di interruzioni manca quando gli eventi sono illeggibili.
+  const EVENTS_LOST = "Eventi illeggibili: i tratti non validi possono mancare e la media può includerli.";
+
+  let state = null; // la sessione di Consultazione: null | { loading } | { detail }
+  let detail = null;
+  // Il grafico disegnato, con le scelte con cui è stato chiesto.
+  let chart = null;
+  let failed = false;
+  let asked = 0;
+
+  function text(element, value) {
+    if (element.textContent !== value) element.textContent = value;
+  }
+
+  // Un valore mancante si scrive, non si mostra come zero.
+  function value(id, content, big = "big") {
+    $(id).className = content === null ? "soft" : big;
+    text($(id), content === null ? "non disponibile" : String(content));
+  }
+
+  const active = () => !$("area-postprocessing").hidden;
+
+  function draw() {
+    for (const name of CHARTS) {
+      window.consultazione.paint($(`post-grafico-${name}`), $(`post-stato-${name}`), name, chart, {
+        failed,
+        fuso: detail?.fuso,
+      });
+    }
+  }
+
+  function heading() {
+    if (detail.stato === "Interrotta") {
+      return ["Sessione interrotta", "Puoi vedere la media mobile. Annotazioni, anomalie ed esportazione non sono disponibili per una sessione interrotta."];
+    }
+    if (window.consultazione.fromZip(detail)) {
+      return ["Sessione aperta da ZIP", "Per annotare o decidere sulle anomalie estrai prima l'archivio. La media mobile resta disponibile."];
+    }
+    return ["Media mobile", "Linea sottile: originale. Linea spessa: media mobile."];
+  }
+
+  function renderCharts() {
+    const seconds = chart && { 30: "30 secondi", 60: "1 minuto", 300: "5 minuti" }[chart.secondi];
+    for (const name of CHARTS) {
+      const width = name === "hrv" ? chart && `${chart.finestre_media} finestre` : seconds;
+      text($(`post-media-${name}`), width ? `Media mobile: ${width}` : "");
+    }
+    const metric = chart?.metric ?? $("post-hrv-valore").value;
+    text($("post-hrv-titolo"), `HRV - ${$("post-hrv-valore").querySelector(`[value="${metric}"]`).textContent}`);
+    $("post-hrv-nota-rr").hidden = !chart || metric !== "mean_rr";
+    text($("post-hrv-nota-rr"), chart?.nota_rr_medio ?? "");
+    draw();
+  }
+
+  function render() {
+    $("post-sessione").hidden = $("post-strumenti").hidden = !detail;
+    $("post-nessuna").hidden = Boolean(detail);
+    const loading = Boolean(state?.loading);
+    text($("post-nessuna-titolo"), loading ? "Caricamento della sessione..." : "Nessuna sessione aperta");
+    $("post-nessuna-testo").hidden = $("post-vai-consultazione").hidden = loading;
+    if (!detail) return;
+
+    const [title, body] = heading();
+    text($("post-titolo"), title);
+    text($("post-testo"), `${body} ${GAPS} ${detail.interruzioni === null ? EVENTS_LOST : INVALID}`);
+    text($("post-giorno"), detail.giorno);
+    value("post-durata", detail.durata);
+    text($("post-inizio"), `Ora di inizio: ${detail.inizio}`);
+    text($("post-sessione-data"), `${detail.data}, ${detail.inizio}`);
+    text($("post-cartella"), detail.nome);
+    value("post-battito-medio", detail.battito_medio === null ? null : `${detail.battito_medio} bpm`);
+    value("post-interruzioni", detail.interruzioni);
+    $("post-in-totale-box").hidden = detail.in_totale === null;
+    text($("post-in-totale"), detail.in_totale ?? "");
+    renderCharts();
+  }
+
+  // Si calcola solo ad area a video. Vale l'ultima richiesta.
+  async function load() {
+    if (!detail || !active()) return;
+    const order = ++asked;
+    const columns = window.consultazione.columns($("post-grafico-battito"));
+    const metric = $("post-hrv-valore").value;
+    const secondi = Number($("post-secondi").value);
+    const finestre = Number($("post-finestre").value);
+    try {
+      const found = await invoke("session_average", {
+        colonne: columns > 0 ? columns : 800,
+        valore: metric,
+        filtrati: $("post-hrv-filtrati").value === "true",
+        secondi,
+        finestre,
+      });
+      if (order !== asked) return;
+      chart = { ...found, metric, secondi, finestre_media: finestre };
+      failed = false;
+      $("post-errore").hidden = true;
+    } catch (error) {
+      if (order !== asked) return;
+      failed = true;
+      chart = null;
+      $("post-errore").hidden = false;
+      text($("post-errore"), String(error));
+    }
+    renderCharts();
+  }
+
+  function session(next) {
+    state = next;
+    const opened = next && !next.loading ? next.detail : null;
+    if (opened !== detail) {
+      detail = opened;
+      chart = null;
+      failed = false;
+      ++asked;
+      $("post-errore").hidden = true;
+      render();
+      load();
+      return;
+    }
+    render();
+  }
+
+  function enter() {
+    render();
+    if (!chart) load();
+  }
+
+  for (const id of ["post-secondi", "post-finestre", "post-hrv-valore", "post-hrv-filtrati"]) {
+    $(id).addEventListener("change", load);
+  }
+
+  // Nuovo disegno quando cambia la larghezza (anche al ritorno sull'area) o il tema.
+  let drawnWidth = 0;
+  new ResizeObserver(([entry]) => {
+    const width = entry.contentRect.width;
+    if (width && width !== drawnWidth) draw();
+    drawnWidth = width;
+  }).observe($("post-grafici"));
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => detail && draw());
+
+  window.areaPost = { session, enter };
+})();

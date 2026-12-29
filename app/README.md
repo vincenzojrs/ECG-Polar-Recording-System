@@ -1,6 +1,6 @@
 # PolarPAP 2.0 (in sviluppo)
 
-App Tauri che collega un Polar H10, mostra ECG, battito, contatto e batteria e registra negli stessi file di PolarPAP (`schema_version` 1). In Consultazione rilegge le sessioni registrate, da cartella o da archivio ZIP, senza modificare nessun file. In Shift crea una copia di una sessione completata con l'orario corretto. PolarPAP (cartella principale della repository) resta in uso finché questa app non raggiunge la parità. Non è per diagnosi.
+App Tauri che collega un Polar H10, mostra ECG, battito, contatto e batteria e registra negli stessi file di PolarPAP (`schema_version` 1). In Consultazione rilegge le sessioni registrate, da cartella o da archivio ZIP, senza modificare nessun file. In Postprocessing mostra la media mobile di battito, R-R e HRV sopra le curve originali. In Shift crea una copia di una sessione completata con l'orario corretto. PolarPAP (cartella principale della repository) resta in uso finché questa app non raggiunge la parità. Non è per diagnosi.
 
 La versione Windows si compila nei controlli automatici ma **non è provata**.
 
@@ -15,7 +15,7 @@ open "src-tauri/target/release/bundle/macos/PolarPAP 2.0.app"
 
 L'app va avviata dal pacchetto `.app`: contiene la descrizione dell'uso del Bluetooth che macOS richiede. La firma è locale ("ad hoc"), quindi dopo una nuova compilazione macOS può chiedere di nuovo il permesso.
 
-Test, da `app/src-tauri/`: `cargo test --locked`. Il confronto usa i file di `Tests/golden/expected/`, prodotti dal codice dell'app Swift: si verificano con `./Tests/golden.command` (dalla cartella principale) e si aggiornano con `--write`.
+Test, da `app/src-tauri/`: `cargo test --locked` (serve anche `python3`). Il confronto usa i file di `Tests/golden/expected/`, prodotti dal codice dell'app Swift: si verificano con `./Tests/golden.command` (dalla cartella principale) e si aggiornano con `--write`.
 
 ## Prova con la fascia
 
@@ -93,6 +93,17 @@ La copia fatta allo stop sposta tutti gli orari e non filtra gli R-R. Se la copi
 10. Ripeti l'apertura con una notte intera e controlla che i grafici compaiano entro 2 secondi.
 11. Sulla stessa notte scrivi in "Da" e "A" gli ultimi 30 secondi: il tracciato con i campioni originali deve comparire entro mezzo secondo.
 
+## Prova della media mobile
+
+1. Senza una sessione aperta, "Postprocessing" dice "Nessuna sessione aperta". Apri in Consultazione una sessione e torna: per battito, R-R e HRV compaiono l'originale sottile e la media spessa, sull'intera notte.
+2. Cambia "Battito e R-R" (30 secondi, 1 minuto, 5 minuti) e "HRV" (3 o 5 finestre): cambiano la media e la scritta accanto al titolo, non l'originale.
+3. Cambia "Valore" e "Calcolata su" nella scheda HRV.
+4. Su una sessione con interruzioni o dati non validi la media non li attraversa; nei tratti "Dati non validi" la media manca.
+5. Con uno ZIP e con una sessione interrotta la media si vede e il testo dice che cosa non è disponibile.
+6. Restringi e allarga la finestra: i grafici si ridisegnano. "Chiudi sessione" e riapri un'altra: non resta niente della precedente.
+
+La media è centrata. Per battito e R-R è la media semplice dei punti entro metà ampiezza, presi solo dallo stesso tratto, che finisce a un cambio di collegamento, dopo più di 4 s senza punti o a un tratto non valido; ai bordi la finestra si accorcia. Per l'HRV è la media della finestra di 5 minuti e di quelle accanto (1 o 2 per lato); una finestra che tocca un tratto non valido non ha media.
+
 ## Limiti
 
 Uguali a PolarPAP:
@@ -104,6 +115,9 @@ Uguali a PolarPAP:
 
 Solo di questa app:
 
+- Il tratto "Dati non validi" è scritto quando l'app se ne accorge, circa 5 s dopo l'inizio reale: in Postprocessing quei secondi entrano nella media. Anche la fine è scritta circa 5 s dopo, quindi circa 5 s di segnale buono ne restano esclusi.
+- In Postprocessing non si ingrandisce un intervallo e l'ECG non si smussa. Le ampiezze scelte non si ricordano tra un avvio e l'altro.
+- I grafici sono ridotti alle colonne disponibili quando si calcolano: allargando molto la finestra si ridisegnano gli stessi punti, fino a un nuovo cambio di scelta.
 - Se la copia è in corso, l'uscita aspetta che finisca. Con "Ferma e chiudi", se fallisce una copia chiesta dall'area Shift l'app resta aperta e il motivo compare in Registrazione, come per la copia allo stop. Se però fallisce mentre è ancora aperta la domanda "Fermare la registrazione e chiudere?", l'app esce senza dirlo. Senza conferma (nessuna registrazione, o "Esci" dal Dock) la finestra può non rispondere per qualche secondo e un fallimento non viene mostrato. Un'uscita forzata può lasciare una cartella nascosta `.PolarPAP-shift-*` incompleta; l'originale resta intatto.
 - In Shift il nuovo inizio si scrive al secondo intero: rifare da lì una copia fallita allo stop può dare orari diversi di meno di 1 s da quelli che avrebbe avuto.
 - In Shift un'ora che si ripete (ritorno all'ora solare) vale la seconda delle due, come in PolarPAP; la prima si può avere solo lasciando l'inizio com'è.

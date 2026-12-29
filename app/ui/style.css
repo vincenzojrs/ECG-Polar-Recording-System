@@ -49,7 +49,7 @@ button:disabled, select:disabled, input:disabled, fieldset:disabled select, fiel
 .msg strong { display: block; font-size: 20px; line-height: 26px; font-weight: 600; }
 .stato-pannello { display: flex; flex-wrap: wrap; align-content: flex-start; align-items: flex-start; gap: var(--spazio-4) var(--spazio-7); padding: var(--spazio-5) var(--spazio-6); flex: 2 1 560px; }
 .dice { flex: 1 1 280px; min-width: 0; }
-#titolo, #cons-titolo, #cons-elenco-titolo, #shift-titolo { font-size: 32px; line-height: 42px; letter-spacing: -.02em; }
+#titolo, #cons-titolo, #cons-elenco-titolo, #post-titolo, #shift-titolo { font-size: 32px; line-height: 42px; letter-spacing: -.02em; }
 .comando { flex: 0 1 260px; display: flex; flex-direction: column; gap: var(--spazio-2); }
 .esiti { flex: 1 1 100%; }
 .esiti:not(:has(> :not([hidden]))) { display: none; }
@@ -143,6 +143,15 @@ dialog dd { margin-bottom: var(--spazio-3); }
 
 /* L'avviso di ciò che succede in Registrazione sta sopra le altre aree. */
 main:has(> #area-registrazione:not([hidden])) > .avviso-reg { display: none; }
+
+/* Postprocessing: l'originale sottile e grigio sotto la media, scura e spessa. */
+#post-grafici canvas { color: var(--accento-medio); }
+.legenda { display: flex; flex-wrap: wrap; gap: var(--spazio-2) var(--spazio-5); }
+.legenda > span { display: flex; align-items: center; gap: var(--spazio-2); }
+.tratto { width: 24px; }
+.tratto.originale { border-top: 1px solid var(--accento-medio); }
+.tratto.media { border-top: 3px solid var(--testo); }
+.ampiezze { display: flex; flex-direction: column; align-items: stretch; gap: var(--spazio-3); }
 
 /* Shift */
 .testa > .fianco > .card { margin: 0; }
