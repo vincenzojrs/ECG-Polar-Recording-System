@@ -189,3 +189,4 @@ main:has(> #area-registrazione:not([hidden])) > .avviso-reg { display: none; }
 #shift-inizio[aria-invalid="true"] { border: 2px solid var(--errore-bordo); }
 .fianco .spunta { margin-top: 0; }
 progress { width: 100%; accent-color: var(--accento); }
+#exp-creati { margin: 0 0 var(--spazio-2); padding: 0; list-style: none; }

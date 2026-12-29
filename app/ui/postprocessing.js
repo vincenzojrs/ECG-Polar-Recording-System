@@ -1,7 +1,8 @@
 "use strict";
 
 // L'area Postprocessing: gli strumenti sulla sessione aperta in Consultazione, e la
-// media mobile. Le annotazioni stanno in annotazioni.js, le anomalie in anomalie.js.
+// media mobile. Le annotazioni stanno in annotazioni.js, le anomalie in anomalie.js, l'esportazione
+// in esportazione.js.
 (() => {
   const { invoke } = window.__TAURI__.core;
   const $ = (id) => document.getElementById(id);
@@ -17,7 +18,7 @@
   let chart = null;
   let failed = false;
   let asked = 0;
-  let tool = "media"; // "media" | "annotazioni" | "anomalie"
+  let tool = "media"; // "media" | "annotazioni" | "anomalie" | "esporta"
 
   function text(element, value) {
     if (element.textContent !== value) element.textContent = value;
@@ -34,7 +35,7 @@
   // uno ZIP si guardano; quelle di una sessione interrotta no.
   const annotatable = () => detail.stato !== "Interrotta" && !window.consultazione.fromZip(detail);
   const available = (name) =>
-    name === "annotazioni" ? annotatable() : name !== "anomalie" || detail.stato !== "Interrotta";
+    name === "annotazioni" ? annotatable() : name === "media" || detail.stato !== "Interrotta";
 
   function draw() {
     for (const name of CHARTS) {
@@ -47,6 +48,7 @@
 
   function heading() {
     if (tool === "annotazioni") return window.areaAnnotazioni.heading();
+    if (tool === "esporta") return window.areaEsportazione.heading();
     if (tool === "anomalie" && !window.consultazione.fromZip(detail)) {
       return ["Anomalie", "Un valore viene proposto quando si allontana dalla mediana mobile della stessa notte."];
     }
@@ -54,7 +56,7 @@
       return ["Sessione interrotta", "Puoi vedere la media mobile. Annotazioni, anomalie ed esportazione non sono disponibili per una sessione interrotta."];
     }
     if (window.consultazione.fromZip(detail)) {
-      return ["Sessione aperta da ZIP", "Per annotare o decidere sulle anomalie estrai prima l'archivio. La media mobile resta disponibile."];
+      return ["Sessione aperta da ZIP", "Per annotare o decidere sulle anomalie estrai prima l'archivio. Media mobile ed esportazione restano disponibili."];
     }
     return ["Media mobile", "Linea sottile: originale. Linea spessa: media mobile."];
   }
@@ -80,22 +82,25 @@
     $("post-nessuna-testo").hidden = $("post-vai-consultazione").hidden = loading;
     if (!detail) return;
 
-    for (const name of ["annotazioni", "anomalie"]) {
+    for (const name of ["annotazioni", "anomalie", "esporta"]) {
       $(`post-strumento-${name}`).disabled = !available(name);
     }
     if (!available(tool)) tool = "media";
-    for (const name of ["media", "annotazioni", "anomalie"]) {
+    for (const name of ["media", "annotazioni", "anomalie", "esporta"]) {
       $(`post-strumento-${name}`).setAttribute("aria-pressed", String(tool === name));
     }
     const notes = tool === "annotazioni";
     const anomalies = tool === "anomalie";
+    const exporting = tool === "esporta";
     for (const id of ["ann-modulo", "ann-vista", "ann-conteggi", "ann-dove"]) $(id).hidden = !notes;
     for (const id of ["anom-fianco", "anom-vista", "anom-conteggi", "anom-dove"]) $(id).hidden = !anomalies;
     for (const id of ["post-media-fianco", "post-grafici", "post-legenda", "post-battito-card"]) {
-      $(id).hidden = notes || anomalies;
+      $(id).hidden = notes || anomalies || exporting;
     }
     $("post-conteggi").hidden = anomalies;
-    if (notes || anomalies) $("post-errore").hidden = true;
+    for (const id of ["exp-crea", "exp-fianco", "exp-vista", "exp-conteggi"]) $(id).hidden = !exporting;
+    $("post-consultazione").hidden = exporting;
+    if (notes || anomalies || exporting) $("post-errore").hidden = true;
 
     const [title, body, alert] = heading();
     $("post-pannello").className = alert ? "msg stato-pannello alert" : "msg stato-pannello";
@@ -116,6 +121,7 @@
     $("post-in-totale-box").hidden = detail.in_totale === null;
     text($("post-in-totale"), detail.in_totale ?? "");
     renderCharts();
+    window.areaEsportazione.render(exporting);
   }
 
   // Si calcola solo ad area a video. Vale l'ultima richiesta.
@@ -159,6 +165,7 @@
       $("post-errore").hidden = true;
       window.areaAnnotazioni.session(detail);
       window.areaAnomalie.session(detail);
+      window.areaEsportazione.session(detail);
       render();
       show();
       return;
@@ -170,6 +177,7 @@
   function show() {
     if (tool === "annotazioni") window.areaAnnotazioni.show();
     else if (tool === "anomalie") window.areaAnomalie.show();
+    else if (tool === "esporta") window.areaEsportazione.show();
     else if (!chart) load();
   }
 
@@ -188,6 +196,7 @@
   $("post-strumento-media").addEventListener("click", () => enter("media"));
   $("post-strumento-annotazioni").addEventListener("click", () => enter("annotazioni"));
   $("post-strumento-anomalie").addEventListener("click", () => enter("anomalie"));
+  $("post-strumento-esporta").addEventListener("click", () => enter("esporta"));
 
   for (const id of ["post-secondi", "post-finestre", "post-hrv-valore", "post-hrv-filtrati"]) {
     $(id).addEventListener("change", load);
