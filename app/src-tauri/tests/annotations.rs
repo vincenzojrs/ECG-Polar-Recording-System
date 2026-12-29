@@ -463,3 +463,22 @@ fn gli_altri_file_della_sessione_restano_identici() {
     after.retain(|(name, _)| name != "annotations.csv");
     assert_eq!(after, before);
 }
+
+#[test]
+fn i_salvataggi_in_parallelo_non_si_perdono() {
+    let temp = TempDir::new();
+    let folder = session(&temp.0);
+    let (library, detail) = open(&folder);
+    std::thread::scope(|scope| {
+        for n in 0..20 {
+            let (library, key) = (&library, &detail.chiave);
+            scope.spawn(move || {
+                let note = format!("nota {n}");
+                library
+                    .save_annotation(key, None, "23:00:00", "", "manual", &note)
+                    .unwrap();
+            });
+        }
+    });
+    assert_eq!(open(&folder).1.annotazioni.len(), 20);
+}
