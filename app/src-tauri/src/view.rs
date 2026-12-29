@@ -48,6 +48,15 @@ pub struct Chart {
     pub nota_hrv: &'static str,
     /// Da mostrare accanto all'R-R medio, anche con i filtrati.
     pub nota_rr_medio: &'static str,
+    /// Le medie mobili, solo per Postprocessing.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub media: Option<Media>,
+}
+
+#[derive(Serialize)]
+pub struct Media {
+    pub battito: Curva,
+    pub rr: Curva,
 }
 
 /// Una riga della tabella delle finestre HRV.
@@ -572,17 +581,12 @@ pub fn chart(
     hrv: Metric,
     screened: bool,
 ) -> Chart {
-    let grid = Grid {
-        from: from_ns,
-        to: to_ns.max(from_ns.saturating_add(1)),
-        columns: columns.clamp(100, 4000),
-    };
+    let grid = Grid::new(from_ns, to_ns, columns);
     let point = |p: &Point| (p.ns, p.value, p.value, p.segment);
     let bucket = |b: &Bucket| (b.ns, f64::from(b.min), f64::from(b.max), b.segment);
     let hr = grid.inside(&night.hr, |p| p.ns).iter().map(point);
     let rr = grid.inside(&night.rr, |p| p.ns).iter().map(point);
     let ecg = grid.inside(&night.ecg, |b| b.ns).iter().map(bucket);
-    let silent = |before, ns| ns - before > 4 * SECOND;
     let gaps = interruptions(night);
     let mut finestre = windows(night, &grid, screened, &gaps);
     let valued = finestre.iter().filter_map(|w| {
@@ -637,7 +641,83 @@ pub fn chart(
         } else {
             "R-R grezzi. Battiti NN non verificati. Non per diagnosi."
         },
+        media: None,
     }
+}
+
+/// Tutta la notte, con le medie mobili: battito e R-R su `seconds` centrati.
+pub fn average(
+    night: &Night,
+    columns: usize,
+    hrv: Metric,
+    screened: bool,
+    seconds: u32,
+    _windows: usize,
+) -> Chart {
+    let (from, to) = bounds(night);
+    let mut page = chart(night, from, to, columns, hrv, screened);
+    let grid = Grid::new(from, to, columns);
+    let invalid = spans(night, "invalid_data_start", "invalid_data_end");
+    let half = i64::from(seconds) * SECOND / 2;
+    let mean = |points| moving_average(&grid, points, half, &invalid);
+    page.media = Some(Media {
+        battito: mean(&night.hr),
+        rr: mean(&night.rr),
+    });
+    page
+}
+
+/// Per ogni punto la media di quelli del suo tratto a non più di `half`. Un tratto
+/// finisce dove finisce quello della curva originale e a ogni tratto non valido,
+/// i cui punti non hanno media. Il costo cresce in modo lineare con i punti.
+fn moving_average(grid: &Grid, points: &[Point], half: i64, invalid: &[Span]) -> Curva {
+    let mut tracts: Vec<Vec<&Point>> = Vec::new();
+    // Quanti tratti non validi sono già iniziati, e quanti al punto di prima.
+    let (mut started, mut before) = (0, None::<(&Point, usize)>);
+    for p in grid.inside(points, |p| p.ns) {
+        while invalid.get(started).is_some_and(|s| s.open.ns <= p.ns) {
+            started += 1;
+        }
+        let excluded = started
+            .checked_sub(1)
+            .is_some_and(|i| p.ns < invalid[i].excluded_until());
+        if excluded {
+            before = None;
+            continue;
+        }
+        let same = before.is_some_and(|(at, count)| {
+            count == started && at.segment == p.segment && !silent(at.ns, p.ns)
+        });
+        if !same {
+            tracts.push(Vec::new());
+        }
+        if let Some(tract) = tracts.last_mut() {
+            tract.push(p);
+        }
+        before = Some((p, started));
+    }
+    let mut means = Vec::new();
+    for (tract, id) in tracts.iter().zip(0..) {
+        let (mut low, mut high, mut sum) = (0, 0, 0.0);
+        for p in tract {
+            while high < tract.len() && tract[high].ns - p.ns <= half {
+                sum += tract[high].value;
+                high += 1;
+            }
+            while p.ns - tract[low].ns > half {
+                sum -= tract[low].value;
+                low += 1;
+            }
+            let mean = sum / (high - low) as f64;
+            means.push((p.ns, mean, mean, id));
+        }
+    }
+    grid.curve(means.into_iter(), |_, _| false)
+}
+
+/// Più di 4 s senza battiti o R-R: la curva si spezza.
+fn silent(before: i64, ns: i64) -> bool {
+    ns - before > 4 * SECOND
 }
 
 /// Mette in `chart` i campioni originali al posto della panoramica, senza ridurli.
@@ -658,6 +738,19 @@ struct Span<'a> {
     open: &'a EventRow,
     /// Senza chiusura, la fine della notte; `None` se con gli eventi persi non si sa.
     end: Option<i64>,
+    closed: bool,
+}
+
+impl Span<'_> {
+    /// Il primo istante che non è più nel tratto: chiuso, la sua fine; mai chiuso,
+    /// nessuno; con la fine ignota solo l'istante d'inizio è nel tratto.
+    fn excluded_until(&self) -> i64 {
+        match self.end {
+            Some(end) if self.closed => end,
+            Some(_) => i64::MAX,
+            None => self.open.ns + 1,
+        }
+    }
 }
 
 fn spans<'a>(night: &'a Night, open: &str, close: &str) -> Vec<Span<'a>> {
@@ -668,6 +761,7 @@ fn spans<'a>(night: &'a Night, open: &str, close: &str) -> Vec<Span<'a>> {
     let span = |open, close: Option<&'a EventRow>| Span {
         open,
         end: close.map(|e| e.ns).or(open_end),
+        closed: close.is_some(),
     };
     for event in &night.events {
         if event.name == open {
@@ -828,6 +922,14 @@ struct Grid {
 }
 
 impl Grid {
+    fn new(from: i64, to: i64, columns: usize) -> Self {
+        Grid {
+            from,
+            to: to.max(from.saturating_add(1)),
+            columns: columns.clamp(100, 4000),
+        }
+    }
+
     /// Gli elementi dell'intervallo, da un elenco in ordine di ora.
     fn inside<'a, T>(&self, items: &'a [T], ns: impl Fn(&T) -> i64) -> &'a [T] {
         let start = items.partition_point(|item| ns(item) < self.from);
