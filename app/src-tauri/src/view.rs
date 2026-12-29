@@ -1,6 +1,6 @@
 //! Ciò che la pagina disegna di una notte: intervalli, curve ridotte, tabelle e testi.
 
-use crate::night::{Bucket, EventRow, Night, Point};
+use crate::night::{Bucket, EventRow, Night, Note, Point};
 use crate::sessions::{State, Summary};
 use crate::source::Source;
 use jiff::civil::Time;
@@ -488,27 +488,53 @@ pub(crate) fn notes(night: &Night) -> Vec<Annotazione> {
         .collect()
 }
 
-/// Inizio e fine di un'annotazione scritta nel modulo.
+/// Inizio e fine di un'annotazione scritta nel modulo. Di `old`, un'ora lasciata come
+/// è mostrata resta la stessa al nanosecondo.
 pub(crate) fn note_times(
     night: &Night,
+    old: Option<&Note>,
     inizio: &str,
     fine: &str,
 ) -> Result<(i64, Option<i64>), String> {
     let zone = &night.summary.zone;
-    let (first, _) = bounds(night);
-    let missing = || "L'ora non è nella notte registrata.".to_string();
-    let start = first_at(zone, first, clock(inizio)?).ok_or_else(missing)?;
-    let end = match fine {
-        "" => None,
-        text => Some(first_at(zone, start, clock(text)?).ok_or_else(missing)?),
+    let (first, last) = bounds(night);
+    let outside = || "L'ora non è nella notte registrata.".to_string();
+    // La prima volta da `from` in poi, dentro la notte.
+    let typed = |from, text| {
+        let found = first_at(zone, from, clock(text)?).filter(|&ns| ns <= last);
+        found.ok_or_else(outside)
     };
-    Ok((start, end))
+    let shown = |ns: &i64, text: &str| hms(zone, *ns) == text;
+    let kept = old.map(|n| n.start_ns).filter(|ns| shown(ns, inizio));
+    let start = match kept {
+        Some(ns) => ns,
+        None => typed(first, inizio)?,
+    };
+    if fine.is_empty() {
+        return Ok((start, None));
+    }
+    // Con le stesse due ore scritte, una fine di prima resta solo se l'inizio è quello.
+    let same = old
+        .and_then(|n| n.end_ns)
+        .filter(|end| shown(end, fine) && *end > start && (kept.is_some() || !shown(&start, fine)));
+    if let Some(end) = same {
+        return Ok((start, Some(end)));
+    }
+    let second = start - start.rem_euclid(SECOND);
+    let end = typed(second, fine)?;
+    if end == second {
+        return Err("La fine è uguale all'inizio: lasciala vuota per un istante.".into());
+    }
+    Ok((start, Some(end)))
 }
 
 /// Il collegamento dell'ultimo dato registrato fino a `ns`; se manca, del primo.
-pub(crate) fn segment_at(night: &Night, _ns: i64) -> String {
-    let _ = night;
-    "1".into()
+pub(crate) fn segment_at(night: &Night, ns: i64) -> String {
+    let points = night.hr.iter().chain(&night.rr).map(|p| (p.ns, p.segment));
+    let data = points.chain(night.ecg.iter().map(|b| (b.ns, b.segment)));
+    let last = data.clone().filter(|d| d.0 <= ns).max_by_key(|d| d.0);
+    let found = last.or_else(|| data.min_by_key(|d| d.0));
+    found.map_or(1, |d| d.1).to_string()
 }
 
 pub fn detail(night: &Night) -> Detail {

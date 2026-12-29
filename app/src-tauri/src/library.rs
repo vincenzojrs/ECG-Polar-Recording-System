@@ -216,8 +216,17 @@ impl Library {
         tipo: &str,
         nota: &str,
     ) -> Result<Vec<Annotazione>, String> {
+        if !matches!(tipo, "awakening" | "movement" | "manual") {
+            return Err("Tipo di annotazione non valido.".into());
+        }
         self.annotate(chiave, |night, notes| {
-            let (start_ns, end_ns) = view::note_times(night, inizio, fine)?;
+            let at = id.map(|id| position(notes, id)).transpose()?;
+            let old = at.map(|at| &notes[at]);
+            let (start_ns, end_ns) = view::note_times(night, old, inizio, fine)?;
+            let segment = match old {
+                Some(old) if old.start_ns == start_ns => old.segment.clone(),
+                _ => view::segment_at(night, start_ns),
+            };
             let note = Note {
                 id: id.unwrap_or_else(note_id),
                 start_ns,
@@ -225,13 +234,10 @@ impl Library {
                 kind: tipo.into(),
                 text: nota.into(),
                 quality: "manual".into(),
-                segment: view::segment_at(night, start_ns),
+                segment,
             };
-            match id {
-                Some(id) => {
-                    let at = position(notes, id)?;
-                    notes[at] = note;
-                }
+            match at {
+                Some(at) => notes[at] = note,
                 None => notes.push(note),
             }
             notes.sort_by_key(|n| n.start_ns);

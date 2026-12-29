@@ -99,3 +99,114 @@ fn istante_e_intervallo_creati_modificati_e_rimossi_restano_alla_riapertura() {
         "start_unix_ns,type,end_unix_ns,value,quality,segment\n"
     );
 }
+
+const HEADER: &str = "start_unix_ns,type,end_unix_ns,value,quality,segment\n";
+
+#[test]
+fn correggere_la_nota_non_sposta_inizio_fine_e_segmento() {
+    let temp = TempDir::new();
+    let folder = session(&temp.0);
+    // Ore con le frazioni, e un segmento diverso da quello che darebbero i dati.
+    let (start, end) = (
+        at("2026-01-15T23:40:00") + 123,
+        at("2026-01-15T23:40:00") + 456,
+    );
+    std::fs::write(
+        folder.join("annotations.csv"),
+        format!("{HEADER}{start},manual,{end},\"\",manual,7\n"),
+    )
+    .unwrap();
+    let (library, detail) = open(&folder);
+    let id = detail.annotazioni[0].id;
+
+    library
+        .save_annotation(
+            &detail.chiave,
+            Some(id),
+            "23:40:00",
+            "23:40:00",
+            "manual",
+            "tosse",
+        )
+        .unwrap();
+    assert_eq!(
+        read(&folder, "annotations.csv"),
+        format!("{HEADER}{start},manual,{end},\"tosse\",manual,7\n")
+    );
+
+    // Con un inizio nuovo il segmento è quello dell'ultimo dato fino a lì.
+    library
+        .save_annotation(&detail.chiave, Some(id), "22:30:00", "", "manual", "tosse")
+        .unwrap();
+    let start = at("2026-01-15T22:30:00");
+    assert_eq!(
+        read(&folder, "annotations.csv"),
+        format!("{HEADER}{start},manual,,\"tosse\",manual,1\n")
+    );
+}
+
+#[test]
+fn il_segmento_e_quello_dell_ultimo_dato_fino_all_inizio() {
+    let temp = TempDir::new();
+    let folder = session(&temp.0);
+    let (library, detail) = open(&folder);
+    // Prima di ogni dato, sul secondo di un dato, dopo l'ultimo.
+    for time in ["22:15:00", "23:00:00", "23:30:00"] {
+        library
+            .save_annotation(&detail.chiave, None, time, "", "manual", "")
+            .unwrap();
+    }
+    let segments: Vec<String> = read(&folder, "annotations.csv")
+        .lines()
+        .skip(1)
+        .map(|row| row.rsplit(',').next().unwrap().into())
+        .collect();
+    assert_eq!(segments, ["1", "2", "2"]);
+}
+
+#[test]
+fn ore_non_valide_fuori_dalla_notte_o_uguali_sono_rifiutate() {
+    let temp = TempDir::new();
+    let folder = session(&temp.0);
+    let (library, detail) = open(&folder);
+    let save = |inizio: &str, fine: &str| {
+        library.save_annotation(&detail.chiave, None, inizio, fine, "manual", "")
+    };
+    let format = "Scrivi le ore nel formato hh:mm:ss.";
+    let outside = "L'ora non è nella notte registrata.";
+    for (inizio, fine, error) in [
+        ("", "", format),
+        ("23:00", "", format),
+        ("23:00:00", "24:00:00", format),
+        ("12:00:00", "", outside),
+        ("05:56:21", "", outside),
+        ("23:00:00", "22:59:59", outside),
+        ("23:00:00", "06:00:00", outside),
+        (
+            "23:00:00",
+            "23:00:00",
+            "La fine è uguale all'inizio: lasciala vuota per un istante.",
+        ),
+    ] {
+        assert_eq!(
+            save(inizio, fine).err().as_deref(),
+            Some(error),
+            "{inizio} {fine}"
+        );
+    }
+    assert!(!folder.join("annotations.csv").exists());
+    assert!(library
+        .save_annotation(&detail.chiave, None, "23:00:00", "", "rumore", "")
+        .is_err());
+
+    // I bordi della notte, un secondo di durata e la mezzanotte.
+    save("22:15:00", "").unwrap();
+    save("05:56:20", "").unwrap();
+    save("23:00:00", "23:00:01").unwrap();
+    save("23:59:00", "00:01:00").unwrap();
+    assert!(read(&folder, "annotations.csv").contains(&format!(
+        "{},manual,{},",
+        at("2026-01-15T23:59:00"),
+        at("2026-01-16T00:01:00")
+    )));
+}
