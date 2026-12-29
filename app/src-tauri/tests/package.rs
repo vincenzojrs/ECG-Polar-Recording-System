@@ -245,7 +245,7 @@ fn errore_di_scrittura_non_lascia_file() {
     // L'ultimo CSV: gli altri sono già nel pacchetto quando l'errore arriva.
     append(
         &source.join("001_rr.csv"),
-        "x,x,1,1,60,1,true,true,ok,1,x\n",
+        "1790000010000000000,x,1,1,60,x,true,true,ok,1,x\n",
     );
     let before = files(&source);
 
@@ -411,4 +411,30 @@ fn note_illeggibili_solo_se_scelte() {
         "annotations.csv non si può leggere: nessun file è stato creato; la sessione non è cambiata."
     );
     make(&night, &options(0)).unwrap();
+}
+
+#[test]
+fn file_orario_rovinato_o_mancante_non_si_esporta() {
+    type Damage = fn(&Path);
+    let damages: [(&str, Damage); 2] = [
+        ("000_hr.csv", |s| {
+            append(&s.join("000_hr.csv"), "rovinata\n")
+        }),
+        ("001_rr.csv", |s| {
+            fs::remove_file(s.join("001_rr.csv")).unwrap()
+        }),
+    ];
+    for (file, damage) in damages {
+        for offset in [0, OFFSET] {
+            let temp = TempDir::new();
+            let source = source(&temp);
+            damage(&source);
+            assert_eq!(
+                make(&load(&source), &options(offset)).unwrap_err(),
+                format!("Il file {file} non si può leggere: nessun file è stato creato; la sessione non è cambiata."),
+                "{offset}"
+            );
+            assert_eq!(names(&temp.0), ["originale"]);
+        }
+    }
 }

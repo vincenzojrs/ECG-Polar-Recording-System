@@ -54,6 +54,14 @@ pub fn export(
     if options.notes && notes_illegible(night) {
         return Err(UNREADABLE_NOTES.into());
     }
+    // Un file orario che non si è letto darebbe un pacchetto che Sleep Guardian rifiuta
+    // o a cui manca un pezzo.
+    let lost = night.unreadable.iter().chain(&night.summary.unreadable);
+    if let Some(name) = lost.filter(|n| stream(n).is_some()).min() {
+        return Err(format!(
+            "Il file {name} non si può leggere: nessun file è stato creato; la sessione non è cambiata."
+        ));
+    }
     if !unchanged(night, folder, options.notes) {
         return Err(CHANGED.into());
     }
@@ -234,7 +242,7 @@ pub(crate) fn publish(temporary: &Path, path: &Path) -> io::Result<()> {
             // shortcut: tra il controllo e la rinomina un altro programma potrebbe
             // creare lo stesso nome; servirebbe una chiamata diversa per ogni sistema.
             match path.symlink_metadata() {
-                Ok(_) => Err(error),
+                Ok(_) => Err(io::ErrorKind::AlreadyExists.into()),
                 Err(_) => fs::rename(temporary, path),
             }
         }

@@ -184,7 +184,7 @@ fn publish(staging: &Path, parent: &Path, base: &str) -> io::Result<PathBuf> {
 }
 
 /// Il tipo di `NNN_tipo.csv`, come lo ricava TimeShift.swift.
-pub(crate) fn csv_kind(name: &str) -> Option<String> {
+fn csv_kind(name: &str) -> Option<String> {
     let (stem, extension) = name.rsplit_once('.')?;
     let kind: Vec<&str> = stem.split('_').filter(|p| !p.is_empty()).skip(1).collect();
     extension
