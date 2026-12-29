@@ -23,7 +23,7 @@ pub enum Stream {
 }
 
 /// Nome e intestazione, nell'ordine di `Stream`.
-const STREAMS: [(&str, &str); 6] = [
+pub(crate) const STREAMS: [(&str, &str); 6] = [
     ("ecg", "timestamp_unix_ns,timestamp_utc,polar_timestamp_ns,ecg_uv,ecg_mv,frame_received_unix_ns,connection_segment,timestamp_method"),
     ("rr", "timestamp_unix_ns,timestamp_utc,rr_raw_1_1024_s,rr_ms,hr_bpm,received_unix_ns,sensor_contact,screen_accepted,screen_reason,connection_segment,timestamp_method"),
     ("hr", "timestamp_unix_ns,timestamp_utc,hr_bpm,sensor_contact,connection_segment,timestamp_method"),
@@ -31,6 +31,8 @@ const STREAMS: [(&str, &str); 6] = [
     ("events", "timestamp_unix_ns,timestamp_utc,event,detail"),
     ("clock", "timestamp_unix_ns,timestamp_utc,wall_clock_unix_ns,uptime_ns,polar_frame_timestamp_ns,ecg_mapping_offset_ns,connection_segment"),
 ];
+
+pub(crate) const ANNOTATIONS_HEADER: &str = "start_unix_ns,type,end_unix_ns,value,quality,segment";
 
 /// Ciò che la sessione sa del computer e della fascia.
 #[derive(Clone)]
@@ -175,7 +177,7 @@ impl SessionWriter {
 
     /// Riscrive `annotations.csv` per intero: note dal vivo, istanti senza fine.
     pub fn save_annotations(&self, annotations: &[Annotation]) -> io::Result<()> {
-        let mut content = String::from("start_unix_ns,type,end_unix_ns,value,quality,segment\n");
+        let mut content = format!("{ANNOTATIONS_HEADER}\n");
         for a in annotations {
             let (start, name, segment) = (a.start_ns, csv(&a.name), a.segment);
             content += &format!("{start},manual,,{name},manual,{segment}\n");

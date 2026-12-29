@@ -1,0 +1,845 @@
+//! Ciò che la pagina disegna di una notte: intervalli, curve ridotte, tabelle e testi.
+
+use crate::night::{Bucket, EventRow, Night, Point};
+use crate::sessions::{State, Summary};
+use crate::source::Source;
+use jiff::civil::Time;
+use jiff::tz::TimeZone;
+use jiff::{Timestamp, ZonedDateTime};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
+
+const SECOND: i64 = 1_000_000_000;
+
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Metric {
+    Rmssd,
+    Sdrr,
+    MeanRr,
+    Pnn50,
+}
+
+/// Punti `[ms, minimo, massimo]`, un elenco per ogni tratto senza buchi.
+#[derive(Default, Serialize)]
+pub struct Curva {
+    pub tratti: Vec<Vec<[f64; 3]>>,
+    pub basso: f64,
+    pub alto: f64,
+}
+
+#[derive(Serialize)]
+pub struct Chart {
+    pub da_ms: i64,
+    pub a_ms: i64,
+    pub tacche: Vec<Tacca>,
+    pub battito: Curva,
+    pub rr: Curva,
+    pub hrv: Curva,
+    pub ecg: Curva,
+    pub segni: Vec<Segno>,
+    pub finestre: Vec<Finestra>,
+    pub nota_hrv: &'static str,
+    /// Da mostrare accanto all'R-R medio, anche con i filtrati.
+    pub nota_rr_medio: &'static str,
+}
+
+/// Una riga della tabella delle finestre HRV.
+#[derive(Serialize)]
+pub struct Finestra {
+    pub da_ms: i64,
+    pub a_ms: i64,
+    pub ora: String,
+    pub rr_medio: Option<f64>,
+    pub sdrr: Option<f64>,
+    pub rmssd: Option<f64>,
+    pub pnn50: Option<f64>,
+    pub copertura: Option<String>,
+    pub segnalati: usize,
+    pub valori: String,
+}
+
+#[derive(Serialize)]
+pub struct Tacca {
+    pub ms: i64,
+    pub testo: String,
+}
+
+/// Al massimo nove, alle ore tonde del fuso, anche se l'intervallo dura anni.
+fn ticks(zone: &TimeZone, from: i64, to: i64) -> Vec<Tacca> {
+    const STEPS: [i64; 11] = [
+        60, 120, 300, 600, 900, 1800, 3600, 7200, 10_800, 21_600, 43_200,
+    ];
+    let span = (to / SECOND).saturating_sub(from / SECOND).max(1);
+    // Oltre, si divide in otto parti.
+    let step = STEPS.into_iter().find(|step| span / step <= 8);
+    let step = step.unwrap_or(span / 8 + 1);
+    let offset = i64::from(zone.to_offset(zoned(zone, from).timestamp()).seconds());
+    // Il primo secondo intero da `from` che nel fuso è un multiplo del passo.
+    let mut at = from.div_euclid(SECOND) + i64::from(from.rem_euclid(SECOND) > 0);
+    at += (step - (at + offset).rem_euclid(step)) % step;
+    let mut ticks = Vec::new();
+    while at <= to / SECOND {
+        ticks.push(Tacca {
+            ms: at * 1000,
+            testo: hms(zone, at * SECOND),
+        });
+        at += step;
+    }
+    ticks
+}
+
+#[derive(Serialize)]
+pub struct Segno {
+    /// "interruzione", "non_valido", "annotazione" o "non_disponibile".
+    pub tipo: &'static str,
+    /// Il grafico del segno: "battito", "rr", "hrv" o "ecg"; `None` vale per tutti.
+    pub grafico: Option<&'static str>,
+    pub da_ms: i64,
+    pub a_ms: Option<i64>,
+    pub testo: String,
+}
+
+/// Inizio e fine della notte; la fine di una sessione interrotta è l'ultimo dato.
+pub fn bounds(night: &Night) -> (i64, i64) {
+    let start = night.summary.start_ns.unwrap_or(0);
+    let start = start - start.rem_euclid(SECOND);
+    let end = night.summary.end_ns.or(night.last_ns);
+    (start, end.map_or(start, |end| end.max(start)))
+}
+
+/// La prima volta, da `from` in poi, che l'orologio della sessione segna `time`.
+/// Bastano tre giorni: nessun giro in proporzione alla durata.
+fn first_at(zone: &TimeZone, from: i64, time: Time) -> Option<i64> {
+    let mut date = zoned(zone, from).date();
+    for _ in 0..3 {
+        let instants = zone.to_ambiguous_timestamp(date.to_datetime(time));
+        let found = [instants.earlier(), instants.later()]
+            .into_iter()
+            .filter_map(|t| i64::try_from(t.ok()?.as_nanosecond()).ok())
+            .find(|&ns| ns >= from && zoned(zone, ns).time() == time);
+        if found.is_some() {
+            return found;
+        }
+        date = date.tomorrow().ok()?;
+    }
+    None
+}
+
+fn zoned(zone: &TimeZone, ns: i64) -> ZonedDateTime {
+    // Ogni `i64` di nanosecondi sta nei limiti di `Timestamp`.
+    Timestamp::from_nanosecond(ns.into())
+        .unwrap_or_default()
+        .to_zoned_datetime(zone.clone())
+}
+
+/// Da `hh:mm:ss` a nanosecondi; `a` prima di `da` vale il giorno dopo.
+pub fn range(night: &Night, da: &str, a: &str) -> Result<(i64, i64), String> {
+    let zone = &night.summary.zone;
+    let (start, end) = bounds(night);
+    let outside = || "L'intervallo è fuori dalla notte registrata.".to_string();
+    let from = first_at(zone, start, clock(da)?).ok_or_else(outside)?;
+    let to = first_at(zone, from, clock(a)?).ok_or_else(outside)?;
+    // La fine mostrata è troncata al secondo, quindi si può riscrivere.
+    if to > end {
+        return Err(outside());
+    }
+    if to - from < 300 * SECOND {
+        return Err("L'intervallo minimo è 5 minuti.".into());
+    }
+    Ok((from, to))
+}
+
+fn clock(text: &str) -> Result<Time, String> {
+    let shape = text.len() == 8
+        && text.bytes().enumerate().all(|(i, b)| match i {
+            2 | 5 => b == b':',
+            _ => b.is_ascii_digit(),
+        });
+    let time = if shape { text.parse().ok() } else { None };
+    time.ok_or_else(|| "Scrivi le ore nel formato hh:mm:ss.".into())
+}
+
+#[derive(Serialize)]
+pub struct Listing {
+    pub cartella: String,
+    pub sessioni: Vec<Riga>,
+}
+
+/// Una riga dell'elenco. Ciò che non si sa manca.
+#[derive(Serialize)]
+pub struct Riga {
+    pub id: u64,
+    pub nome: String,
+    pub data: Option<String>,
+    pub inizio: Option<String>,
+    pub durata: Option<String>,
+    pub stato: &'static str,
+    pub note: Vec<String>,
+    pub apribile: bool,
+}
+
+pub fn row(id: u64, summary: &Summary) -> Riga {
+    let zone = &summary.zone;
+    let ended = matches!(summary.state, State::Completed | State::WriteError);
+    let mut note = Vec::new();
+    if summary.state == State::Recording {
+        note.push("Si apre dopo lo stop".into());
+    } else {
+        if summary.auto_stop_ns.is_some() {
+            note.push("Stop automatico".into());
+        }
+        // Con eventi illeggibili il conteggio è parziale.
+        let events_lost = has_events_file(&summary.unreadable);
+        let count = summary.interruptions.count;
+        if count > 0 && !events_lost {
+            note.push(interruptions_text(count));
+        }
+        if !summary.unreadable.is_empty() && summary.state != State::Unreadable {
+            note.push("File illeggibile".into());
+        }
+        // Ciò che non viene da una cartella viene da uno ZIP.
+        if !matches!(summary.source, Source::Folder(_)) {
+            note.push("Da ZIP".into());
+        }
+    }
+    Riga {
+        id,
+        nome: summary.name.clone(),
+        data: summary
+            .start_ns
+            .map(|ns| zoned(zone, ns).strftime("%d/%m/%Y").to_string()),
+        inizio: summary.start_ns.map(|ns| hms(zone, ns)),
+        durata: summary
+            .start_ns
+            .zip(summary.end_ns)
+            .filter(|_| ended)
+            .map(|(start, end)| duration(end.saturating_sub(start).max(0))),
+        stato: match summary.state {
+            State::Completed => "Completata",
+            State::Interrupted => "Interrotta",
+            State::WriteError => "Chiusa per errore di scrittura",
+            State::Recording => "In registrazione",
+            State::Unreadable => "Illeggibile",
+        },
+        note,
+        apribile: !matches!(summary.state, State::Recording | State::Unreadable),
+    }
+}
+
+fn interruptions_text(count: usize) -> String {
+    if count == 1 {
+        "1 interruzione".into()
+    } else {
+        format!("{count} interruzioni")
+    }
+}
+
+#[derive(Serialize)]
+pub struct Detail {
+    /// Nome della cartella o dell'archivio.
+    pub nome: String,
+    pub giorno: String,
+    pub data: String,
+    pub inizio: String,
+    pub fine: String,
+    pub fuso: String,
+    pub stato: String,
+    pub titolo: String,
+    pub testo: String,
+    /// "info" o "warn".
+    pub livello: &'static str,
+    /// Gli altri stati che valgono insieme a quello del titolo.
+    pub altri: Vec<Avviso>,
+    pub ultimo_dato: Option<String>,
+    pub durata: Option<String>,
+    pub battito_medio: Option<u32>,
+    pub interruzioni: Option<usize>,
+    pub in_totale: Option<String>,
+    pub fascia: String,
+    pub eventi: Vec<Evento>,
+    pub annotazioni: Vec<Annotazione>,
+}
+
+#[derive(Serialize)]
+pub struct Annotazione {
+    pub inizio: String,
+    pub fine: Option<String>,
+    pub tipo: String,
+    pub nota: Option<String>,
+    pub origine: String,
+}
+
+#[derive(Serialize)]
+pub struct Evento {
+    pub ora: String,
+    pub evento: String,
+    pub dettaglio: String,
+}
+
+/// La tabella degli eventi. I dettagli interni, in inglese, non si mostrano.
+fn events(night: &Night) -> Vec<Evento> {
+    // Nome e ora di apertura dell'ultimo tratto, per dire quanto è durato.
+    let mut lost = None;
+    let mut invalid = None;
+    // Come in `spans`: con eventi persi una nuova apertura sostituisce la precedente.
+    let events_lost = events_lost(night);
+    night
+        .events
+        .iter()
+        .map(|e| {
+            let mut detail = String::new();
+            let name = match e.name.as_str() {
+                "recording_started" => {
+                    detail = "Registrazione avviata".into();
+                    "Avvio"
+                }
+                "recording_stopped" => {
+                    if night.summary.state == State::Completed {
+                        let how = match night.summary.auto_stop_ns {
+                            Some(_) => "Stop automatico",
+                            None => "Fermata a mano",
+                        };
+                        detail = format!("{how}, sessione completata");
+                    }
+                    "Fine"
+                }
+                "auto_stop" => {
+                    detail = "15 minuti continui di dati non validi".into();
+                    "Stop automatico"
+                }
+                "disconnected" => {
+                    if events_lost {
+                        lost = None;
+                    }
+                    lost.get_or_insert(e.ns);
+                    detail = "Riconnessione automatica avviata".into();
+                    "Collegamento perso"
+                }
+                "connected" => {
+                    if let Some(from) = lost.take() {
+                        detail = format!("Interruzione di {}", duration(e.ns.saturating_sub(from)));
+                    }
+                    "Ricollegata"
+                }
+                "invalid_data_start" => {
+                    let reason = e.detail.strip_prefix("reason=");
+                    let reason = reason.and_then(|r| r.split(';').next()).unwrap_or_default();
+                    detail = match reason {
+                        "noise" => "Rumore",
+                        "no_contact" => "Contatto assente",
+                        "missing_data" => "Nessun ECG",
+                        "flat" => "Segnale piatto",
+                        _ => "",
+                    }
+                    .into();
+                    if events_lost {
+                        invalid = None;
+                    }
+                    invalid.get_or_insert((e.ns, reason == "noise"));
+                    "Segnale non valido"
+                }
+                "invalid_data_end" if e.detail == "session_closed" => {
+                    "Tratto non valido fino alla chiusura"
+                }
+                "invalid_data_end" => {
+                    if let Some((from, noise)) = invalid.take() {
+                        let what = if noise { "Rumore finito" } else { "Finito" };
+                        detail = format!("{what} dopo {}", duration(e.ns.saturating_sub(from)));
+                    }
+                    "Segnale valido"
+                }
+                "write_error" => "Errore di scrittura",
+                _ => "Avviso tecnico",
+            };
+            Evento {
+                ora: hms(&night.summary.zone, e.ns),
+                evento: name.into(),
+                dettaglio: detail,
+            }
+        })
+        .collect()
+}
+
+#[derive(Serialize)]
+pub struct Avviso {
+    pub titolo: String,
+    pub testo: String,
+}
+
+fn has_events_file(files: &[String]) -> bool {
+    files.iter().any(|f| f.ends_with("_events.csv"))
+}
+
+fn events_lost(night: &Night) -> bool {
+    has_events_file(&night.unreadable) || has_events_file(&night.summary.unreadable)
+}
+
+/// Gli stati che valgono, nell'ordine dei titoli.
+fn states(night: &Night, unreadable: &BTreeSet<&str>) -> Vec<Avviso> {
+    let summary = &night.summary;
+    let mut states = Vec::new();
+    let mut add = |titolo: &str, testo: String| {
+        let titolo = titolo.into();
+        states.push(Avviso { titolo, testo });
+    };
+    if summary.state == State::WriteError {
+        add("Chiusa per errore di scrittura", "La registrazione si è fermata per un errore di scrittura. Si consultano i dati scritti.".into());
+    }
+    if summary.state == State::Interrupted {
+        add("Sessione interrotta", "La registrazione non è stata chiusa. Si consultano i dati scritti fino all'interruzione; il resto non esiste. Lo Shift non è disponibile.".into());
+    }
+    if !unreadable.is_empty() {
+        add("File illeggibile", unreadable_text(night, unreadable));
+    }
+    if let Some(ns) = summary.auto_stop_ns {
+        let at = hms(&summary.zone, ns);
+        add("Perché è finita", format!("Stop automatico alle {at} dopo 15 minuti continui di dati non validi. Il rumore registrato resta nei file."));
+    }
+    let count = summary.interruptions.count;
+    if count > 0 && events_lost(night) {
+        add("Buchi nei dati", "Interruzioni non disponibili: eventi illeggibili. Le curve restano spezzate: i buchi non si colmano.".into());
+    } else if count > 0 {
+        let number = interruptions_text(count);
+        let total = summary.interruptions.total_ns.map_or_else(
+            || "durata totale non disponibile".to_string(),
+            |ns| format!("{} in totale", duration(ns)),
+        );
+        add(
+            "Buchi nei dati",
+            format!("{number}, {total}. Le curve restano spezzate: i buchi non si colmano."),
+        );
+    }
+    // Ciò che non viene da una cartella viene da uno ZIP.
+    if !matches!(summary.source, Source::Folder(_)) {
+        add("Aperta da archivio ZIP", "Si può consultare. Per annotare o creare una copia con scarto, prima estrai l'archivio in una cartella.".into());
+    }
+    states
+}
+
+fn unreadable_text(night: &Night, unreadable: &BTreeSet<&str>) -> String {
+    let names: Vec<&str> = unreadable.iter().copied().collect();
+    let subject = match names.split_last() {
+        Some((last, rest)) if !rest.is_empty() => {
+            format!("I file {} e {last} non si possono leggere", rest.join(", "))
+        }
+        _ => format!("Il file {} non si può leggere", names.join("")),
+    };
+    // Gli R-R di un'ora persi per intero portano con sé l'HRV.
+    let rr_lost = night
+        .lost
+        .iter()
+        .any(|l| l.chart == "hrv" && l.file.ends_with("_rr.csv"));
+    let rr = if rr_lost {
+        "; R-R e HRV di quell'ora sono non disponibili"
+    } else {
+        ""
+    };
+    format!("{subject}. Gli altri dati restano disponibili{rr}. Nessun file è stato modificato.")
+}
+
+pub fn detail(night: &Night) -> Detail {
+    let zone = &night.summary.zone;
+    let (start, end) = bounds(night);
+    let name = zone.iana_name().map(String::from);
+    let summary = &night.summary;
+    let interrupted = summary.state == State::Interrupted;
+    let count = summary.interruptions.count;
+    let total = summary.interruptions.total_ns;
+    let unreadable: BTreeSet<&str> = night
+        .unreadable
+        .iter()
+        .chain(&summary.unreadable)
+        .map(String::as_str)
+        .collect();
+    let events_lost = events_lost(night);
+    let mut states = states(night, &unreadable).into_iter();
+    let first = states.next().unwrap_or(Avviso {
+        titolo: "Completata".into(),
+        testo: String::new(),
+    });
+    let warn = interrupted || summary.state == State::WriteError || !unreadable.is_empty();
+    let beats = night.hr.iter().map(|p| p.value).sum::<f64>() / night.hr.len() as f64;
+    Detail {
+        nome: summary.name.clone(),
+        stato: match summary.state {
+            State::WriteError => "Chiusa per errore di scrittura",
+            State::Interrupted => "Interrotta",
+            _ => "Completata",
+        }
+        .into(),
+        titolo: first.titolo,
+        testo: first.testo,
+        livello: if warn { "warn" } else { "info" },
+        altri: states.collect(),
+        ultimo_dato: interrupted.then(|| {
+            format!(
+                "Ultimo dato scritto: {}. Nessuna curva, evento o annotazione dopo.",
+                hms(zone, end)
+            )
+        }),
+        durata: summary
+            .start_ns
+            .zip(summary.end_ns)
+            .filter(|_| !interrupted)
+            .map(|(start, end)| duration(end.saturating_sub(start).max(0))),
+        battito_medio: (!night.hr.is_empty()).then(|| beats.round() as u32),
+        // Con eventi illeggibili anche il conteggio è parziale.
+        interruzioni: (!events_lost).then_some(count),
+        in_totale: total.filter(|_| count > 0 && !events_lost).map(duration),
+        fascia: summary.device.clone(),
+        eventi: events(night),
+        annotazioni: night
+            .annotations
+            .iter()
+            .map(|n| Annotazione {
+                inizio: hms(zone, n.start_ns),
+                fine: n.end_ns.map(|ns| hms(zone, ns)),
+                tipo: kind(&n.kind),
+                nota: Some(n.text.clone()).filter(|text| !text.is_empty()),
+                origine: kind(&n.quality),
+            })
+            .collect(),
+        giorno: days(&zoned(zone, start), &zoned(zone, end)),
+        data: zoned(zone, start).strftime("%d/%m/%Y").to_string(),
+        inizio: hms(zone, start),
+        fine: hms(zone, end),
+        // Il fuso ricavato dallo scarto non ha un nome.
+        fuso: name.unwrap_or_else(|| format!("UTC{}", zoned(zone, start).strftime("%:z"))),
+    }
+}
+
+const MONTHS: [&str; 12] = [
+    "gennaio",
+    "febbraio",
+    "marzo",
+    "aprile",
+    "maggio",
+    "giugno",
+    "luglio",
+    "agosto",
+    "settembre",
+    "ottobre",
+    "novembre",
+    "dicembre",
+];
+
+/// "15-16 gennaio 2026", con mese e anno ripetuti solo se cambiano.
+fn days(start: &ZonedDateTime, end: &ZonedDateTime) -> String {
+    let month = |t: &ZonedDateTime| MONTHS[(t.month() - 1) as usize];
+    let full = |t: &ZonedDateTime| format!("{} {} {}", t.day(), month(t), t.year());
+    if start.date() == end.date() {
+        full(start)
+    } else if (start.year(), start.month()) == (end.year(), end.month()) {
+        format!("{}-{}", start.day(), full(end))
+    } else if start.year() == end.year() {
+        format!("{} {} - {}", start.day(), month(start), full(end))
+    } else {
+        format!("{} - {}", full(start), full(end))
+    }
+}
+
+/// Durata con le unità, come in `app.js`: "6 min 12 s", "1 h 12 min 44 s".
+fn duration(ns: i64) -> String {
+    let seconds = ns / SECOND;
+    let (hours, minutes) = (seconds / 3600, seconds / 60 % 60);
+    let mut text = format!("{} s", seconds % 60);
+    if hours > 0 || minutes > 0 {
+        text = format!("{minutes} min {text}");
+    }
+    if hours > 0 {
+        text = format!("{hours} h {text}");
+    }
+    text
+}
+
+/// L'ora del giorno, `hh:mm:ss`.
+fn hms(zone: &TimeZone, ns: i64) -> String {
+    zoned(zone, ns).strftime("%H:%M:%S").to_string()
+}
+
+pub fn chart(
+    night: &Night,
+    from_ns: i64,
+    to_ns: i64,
+    columns: usize,
+    hrv: Metric,
+    screened: bool,
+) -> Chart {
+    let grid = Grid {
+        from: from_ns,
+        to: to_ns.max(from_ns.saturating_add(1)),
+        columns: columns.clamp(100, 4000),
+    };
+    let point = |p: &Point| (p.ns, p.value, p.value, p.segment);
+    let bucket = |b: &Bucket| (b.ns, f64::from(b.min), f64::from(b.max), b.segment);
+    let hr = grid.inside(&night.hr, |p| p.ns).iter().map(point);
+    let rr = grid.inside(&night.rr, |p| p.ns).iter().map(point);
+    let ecg = grid.inside(&night.ecg, |b| b.ns).iter().map(bucket);
+    let silent = |before, ns| ns - before > 4 * SECOND;
+    let gaps = interruptions(night);
+    let mut finestre = windows(night, &grid, screened, &gaps);
+    // Il punto di una finestra sta a metà.
+    let middle = |w: &Finestra| (w.da_ms + w.a_ms) / 2 * 1_000_000;
+    let points: Vec<(i64, f64, f64, u32)> = finestre
+        .iter()
+        .filter_map(|w| {
+            let value = match hrv {
+                Metric::Rmssd => w.rmssd,
+                Metric::Sdrr => w.sdrr,
+                Metric::MeanRr => w.rr_medio,
+                Metric::Pnn50 => w.pnn50,
+            }?;
+            Some((middle(w), value, value, 0))
+        })
+        .filter(|p| (grid.from..=grid.to).contains(&p.0))
+        .collect();
+    // Tra due finestre di fila i punti distano 5 minuti, con un secondo di margine.
+    let hrv_gap = |before, ns| ns - before > 301 * SECOND || touches(&gaps, before, ns);
+    // La tabella mostra numeri interi; la curva no.
+    for w in &mut finestre {
+        for value in [&mut w.rr_medio, &mut w.sdrr, &mut w.rmssd, &mut w.pnn50] {
+            *value = value.map(f64::round);
+        }
+    }
+    Chart {
+        da_ms: grid.from / 1_000_000,
+        a_ms: grid.to / 1_000_000,
+        tacche: ticks(&night.summary.zone, grid.from, grid.to),
+        battito: grid.curve(hr, silent),
+        rr: grid.curve(rr, silent),
+        hrv: grid.curve(points.into_iter(), hrv_gap),
+        ecg: grid.curve(ecg, |before, ns| ns - before > 3 * SECOND),
+        segni: marks(night, &grid),
+        finestre,
+        nota_rr_medio: "da R-R grezzi",
+        nota_hrv: if screened {
+            "R-R filtrati (candidati). Battiti NN non verificati. Non per diagnosi."
+        } else {
+            "R-R grezzi. Battiti NN non verificati. Non per diagnosi."
+        },
+    }
+}
+
+/// Da un evento che apre al successivo che chiude.
+struct Span<'a> {
+    open: &'a EventRow,
+    /// Senza chiusura, la fine della notte; `None` se con gli eventi persi non si sa.
+    end: Option<i64>,
+}
+
+fn spans<'a>(night: &'a Night, open: &str, close: &str) -> Vec<Span<'a>> {
+    let mut spans: Vec<Span> = Vec::new();
+    let mut current = None;
+    let events_lost = events_lost(night);
+    let open_end = (!events_lost).then(|| bounds(night).1);
+    let span = |open, close: Option<&'a EventRow>| Span {
+        open,
+        end: close.map(|e| e.ns).or(open_end),
+    };
+    for event in &night.events {
+        if event.name == open {
+            // Con eventi persi la chiusura di prima può mancare: quel tratto resta un istante.
+            if events_lost {
+                spans.extend(current.take().map(|open| span(open, None)));
+            }
+            current.get_or_insert(event);
+        } else if event.name == close {
+            spans.extend(current.take().map(|open| span(open, Some(event))));
+        }
+    }
+    spans.extend(current.map(|open| span(open, None)));
+    spans
+}
+
+fn interruptions(night: &Night) -> Vec<Span<'_>> {
+    spans(night, "disconnected", "connected")
+}
+
+fn touches(spans: &[Span], from: i64, to: i64) -> bool {
+    spans
+        .iter()
+        .any(|s| s.open.ns < to && s.end.unwrap_or(s.open.ns) > from)
+}
+
+/// Le finestre che toccano l'intervallo. I valori filtrati valgono solo se usabili.
+fn windows(night: &Night, grid: &Grid, screened: bool, gaps: &[Span]) -> Vec<Finestra> {
+    let zone = &night.summary.zone;
+    night
+        .hrv
+        .iter()
+        .filter(|row| row.window_end_ns > grid.from && row.window_start_ns < grid.to)
+        .map(|row| {
+            let (from, to) = (row.window_start_ns, row.window_end_ns);
+            let [sdrr, rmssd, pnn50] = if screened {
+                [
+                    row.sdnn_candidate_ms,
+                    row.rmssd_candidate_ms,
+                    row.pnn50_candidate_pct,
+                ]
+                .map(|value| value.filter(|_| row.usable_heuristic))
+            } else {
+                [row.sdrr_ms, row.rmssd_rr_ms, row.pnn50_rr_pct]
+            };
+            let available = if screened {
+                row.usable_heuristic
+            } else {
+                [row.mean_rr_ms, sdrr, rmssd, pnn50]
+                    .iter()
+                    .any(Option::is_some)
+            };
+            let reason = if !screened {
+                ""
+            } else if touches(gaps, from, to) {
+                ": interruzione"
+            } else if !row.complete_window {
+                ": finestra incompleta"
+            } else if row.coverage_fraction.is_some_and(|c| c < 0.90) {
+                ": copertura sotto il 90 %"
+            } else if row.accepted_fraction.is_some_and(|f| f < 0.95) {
+                ": troppi R-R segnalati"
+            } else {
+                ""
+            };
+            Finestra {
+                da_ms: from / 1_000_000,
+                a_ms: to / 1_000_000,
+                ora: format!("{} - {}", hms(zone, from), hms(zone, to)),
+                rr_medio: row.mean_rr_ms,
+                sdrr,
+                rmssd,
+                pnn50,
+                copertura: row
+                    .coverage_fraction
+                    // Per difetto, col margine per 0,57 * 100 = 56,999...
+                    .map(|c| format!("{} %", (c * 100.0 + 1e-6).floor())),
+                segnalati: row.rr_count.saturating_sub(row.accepted_count),
+                valori: if available {
+                    "Disponibili".into()
+                } else {
+                    format!("Non disponibili{reason}")
+                },
+            }
+        })
+        .collect()
+}
+
+/// Ciò che tocca l'intervallo disegnato.
+fn marks(night: &Night, grid: &Grid) -> Vec<Segno> {
+    let mut marks = Vec::new();
+    let mut add = |tipo, grafico, from: i64, to: Option<i64>, testo: String| {
+        if from <= grid.to && to.unwrap_or(from) >= grid.from {
+            marks.push(Segno {
+                tipo,
+                grafico,
+                da_ms: from / 1_000_000,
+                a_ms: to.map(|ns| ns / 1_000_000),
+                testo,
+            });
+        }
+    };
+    for s in interruptions(night) {
+        add(
+            "interruzione",
+            None,
+            s.open.ns,
+            s.end,
+            "Interruzione".into(),
+        );
+    }
+    for s in spans(night, "invalid_data_start", "invalid_data_end") {
+        add(
+            "non_valido",
+            None,
+            s.open.ns,
+            s.end,
+            "Dati non validi".into(),
+        );
+    }
+    for n in &night.annotations {
+        let text = if n.text.is_empty() {
+            kind(&n.kind)
+        } else {
+            n.text.clone()
+        };
+        add("annotazione", None, n.start_ns, n.end_ns, text);
+    }
+    // I file cambiano ogni ora dall'inizio della sessione.
+    const HOUR: i64 = 3_600 * SECOND;
+    let (start, night_end) = (night.summary.start_ns.unwrap_or(0), bounds(night).1);
+    for lost in &night.lost {
+        let before = i64::try_from(lost.hour).map_or(i64::MAX, |h| h.saturating_mul(HOUR));
+        let hour = start.saturating_add(before);
+        let from = lost.kept_ns.map_or(hour, |kept| kept.max(hour));
+        let to = hour.saturating_add(HOUR).min(night_end);
+        if from < to {
+            let text = format!("Non disponibile: {}", lost.file);
+            add("non_disponibile", Some(lost.chart), from, Some(to), text);
+        }
+    }
+    marks
+}
+
+/// Il nome a video di un tipo o di un'origine delle annotazioni.
+fn kind(kind: &str) -> String {
+    match kind {
+        "manual" => "Manuale".into(),
+        other => other.into(),
+    }
+}
+
+/// L'intervallo disegnato e le colonne in cui si riduce.
+struct Grid {
+    from: i64,
+    to: i64,
+    columns: usize,
+}
+
+impl Grid {
+    /// Gli elementi dell'intervallo, da un elenco in ordine di ora.
+    fn inside<'a, T>(&self, items: &'a [T], ns: impl Fn(&T) -> i64) -> &'a [T] {
+        let start = items.partition_point(|item| ns(item) < self.from);
+        let end = items.partition_point(|item| ns(item) <= self.to);
+        &items[start..end.max(start)]
+    }
+
+    fn column(&self, ns: i64) -> i128 {
+        let span = i128::from(self.to) - i128::from(self.from);
+        let column = (i128::from(ns) - i128::from(self.from)) * self.columns as i128 / span;
+        column.min(self.columns as i128 - 1)
+    }
+
+    /// Spezza la curva dove `gap` vede un buco tra un punto e il successivo, e a ogni
+    /// cambio di collegamento. I punti di una colonna diventano il loro minimo e massimo.
+    fn curve(
+        &self,
+        points: impl Iterator<Item = (i64, f64, f64, u32)>,
+        gap: impl Fn(i64, i64) -> bool,
+    ) -> Curva {
+        let mut curve = Curva::default();
+        let mut before: Option<(i64, u32)> = None;
+        for (ns, low, high, segment) in points {
+            if before.is_none() {
+                (curve.basso, curve.alto) = (low, high);
+            }
+            (curve.basso, curve.alto) = (curve.basso.min(low), curve.alto.max(high));
+            let broken = before.is_none_or(|(at, link)| link != segment || gap(at, ns));
+            if broken {
+                curve.tratti.push(Vec::new());
+            }
+            if let Some(tratto) = curve.tratti.last_mut() {
+                let same =
+                    !broken && before.is_some_and(|(at, _)| self.column(at) == self.column(ns));
+                match tratto.last_mut() {
+                    Some(point) if same => {
+                        point[1] = point[1].min(low);
+                        point[2] = point[2].max(high);
+                    }
+                    _ => tratto.push([(ns / 1_000_000) as f64, low, high]),
+                }
+            }
+            before = Some((ns, segment));
+        }
+        curve
+    }
+}

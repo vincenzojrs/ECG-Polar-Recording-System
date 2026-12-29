@@ -16,6 +16,7 @@ uuid = { version = "1", features = ["v4"] }
 serde_json = "1"
 jiff = "1.1.1"
 tauri-plugin-dialog = "2"
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 libc = "0.2"
