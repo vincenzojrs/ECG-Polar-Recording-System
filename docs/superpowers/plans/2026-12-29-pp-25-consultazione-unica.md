@@ -41,7 +41,7 @@ In parole semplici: tutto il lavoro sulla notte passa in Consultazione e un solo
 
 ---
 
-### Tappa 1: motore, intervalli e valori al cursore
+### Task 1: motore, intervalli e valori al cursore
 
 **File:** `src/view.rs`, `src/library.rs`, `src/main.rs`; test `tests/view.rs`, `tests/library.rs`; `ui/consultazione.js` (solo le chiamate).
 
@@ -55,7 +55,7 @@ In parole semplici: tutto il lavoro sulla notte passa in Consultazione e un solo
 - [ ] Test: `finestra_corta_si_allarga_a_dieci_secondi`, `finestra_fuori_notte_rientra`, `valori_nel_buco_mancano`, `valori_nell_ora_ripetuta_sono_del_secondo_passaggio`.
 - [ ] Vederli fallire, implementare, vederli passare, commit.
 
-### Tappa 2: durate, zoom, cursore e tastiera
+### Task 2: durate, zoom, cursore e tastiera
 
 **File:** nuovi `ui/vista.js`, `ui/grafici.js`, `ui/tests/vista.test.js`; `ui/consultazione.js`, `index.html`, `style.css`.
 
@@ -80,7 +80,7 @@ test("Annulla zoom torna alla vista di prima", () => assert.deepEqual(width(undo
 - [ ] Test rossi con `node --test app/ui/tests/`, implementazione, test verdi.
 - [ ] Prova a mano sull'app con sessioni inventate: ogni riga della tabella dei gesti, poi solo tastiera. Commit.
 
-### Tappa 3: motore, medie nell'intervallo mostrato
+### Task 3: motore, medie nell'intervallo mostrato
 
 **File:** `src/view.rs`, `src/library.rs`, `src/main.rs`; test `tests/view.rs`, `tests/media_riferimento.py`.
 
@@ -95,7 +95,7 @@ Le regole di PP-13 non cambiano. `session_average` resta finché esiste Postproc
 
 - [ ] Test rossi, implementazione, test verdi, commit.
 
-### Tappa 4: medie nei grafici e riquadro HRV
+### Task 4: medie nei grafici e riquadro HRV
 
 **File:** `ui/consultazione.js`, `grafici.js`, `index.html`, `style.css`.
 
@@ -106,7 +106,7 @@ Le regole di PP-13 non cambiano. `session_average` resta finché esiste Postproc
 
 - [ ] Prova a mano: accendere, spegnere e regolare non sposta nulla. Commit.
 
-### Tappa 5: motore, tabella unica
+### Task 5: motore, tabella unica
 
 **File:** nuovo `src/log.rs`; `src/lib.rs`, `library.rs`, `main.rs`; test `tests/log.rs`.
 
@@ -120,7 +120,7 @@ Le regole di PP-13 non cambiano. `session_average` resta finché esiste Postproc
 
 - [ ] Test rossi, implementazione, test verdi, commit.
 
-### Tappa 6: tabella, annotazioni e anomalie in Consultazione
+### Task 6: tabella, annotazioni e anomalie in Consultazione
 
 **File:** nuovo `ui/registro.js`; `ui/annotazioni.js` (resta solo il modulo), `consultazione.js`, `grafici.js`, `index.html`, `style.css`. Via `ui/anomalie.js`.
 
@@ -133,7 +133,7 @@ Le regole di PP-13 non cambiano. `session_average` resta finché esiste Postproc
 
 - [ ] Prova a mano: creare, modificare, rimuovere; confermare, scartare, annullare; da tastiera. Commit.
 
-### Tappa 7: motore, pacchetto ZIP
+### Task 7: motore, pacchetto ZIP
 
 **File:** nuovo `src/package.rs`; `src/shift.rs` (la copia di un CSV scrive su un `Write`), `shift_view.rs`, `lib.rs`; test nuovo `tests/package.rs`.
 
@@ -155,7 +155,7 @@ Le regole di PP-13 non cambiano. `session_average` resta finché esiste Postproc
 
 - [ ] Test rossi, implementazione, test verdi, commit.
 
-### Tappa 8: riquadro Shift e finestra Esporta
+### Task 8: riquadro Shift e finestra Esporta
 
 **File:** nuovo `ui/esporta.js`; `ui/index.html`, `consultazione.js`, `style.css`; `src/main.rs`, `library.rs`.
 
@@ -169,7 +169,7 @@ Le regole di PP-13 non cambiano. `session_average` resta finché esiste Postproc
 - [ ] Prova a mano delle quattro finestre.
 - [ ] Un pacchetto sintetico passa `prepare` e `channels` di `engine/polar.js` di Sleep Guardian, eseguito in una cartella temporanea. Commit.
 
-### Tappa 9: pulizia e disposizione finale
+### Task 9: pulizia e disposizione finale
 
 **Via:** `ui/postprocessing.js`, `esportazione.js`, `shift.js`; `src/edf.rs`, `tests/edf.rs`, `tests/export.rs`; la copia dell'area Shift (`start_manual`, `Progress`, `shift_preview`, `shift_create`, `shift_progress`, `shift_reveal`) con i suoi test; `session_average`, `session_anomalies`, `session_anomaly_chart` se senza chiamanti. Restano `create_shifted_copy`, `Copies::start` e i loro test.
 
