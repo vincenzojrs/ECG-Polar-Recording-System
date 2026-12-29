@@ -2,6 +2,7 @@
 //! mai mentre si legge o si calcola, e non conosce la registrazione.
 
 use crate::anomalies::{find, Signal};
+use crate::edf;
 use crate::night::{note_id, Night, Note};
 use crate::session::{annotation_row, write_annotations, write_anomalies};
 use crate::sessions::{is_zip, scan, State, Summary};
@@ -37,6 +38,7 @@ pub enum Decision {
 pub struct Library(
     Mutex<Inner>,
     /* le annotazioni si scrivono una alla volta */ Mutex<()>,
+    /* e anche le esportazioni */ Mutex<()>,
 );
 
 #[derive(Default)]
@@ -46,6 +48,8 @@ struct Inner {
     path: Option<PathBuf>,
     list: Vec<(u64, Summary)>,
     night: Option<Arc<Night>>,
+    /// Il primo file dell'ultima esportazione, con la sua sessione.
+    exported: Option<(String, PathBuf)>,
     /// Numeri d'ordine di elenchi e aperture: vale solo l'ultimo comando.
     listing: u64,
     opening: u64,
@@ -384,6 +388,25 @@ impl Library {
             Ok(())
         })?;
         Ok(view::anomalies(&night, None))
+    }
+
+    /// Esporta in EDF+ la sessione `chiave` e torna i nomi dei file creati.
+    pub fn export(&self, chiave: &str, progress: &dyn Fn(u8)) -> Result<Vec<String>, String> {
+        let _one_at_a_time = self.2.lock().unwrap_or_else(|e| e.into_inner());
+        let night = self.current(chiave)?;
+        let made = edf::export(&night, progress)?;
+        let names = made.iter().filter_map(|path| path.file_name());
+        let names = names.map(|n| n.to_string_lossy().into_owned()).collect();
+        let first = made.into_iter().next();
+        self.lock().exported = first.map(|path| (chiave.into(), path));
+        Ok(names)
+    }
+
+    /// Il primo file creato per la sessione `chiave`.
+    pub fn exported_path(&self, chiave: &str) -> Option<PathBuf> {
+        let inner = self.lock();
+        let found = inner.exported.as_ref().filter(|e| e.0 == chiave);
+        found.map(|e| e.1.clone())
     }
 
     /// La sessione aperta, se è ancora quella che la pagina mostra.

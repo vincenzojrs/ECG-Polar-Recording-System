@@ -12,6 +12,7 @@ use polarpap::view::{Annotazione, Anomalie, Chart, Detail, Listing, Metric};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, RunEvent, State, WindowEvent};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
 
@@ -265,6 +266,25 @@ fn decide_anomaly(
     library.decide(&chiave, segnale, start_ns, decisione)
 }
 
+// Esportazione EDF+ della sessione aperta.
+
+/// Torna i nomi dei file creati; la percentuale arriva su `avanzamento`.
+#[tauri::command(async)]
+fn export_edf(
+    library: State<Library>,
+    chiave: String,
+    avanzamento: Channel<u8>,
+) -> Result<Vec<String>, String> {
+    library.export(&chiave, &|percent| {
+        let _ = avanzamento.send(percent);
+    })
+}
+
+#[tauri::command(async)]
+fn reveal_export(library: State<Library>, chiave: String) -> Result<(), String> {
+    show(library.exported_path(&chiave))
+}
+
 // Shift: la copia della sessione aperta.
 
 /// `None` se non c'è una sessione aperta.
@@ -395,6 +415,8 @@ fn main() {
             session_anomalies,
             session_anomaly_chart,
             decide_anomaly,
+            export_edf,
+            reveal_export,
             shift_preview,
             shift_create,
             shift_progress,

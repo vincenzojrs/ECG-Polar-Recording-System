@@ -1,6 +1,6 @@
 # PolarPAP 2.0 (in sviluppo)
 
-App Tauri che collega un Polar H10, mostra ECG, battito, contatto e batteria e registra negli stessi file di PolarPAP (`schema_version` 1). In Consultazione rilegge le sessioni registrate, da cartella o da archivio ZIP, senza modificare nessun file. In Postprocessing mostra la media mobile di battito, R-R e HRV sopra le curve originali, permette di scrivere, correggere e togliere annotazioni, propone le anomalie da confermare o scartare e segna i tratti di rumore. In Shift crea una copia di una sessione completata con l'orario corretto. PolarPAP (cartella principale della repository) resta in uso finché questa app non raggiunge la parità. Non è per diagnosi.
+App Tauri che collega un Polar H10, mostra ECG, battito, contatto e batteria e registra negli stessi file di PolarPAP (`schema_version` 1). In Consultazione rilegge le sessioni registrate, da cartella o da archivio ZIP, senza modificare nessun file. In Postprocessing mostra la media mobile di battito, R-R e HRV sopra le curve originali, permette di scrivere, correggere e togliere annotazioni, propone le anomalie da confermare o scartare, segna i tratti di rumore ed esporta ECG e annotazioni in EDF+. In Shift crea una copia di una sessione completata con l'orario corretto. PolarPAP (cartella principale della repository) resta in uso finché questa app non raggiunge la parità. Non è per diagnosi.
 
 La versione Windows si compila nei controlli automatici ma **non è provata**.
 
@@ -156,6 +156,31 @@ Le decisioni si scrivono solo per sessioni da cartella completate o chiuse per e
 
 Le scartate stanno a parte, in `anomalies.csv` (`start_unix_ns,type`), che nasce al primo scarto. Una proposta si riconosce da tipo e istante di inizio. Il rumore si scrive quando si apre lo strumento, dagli eventi `invalid_data_start` con `reason=noise` (non contatto assente, dati mancanti o segnale piatto). Inizio e fine sono quelli veri, `since_unix_ns` degli eventi di inizio e di fine (in una copia con scarto, più lo scarto); se manca, per esempio alla chiusura della sessione, o, in una copia con scarto, precede l'evento di oltre 20 s, vale l'ora dell'evento. In "Anomalie" tutti i tratti non validi, di qualunque motivo, usano questi orari: lì non si propone nulla e la mediana si interrompe. In `annotations.csv` finisce solo il rumore. `schema_version` resta 1.
 
+## Prova dell'esportazione EDF+
+
+1. Apri in Consultazione una sessione completata con almeno un'annotazione, vai in "Postprocessing" e scegli "Esportazione EDF+".
+2. "Esporta EDF+": compare la percentuale, poi "Esportazione riuscita" con i nomi dei file, che nascono accanto alla cartella della sessione. "Mostra nella cartella" li mostra. La sessione resta com'era.
+3. Esporta di nuovo: i file precedenti restano e i nuovi hanno " (2)" nel nome.
+4. Apri i file in EDFbrowser: controlla tracciato, ora di inizio e annotazioni. Con un'interruzione devono esserci due o più file.
+5. Con uno ZIP i file nascono accanto all'archivio; con una sessione interrotta lo strumento è spento.
+6. Togli il permesso di scrittura alla cartella che contiene la sessione ed esporta: "Esportazione non riuscita", nessun file nuovo, "Riprova".
+
+### Il formato
+
+- Un file EDF+C per ogni tratto continuo di ECG: `<nome sessione>.edf`, oppure `<nome>-1.edf`, `<nome>-2.edf`... Se un nome esiste già, tutta l'esportazione prende ` (2)`, ` (3)`...: nulla viene sovrascritto. Il tratto cambia quando cambia `connection_segment`, l'orario salta di oltre 100 ms o non cresce. Tra un file e l'altro non si inventa segnale.
+- Due segnali: `ECG` in `uV` (i 16 bit sono i µV registrati, senza perdita) ed `EDF Annotations`. I valori vengono dai campioni dei CSV; un file illeggibile o un valore fuori da -32768..32767 µV fa fallire l'esportazione.
+- Record di 130 campioni, con la durata calcolata dalla frequenza misurata nel tratto (1 s sotto i 1300 campioni). L'ultimo record si completa con zeri, segnati dall'annotazione `Riempimento`.
+- Intestazione senza dati personali né nome della fascia: paziente `X X X X`, registrazione `Startdate dd-MMM-yyyy X X PolarPAP`.
+- Data e ora di inizio sono **locali**, nel fuso della sessione, al secondo intero; la frazione di secondo è nel tempo del primo record. Il formato non ha un campo per il fuso. Gli orari di segnale e annotazioni si contano in secondi trascorsi da quell'inizio, anche attraverso il cambio dell'ora legale.
+- Annotazioni: tutte le righe di `annotations.csv`, con la nota o, se manca, il tipo. Ognuna sta nel file del tratto iniziato per ultimo prima di lei, con l'orario vero anche se cade in un'interruzione; un intervallo che continua si ripete nei file seguenti, dall'inizio del tratto. Il rumore c'è solo se è già scritto, cioè dopo aver aperto "Anomalie".
+
+### Con MNE
+
+Provato con `mne` 1.13.2 su file sintetici: campioni identici e annotazioni allineate al segnale. Però:
+
+- `meas_date` non ha la frazione di secondo (gli orari assoluti risultano in anticipo di meno di 1 s) e considera l'ora locale come UTC;
+- `read_raw_edf` scarta, con un avviso, le annotazioni prima o dopo il segnale del file (per esempio in un'interruzione) e taglia gli intervalli che ne escono. `mne.read_annotations` le legge tutte.
+
 ## Limiti
 
 Uguali a PolarPAP:
@@ -167,6 +192,8 @@ Uguali a PolarPAP:
 
 Solo di questa app:
 
+- Uscendo dall'app durante un'esportazione può restare un file nascosto `.<codice>.edf.tmp`, e con più tratti solo una parte dei file. La sessione non cambia.
+- Il nome dei file a video, prima di esportare, è quello previsto: quanti saranno si sa dopo aver letto l'ECG.
 - Il testo scritto nel modulo di un'annotazione e non salvato si perde uscendo dall'app, senza domande.
 - Le soglie delle anomalie non sono validate: vanno provate su notti vere.
 - Le notti registrate con PolarPAP (app Swift) non hanno rumore segnato.

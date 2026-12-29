@@ -475,7 +475,7 @@
           <button id="post-strumento-media" type="button" aria-pressed="true">Media mobile</button>
           <button id="post-strumento-annotazioni" type="button" aria-pressed="false">Annotazioni</button>
           <button id="post-strumento-anomalie" type="button" aria-pressed="false">Anomalie</button>
-          <button type="button" disabled>Esportazione EDF+</button>
+          <button id="post-strumento-esporta" type="button" aria-pressed="false">Esportazione EDF+</button>
         </div>
       </div>
 
@@ -503,12 +503,26 @@
               </dl>
               <p id="post-inizio" class="soft"></p>
               <button id="post-consultazione" type="button" class="main">Apri in Consultazione</button>
+              <button id="exp-crea" type="button" class="main" hidden>Esporta EDF+</button>
+              <p id="exp-nota" class="soft" hidden></p>
             </div>
             <div id="ann-dove" class="esiti" hidden>
               <p>Nei grafici compare la tua nota; se manca, il tipo. Salvate in annotations.csv.</p>
             </div>
             <div id="anom-dove" class="esiti" hidden>
               <p>Le scartate non ricompaiono. Nessun campione viene cancellato.</p>
+            </div>
+            <div id="exp-esiti" class="esiti" hidden>
+              <div id="exp-avanzamento" hidden>
+                <p id="exp-percentuale" class="forte"></p>
+                <progress id="exp-progresso" max="100" aria-label="Esportazione"></progress>
+              </div>
+              <div id="exp-riuscita" class="path" hidden>
+                <p class="soft">Creato</p>
+                <ul id="exp-creati" class="forte"></ul>
+                <button id="exp-mostra" type="button">Mostra nella cartella</button>
+                <p id="exp-errore" class="msg alert" role="alert" hidden></p>
+              </div>
             </div>
             <div id="post-legenda" class="esiti legenda">
               <span><span class="tratto originale" aria-hidden="true"></span>Originale</span>
@@ -564,6 +578,20 @@
                   </select>
                 </label>
               </div>
+            </section>
+          </div>
+
+          <div id="exp-fianco" class="fianco" hidden>
+            <section class="card">
+              <h2>Nome del file</h2>
+              <p id="exp-nome" class="forte path"></p>
+              <p id="exp-piu" class="soft path"></p>
+            </section>
+            <section class="card">
+              <h2>Da sapere</h2>
+              <p>Le interruzioni restano interruzioni: ogni tratto continuo è un file.</p>
+              <p>Gli orari sono locali: il formato non ha un campo per il fuso orario.</p>
+              <p>Da una copia con scarto escono gli orari spostati.</p>
             </section>
           </div>
 
@@ -624,6 +652,9 @@
             <dl><dt>Annotazioni manuali</dt><dd id="ann-manuali"></dd></dl>
             <dl><dt>Automatiche</dt><dd id="ann-automatiche"></dd></dl>
           </div>
+          <div id="exp-conteggi" class="card valori" hidden>
+            <dl><dt>Annotazioni incluse</dt><dd id="exp-incluse"></dd></dl>
+          </div>
           <div class="card valori">
             <dl><dt>Interruzioni</dt><dd id="post-interruzioni"></dd></dl>
             <dl id="post-in-totale-box" hidden><dt>In totale</dt><dd id="post-in-totale" class="forte"></dd></dl>
@@ -677,6 +708,37 @@
             <div class="chart">
               <canvas id="post-grafico-hrv" role="img" aria-label="Grafico HRV"></canvas>
               <p id="post-stato-hrv"></p>
+            </div>
+          </section>
+        </div>
+
+        <div id="exp-vista" hidden>
+          <section class="card">
+            <div class="titolo-grafico">
+              <h3>ECG (mV)</h3>
+              <p class="soft"><strong>Panoramica ridotta</strong>: non mostra con affidabilità i singoli battiti. Nel file vanno i campioni originali.</p>
+            </div>
+            <div class="chart">
+              <canvas id="exp-grafico" role="img" aria-label="Grafico ECG, mV"></canvas>
+              <p id="exp-stato-grafico"></p>
+            </div>
+          </section>
+          <section class="card">
+            <h2 id="exp-titolo-annotazioni">Annotazioni incluse</h2>
+            <p id="exp-vuoto" class="soft">Nessuna annotazione in questa sessione.</p>
+            <div id="exp-box" class="table-wrap">
+              <table class="tabella-annotazioni" aria-labelledby="exp-titolo-annotazioni">
+                <thead>
+                  <tr>
+                    <th scope="col">Inizio</th>
+                    <th scope="col">Fine</th>
+                    <th scope="col">Tipo</th>
+                    <th scope="col">Nota</th>
+                    <th scope="col">Origine</th>
+                  </tr>
+                </thead>
+                <tbody id="exp-righe"></tbody>
+              </table>
             </div>
           </section>
         </div>
@@ -921,6 +983,7 @@
   <script src="postprocessing.js"></script>
   <script src="annotazioni.js"></script>
   <script src="anomalie.js"></script>
+  <script src="esportazione.js"></script>
   <script src="shift.js"></script>
   <script src="app.js"></script>
 </body>

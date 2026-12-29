@@ -373,9 +373,23 @@ impl Night {
     /// I campioni originali in `[from, to]`, in ordine di ora, riletti dai file.
     /// Un file sparito o cambiato dopo il caricamento dà errore, mai un tratto parziale.
     pub fn ecg_samples(&self, from: i64, to: i64) -> io::Result<Vec<Point>> {
+        let mut samples = self.ecg_rows(from, to, &|_, _| {})?;
+        samples.sort_by_key(|p| p.ns);
+        Ok(samples)
+    }
+
+    /// Come `ecg_samples`, ma nell'ordine dei file. `progress` riceve i file passati e
+    /// il loro numero.
+    pub(crate) fn ecg_rows(
+        &self,
+        from: i64,
+        to: i64,
+        progress: &dyn Fn(usize, usize),
+    ) -> io::Result<Vec<Point>> {
         let source = &self.summary.source;
         let mut samples = Vec::new();
-        for file in &self.ecg_files {
+        for (done, file) in self.ecg_files.iter().enumerate() {
+            progress(done, self.ecg_files.len());
             let mut touching = file
                 .blocks
                 .iter()
@@ -403,7 +417,6 @@ impl Night {
                 return Err(invalid());
             }
         }
-        samples.sort_by_key(|p| p.ns);
         Ok(samples)
     }
 }

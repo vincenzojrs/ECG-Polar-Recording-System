@@ -1,6 +1,7 @@
 pub mod anomalies;
 pub mod arrivals;
 pub mod csv;
+pub mod edf;
 pub mod folder;
 pub mod hrv;
 pub mod library;

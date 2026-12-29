@@ -258,6 +258,8 @@ pub struct Detail {
     pub chiave: String,
     /// Perché non si può annotare; `None` se si può.
     pub non_annotabile: Option<&'static str>,
+    /// A parte: da ZIP il motivo qui sopra è un altro.
+    pub annotazioni_illeggibili: bool,
     /// Nome della cartella o dell'archivio.
     pub nome: String,
     pub giorno: String,
@@ -477,15 +479,19 @@ pub(crate) fn key(summary: &Summary) -> String {
     }
 }
 
+/// `annotations.csv` c'è ma non si legge per intero.
+pub(crate) fn notes_illegible(night: &Night) -> bool {
+    let unreadable = night.unreadable.iter().any(|f| f == "annotations.csv");
+    unreadable || night.annotations_partial
+}
+
 /// Perché le annotazioni di questa sessione non si possono scrivere.
 pub(crate) fn not_annotatable(night: &Night) -> Option<&'static str> {
-    let file = "annotations.csv";
-    let unreadable = night.unreadable.iter().any(|f| f == file);
     if !matches!(night.summary.source, Source::Folder(_)) {
         Some("Per annotare estrai prima l'archivio.")
     } else if night.summary.state == State::Interrupted {
         Some("Annotazioni non disponibili per una sessione interrotta.")
-    } else if unreadable || night.annotations_partial {
+    } else if notes_illegible(night) {
         Some("annotations.csv non si può leggere: non lo sovrascrivo.")
     } else {
         None
@@ -807,6 +813,7 @@ pub fn detail(night: &Night) -> Detail {
         eventi: events(night),
         chiave: key(summary),
         non_annotabile: not_annotatable(night),
+        annotazioni_illeggibili: notes_illegible(night),
         annotazioni: notes(night),
         giorno: days(&zoned(zone, start), &zoned(zone, end)),
         data: zoned(zone, start).strftime("%d/%m/%Y").to_string(),
@@ -1364,7 +1371,7 @@ fn marks(night: &Night, grid: &Grid) -> Vec<Segno> {
 }
 
 /// Il nome a video di un tipo di annotazione.
-fn kind(kind: &str) -> String {
+pub(crate) fn kind(kind: &str) -> String {
     match kind {
         "awakening" => "Risveglio".into(),
         "movement" => "Movimento".into(),
