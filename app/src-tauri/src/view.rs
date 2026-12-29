@@ -358,7 +358,7 @@ pub struct Evento {
 }
 
 /// La tabella degli eventi. I dettagli interni, in inglese, non si mostrano.
-fn events(night: &Night) -> Vec<Evento> {
+pub(crate) fn events(night: &Night) -> Vec<Evento> {
     // Nome e ora di apertura dell'ultimo tratto, per dire quanto è durato.
     let mut lost = None;
     let mut invalid = None;
@@ -404,14 +404,7 @@ fn events(night: &Night) -> Vec<Evento> {
                 }
                 "invalid_data_start" => {
                     let reason = reason(e);
-                    detail = match reason {
-                        "noise" => "Rumore",
-                        "no_contact" => "Contatto assente",
-                        "missing_data" => "Nessun ECG",
-                        "flat" => "Segnale piatto",
-                        _ => "",
-                    }
-                    .into();
+                    detail = invalid_reason(e).into();
                     if events_lost {
                         invalid = None;
                     }
@@ -438,6 +431,17 @@ fn events(night: &Night) -> Vec<Evento> {
             }
         })
         .collect()
+}
+
+/// Il motivo a video di un `invalid_data_start`.
+pub(crate) fn invalid_reason(event: &EventRow) -> &'static str {
+    match reason(event) {
+        "noise" => "Rumore",
+        "no_contact" => "Contatto assente",
+        "missing_data" => "Nessun ECG",
+        "flat" => "Segnale piatto",
+        _ => "",
+    }
 }
 
 /// Il motivo di un `invalid_data_start`.
@@ -599,6 +603,9 @@ pub struct Anomalia {
     pub stato: &'static str,
     /// Dove sta sul grafico, `[ms, valore]`; `None` se la regola non la propone.
     pub punto: Option<[f64; 2]>,
+    /// La fine del tratto, se c'è; la usa la tabella unica.
+    #[serde(skip)]
+    pub fine_ns: Option<i64>,
 }
 
 #[derive(Serialize)]
@@ -627,6 +634,24 @@ pub(crate) fn noted_noise(night: &Night, start: i64, end: i64) -> bool {
     })
 }
 
+/// Il rumore: quello scritto e quello degli eventi che manca nel file. Inizio, fine e
+/// origine, in ordine di ora.
+pub(crate) fn noise_tracts(night: &Night) -> Vec<(i64, Option<i64>, String)> {
+    let mut tracts: Vec<(i64, Option<i64>, String)> = night
+        .annotations
+        .iter()
+        .filter(|n| n.kind == "noise")
+        .map(|n| (n.start_ns, n.end_ns, origin(&n.quality)))
+        .collect();
+    for (start, end) in noise(night) {
+        if !noted_noise(night, start, end) {
+            tracts.push((start, Some(end), origin("automatic")));
+        }
+    }
+    tracts.sort_by_key(|t| t.0);
+    tracts
+}
+
 pub(crate) fn anomalies(night: &Night, error: Option<String>) -> Anomalie {
     let zone = &night.summary.zone;
     let confirmed = |n: &&Note| n.quality == "confirmed" && Signal::from_kind(&n.kind).is_some();
@@ -637,7 +662,8 @@ pub(crate) fn anomalies(night: &Night, error: Option<String>) -> Anomalie {
         .filter_map(|(kind, start)| Some((Signal::from_kind(kind)?, *start)))
         .collect();
     let unit = |signal| if signal == Signal::Hr { "bpm" } else { "ms" };
-    let item = |signal: Signal, start: i64, valore, mediana, punto| Anomalia {
+    let item = |signal: Signal, start: i64, end, valore, mediana, punto| Anomalia {
+        fine_ns: end,
         segnale: signal,
         inizio: start.to_string(),
         ora: hms(zone, start),
@@ -657,13 +683,14 @@ pub(crate) fn anomalies(night: &Night, error: Option<String>) -> Anomalie {
             Some((valore, mediana)) => (Some(valore.into()), Some(mediana.into())),
             None => (Some(note.text.clone()).filter(|t| !t.is_empty()), None),
         };
-        item(signal, start, valore, mediana, None)
+        item(signal, start, note.end_ns, valore, mediana, None)
     };
     let (mut proposte, mut scartate) = (Vec::new(), Vec::new());
     for p in find(night) {
         let text = |v: f64| Some(format!("{} {}", v.round(), unit(p.signal)));
         let point = Some([(p.at_ns / 1_000_000) as f64, p.value]);
-        let mut found = item(p.signal, p.start_ns, text(p.value), text(p.median), point);
+        let (value, median) = (text(p.value), text(p.median));
+        let mut found = item(p.signal, p.start_ns, p.end_ns, value, median, point);
         let same = |n: &&Note| n.kind == p.signal.kind() && n.start_ns == p.start_ns;
         let kept = confirmed.iter().position(same);
         let gone = discarded.iter().position(|&d| d == (p.signal, p.start_ns));
@@ -690,7 +717,7 @@ pub(crate) fn anomalies(night: &Night, error: Option<String>) -> Anomalie {
         }
     }
     for (signal, start) in discarded {
-        let mut found = item(signal, start, None, None, None);
+        let mut found = item(signal, start, None, None, None, None);
         found.stato = "Scartata";
         scartate.push(found);
     }
@@ -698,18 +725,7 @@ pub(crate) fn anomalies(night: &Night, error: Option<String>) -> Anomalie {
         list.sort_by_key(|a| a.inizio.parse::<i64>().unwrap_or_default());
     }
 
-    let mut tracts: Vec<(i64, Option<i64>, String)> = night
-        .annotations
-        .iter()
-        .filter(|n| n.kind == "noise")
-        .map(|n| (n.start_ns, n.end_ns, origin(&n.quality)))
-        .collect();
-    for (start, end) in noise(night) {
-        if !noted_noise(night, start, end) {
-            tracts.push((start, Some(end), origin("automatic")));
-        }
-    }
-    tracts.sort_by_key(|t| t.0);
+    let tracts = noise_tracts(night);
     let lasts = |t: &(i64, Option<i64>, String)| t.1.map(|end| end.saturating_sub(t.0).max(0));
     let total: i64 = tracts.iter().filter_map(lasts).sum();
     let rumore: Vec<Rumore> = tracts
@@ -1255,7 +1271,7 @@ pub(crate) struct Span<'a> {
     pub(crate) from: i64,
     /// Senza chiusura, la fine della notte; `None` se con gli eventi persi non si sa.
     pub(crate) end: Option<i64>,
-    close: Option<&'a EventRow>,
+    pub(crate) close: Option<&'a EventRow>,
 }
 
 impl Span<'_> {

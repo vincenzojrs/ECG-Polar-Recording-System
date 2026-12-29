@@ -6,6 +6,7 @@ mod ble;
 use ble::{App, Snapshot};
 use polarpap::anomalies::Signal;
 use polarpap::library::{Decision, Library};
+use polarpap::log::Voce;
 use polarpap::shift::Progress;
 use polarpap::shift_view::{self, Anteprima};
 use polarpap::view::{Annotazione, Anomalie, Averages, Chart, Detail, Listing, Metric, Values};
@@ -258,6 +259,11 @@ fn session_anomalies(library: State<Library>, chiave: String) -> Result<Anomalie
 }
 
 #[tauri::command(async)]
+fn session_log(library: State<Library>, chiave: String) -> Result<Vec<Voce>, String> {
+    library.log(&chiave)
+}
+
+#[tauri::command(async)]
 fn session_anomaly_chart(
     library: State<Library>,
     segnale: Signal,
@@ -427,6 +433,7 @@ fn main() {
             save_session_annotation,
             remove_session_annotation,
             session_anomalies,
+            session_log,
             session_anomaly_chart,
             decide_anomaly,
             export_edf,

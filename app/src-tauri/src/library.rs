@@ -3,6 +3,7 @@
 
 use crate::anomalies::{find, Signal};
 use crate::edf;
+use crate::log::{self, Voce};
 use crate::night::{note_id, Night, Note};
 use crate::session::{annotation_row, write_annotations, write_anomalies};
 use crate::sessions::{is_zip, scan, State, Summary};
@@ -346,6 +347,15 @@ impl Library {
             }
         }
         Ok(view::anomalies(&night, error))
+    }
+
+    /// La tabella unica della sessione `chiave`.
+    /// Prima scrive il rumore che manca, come `anomalies`.
+    pub fn log(&self, chiave: &str) -> Result<Vec<Voce>, String> {
+        if self.current(chiave)?.summary.state != State::Interrupted {
+            self.anomalies(chiave)?;
+        }
+        Ok(log::rows(&*self.current(chiave)?))
     }
 
     /// Conferma, scarta o rimette da decidere la proposta di `signal` che inizia a
