@@ -43,6 +43,8 @@ Prima di iniziare chiudi PolarPAP e le altre app che usano la fascia. Indossa la
 9. Staccala di nuovo e aspetta 16 minuti: la sessione si chiude da sola, compare "Registrazione chiusa automaticamente", l'app non si ricollega e il Mac può andare in stop.
 10. In `000_events.csv` (o nel file dell'ora corrispondente) devono esserci `invalid_data_start`, `invalid_data_end` e `auto_stop`.
 
+11. Negli "Eventi recenti" e, dopo lo stop, in Consultazione ogni riga ha un nome e, dove serve, un motivo in italiano: nessun "Avviso tecnico". Allontanandoti compare il collegamento perso con il motivo (per esempio "La fascia si è disconnessa"); spegnendo il Bluetooth segue "Stato del Bluetooth", "Spento". In `000_events.csv` il `detail` di `disconnected` è in inglese (per esempio `The strap disconnected`).
+
 ## Prova della cartella e del conteggio
 
 1. Scegli la cartella, chiudi l'app e riaprila: la cartella è la stessa.
@@ -144,7 +146,7 @@ Le scartate stanno a parte, in `anomalies.csv` (`start_unix_ns,type`), che nasce
 
 ## Prova di Shift ed Esporta
 
-1. In una sessione completata apri "Shift": lo scarto è zero. Scrivi verso, ore, minuti e secondi: cambiano "Nuovo inizio" e "Nuova fine". Un valore vuoto, negativo, con decimali, o minuti e secondi oltre 59 danno "Scarto non valido". Lo Shift non crea nulla: vale quando si esporta. Aprendo un'altra sessione riparte da zero.
+1. In una sessione completata apri "Shift": lo scarto è zero. Scrivi verso, ore, minuti e secondi: cambia la colonna "Con lo scarto" di "Inizio" e "Fine", accanto a "Originale", con data e ora. Con "-" e uno scarto che passa la mezzanotte cambia anche il giorno. Un valore vuoto, negativo, con decimali, o minuti e secondi oltre 59 danno "Scarto non valido". Lo Shift non crea nulla: vale quando si esporta. Aprendo un'altra sessione riparte da zero.
 2. Accendi almeno una media e premi "Esporta": controlla le voci "Segnali originali" (sempre inclusi), "Annotazioni e anomalie" (con quante anomalie restano fuori) e "Medie mobili", la riga "Orari" e il nome `AAAA-MM-GG_hhmmss_export.zip`.
 3. "Esporta": compare la percentuale, poi "Esportazione riuscita". "Mostra nella cartella" mostra il file, accanto alla cartella della sessione. La sessione resta com'era.
 4. Esporta di nuovo: il primo file resta e il secondo prende `-2`.

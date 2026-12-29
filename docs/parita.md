@@ -2,7 +2,7 @@
 
 ## In parole semplici
 
-La nuova app (PolarPAP 2.0) copre le funzioni principali di PolarPAP. Prima di passare vanno corrette due differenze ([PP-26](https://github.com/vincenzojrs/ECG-Polar-Recording-System/issues/57)), registrata una notte vera e provati copia e incolla. Il passaggio lo decide il proprietario.
+La nuova app (PolarPAP 2.0) copre le funzioni principali di PolarPAP. Prima di passare vanno registrata una notte vera e provati copia e incolla. Il passaggio lo decide il proprietario.
 
 Il confronto è stato fatto il 2026-12-29 leggendo il codice delle due app (`Sources/` e `app/`), non usandole con la fascia. "Coperta" vuol dire che la funzione c'è nel codice della nuova app, non che sia stata provata in una notte vera.
 
@@ -17,7 +17,7 @@ Il confronto è stato fatto il 2026-12-29 leggendo il codice delle due app (`Sou
 | Avvio e stop, durata trascorsa, scelta della cartella | Coperta |
 | File `schema_version` 1: ECG, battito, R-R, HRV, eventi, orologio | Coperta. Il confronto automatico con i file prodotti dal codice Swift passa |
 | Mac tenuto sveglio, conferma in uscita a registrazione in corso | Coperta |
-| Eventi recenti | Solo dall'avvio della registrazione, per scelta (PP-23). Coperta in parte, da correggere ([PP-26](https://github.com/vincenzojrs/ECG-Polar-Recording-System/issues/57)) |
+| Eventi recenti | Coperta. Partono dall'avvio della registrazione, per scelta (PP-23) |
 | Accesso alla cartella dal Finder | Coperta, con "Mostra nella cartella" |
 
 ## Consultazione
@@ -31,14 +31,14 @@ Il confronto è stato fatto il 2026-12-29 leggendo il codice delle due app (`Sou
 | Zoom trascinando, durate fisse, avanti e indietro, ritorno alla notte intera | Diversa per scelta (PP-25): vista minima di 10 secondi, in PolarPAP di 1 secondo. Il cursore di posizione e il menu del tasto destro sono sostituiti da Maiusc e trascinamento, "Annulla zoom" ed Esc |
 | Campioni ECG originali fino a 30 secondi | Coperta |
 | Finestre HRV con copertura e R-R segnalati | Coperta. I quattro valori in evidenza sono sostituiti dalla tabella e dal cursore |
-| Eventi della sessione | Coperta in parte, da correggere ([PP-26](https://github.com/vincenzojrs/ECG-Polar-Recording-System/issues/57)) |
+| Eventi della sessione | Coperta |
 
 ## Orario
 
 | Funzione di PolarPAP | PolarPAP 2.0 |
 |---|---|
 | Copia con orario spostato di una sessione salvata | Diversa per scelta (PP-25): "Esporta" crea un pacchetto ZIP con lo scarto applicato, non una cartella |
-| Anteprima di inizio e fine | Coperta in parte, da correggere ([PP-26](https://github.com/vincenzojrs/ECG-Polar-Recording-System/issues/57)) |
+| Anteprima di inizio e fine | Coperta |
 | Filtro facoltativo degli R-R che tornano indietro | Coperta, nel riquadro "Shift"; si applica con "Esporta" |
 | Originale invariato | Coperta |
 
@@ -60,18 +60,17 @@ Decise il 2026-12-29.
 | Ora di fine nella testata della sessione | Evento "Fine" |
 | Opzione di riga di comando `--hardware-test` | La prova con la fascia descritta in `app/README.md` |
 
-## Da correggere prima del passaggio
+## Corrette prima del passaggio
 
-Decise il 2026-12-29, in [PP-26](https://github.com/vincenzojrs/ECG-Polar-Recording-System/issues/57).
+In [PP-26](https://github.com/vincenzojrs/ECG-Polar-Recording-System/issues/57).
 
 1. **Eventi tecnici**
-   In parole semplici: quando qualcosa va storto, la nuova app spesso non dice che cosa.
-   Firmware, stato del Bluetooth, errori Bluetooth, ECG o battito mancanti, riconnessione richiesta, salti dell'orologio della fascia, R-R arrivati tardi, cambio dell'ora del Mac e riallineamento degli R-R compaiono come "Avviso tecnico", senza dettaglio. Nei file della sessione restano.
-   Il motivo di una disconnessione non compare tra gli eventi e non resta nei file: la nuova app scrive sempre `Disconnected`, PolarPAP scrive il motivo dato da macOS quando c'è. Deciso il 2026-12-29: la nuova app scriverà il motivo come PolarPAP.
+   In parole semplici: quando qualcosa va storto, la nuova app dice che cosa.
+   Ogni evento tecnico ha un nome e un dettaglio in italiano, nella Registrazione e in Consultazione. La libreria Bluetooth non passa all'app il motivo dato da macOS: nel `detail` di `disconnected` la nuova app scrive, in inglese, il motivo che conosce (per esempio collegamento perso, dati fermi, comando senza risposta, Bluetooth spento) e lo mostra tra gli eventi. Un testo diverso, come il motivo di macOS in una notte registrata con PolarPAP, si vede com'è scritto. Su Mac, spegnendo il Bluetooth, la riga `disconnected` dice che la fascia si è disconnessa; il Bluetooth spento compare nella riga `bluetooth_state` successiva. Colonne e `schema_version` non cambiano; le sessioni già registrate restano come sono.
 
 2. **Anteprima dello Shift**
-   In parole semplici: si vede la nuova ora ma non il giorno.
-   PolarPAP mostra data e ora, originali e spostate, affiancate. La nuova app mostra solo l'ora di "Nuovo inizio" e "Nuova fine": uno scarto che passa la mezzanotte non si nota.
+   In parole semplici: si vedono il giorno e l'ora, prima e dopo lo scarto.
+   Il riquadro mostra inizio e fine, originali e con lo scarto, come data e ora.
 
 ## Da provare prima del passaggio
 
