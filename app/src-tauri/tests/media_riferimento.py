@@ -70,5 +70,25 @@ def windows(data):
     return out
 
 
+def reduce(tracts, data):
+    """Per il disegno: di ogni colonna la prima ora, il minimo e il massimo."""
+    first, last = data["inizio"] // 1_000_000, data["fine"] // 1_000_000
+    columns = data["colonne"]
+    out = []
+    for tract in tracts:
+        groups = {}
+        for ms, mean in tract:
+            column = min((ms - first) * columns // (last - first), columns - 1)
+            groups.setdefault(column, []).append((ms, mean))
+        out.append(
+            [
+                [g[0][0], min(m for _, m in g), max(m for _, m in g)]
+                for g in groups.values()
+            ]
+        )
+    return out
+
+
 data = json.load(sys.stdin)
-json.dump(windows(data) if "finestre" in data else points(data), sys.stdout)
+result = windows(data) if "finestre" in data else points(data)
+json.dump(reduce(result, data) if "colonne" in data else result, sys.stdout)

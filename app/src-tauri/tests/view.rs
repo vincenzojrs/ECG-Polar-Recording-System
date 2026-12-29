@@ -1003,8 +1003,9 @@ fn hrv_sotto_i_cinque_minuti_una_linea_per_finestra() {
     assert!(lines(700, 710).is_empty());
 }
 
-/// I tratti `[ms, media]` calcolati da `media_riferimento.py`.
-fn reference(input: serde_json::Value) -> Vec<Vec<(f64, f64)>> {
+/// I tratti calcolati da `media_riferimento.py`: `[ms, media]`, o con "colonne"
+/// `[ms, minimo, massimo]`.
+fn reference<T: serde::de::DeserializeOwned>(input: serde_json::Value) -> Vec<Vec<T>> {
     let mut child = Command::new("python3")
         .arg(concat!(
             env!("CARGO_MANIFEST_DIR"),
@@ -1197,4 +1198,57 @@ fn media_dell_hrv_su_una_notte_piu_corta_di_una_finestra() {
         .media
         .unwrap();
     assert!(media.hrv.tratti.is_empty());
+}
+
+#[test]
+fn la_media_si_calcola_sui_dati_completi_e_poi_si_riduce() {
+    let night = broken_night();
+    let (start, end) = bounds(&night);
+    let invalid: Vec<_> = night.events.chunks(2).map(|p| [p[0].ns, p[1].ns]).collect();
+    let media = average(&night, 100, Metric::Rmssd, true, 30, 3)
+        .media
+        .unwrap();
+    for (curve, points) in [(&media.battito, &night.hr), (&media.rr, &night.rr)] {
+        let points: Vec<_> = points
+            .iter()
+            .map(|p| serde_json::json!([p.ns, p.value, p.segment]))
+            .collect();
+        let expected: Vec<Vec<[f64; 3]>> = reference(serde_json::json!({
+            "punti": points,
+            "non_validi": invalid,
+            "meta_ns": 15 * SECOND,
+            "inizio": start,
+            "fine": end,
+            "colonne": 100,
+        }));
+        let lengths: Vec<usize> = curve.tratti.iter().map(Vec::len).collect();
+        let wanted: Vec<usize> = expected.iter().map(Vec::len).collect();
+        assert_eq!(lengths, wanted);
+        for (got, want) in curve.tratti.iter().flatten().zip(expected.iter().flatten()) {
+            assert!(
+                got.iter().zip(want).all(|(a, b)| (a - b).abs() < 1e-9),
+                "{got:?} {want:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn con_eventi_persi_un_tratto_non_valido_toglie_solo_l_istante_d_inizio() {
+    let mut night = evening();
+    let start = night.summary.start_ns.unwrap();
+    night.unreadable = vec!["001_events.csv".into()];
+    night.hr = (0..5)
+        .map(|i| point(&night, i, 60.0 + i as f64, 1))
+        .collect();
+    night.events = vec![event(
+        start + 2 * SECOND,
+        "invalid_data_start",
+        "reason=noise",
+    )];
+    let media = average(&night, 4000, Metric::Rmssd, true, 60, 3)
+        .media
+        .unwrap();
+    // A 4000 colonne su una notte intera i punti vicini si uniscono: resta il primo.
+    assert_eq!(values(&media.battito), [vec![60.5], vec![63.5]]);
 }
