@@ -58,12 +58,12 @@ fn righe_in_ordine_di_tempo() {
     let temp = TempDir::new();
     let folder = session(&temp.0, 1200, |w| {
         w.event(at(0), "recording_started", "").unwrap();
-        w.event(at(100), "disconnected", "test").unwrap();
+        w.event(at(100), "disconnected", "Disconnected").unwrap();
         w.event(at(250), "connected", "").unwrap();
         w.event(at(400), "invalid_data_start", "reason=no_contact")
             .unwrap();
         w.event(at(460), "invalid_data_end", "").unwrap();
-        w.event(at(1100), "disconnected", "test").unwrap();
+        w.event(at(1100), "disconnected", "").unwrap();
         w.event(at(1200), "recording_stopped", "").unwrap();
     });
     let (library, key) = open(&folder);
@@ -119,6 +119,36 @@ fn righe_in_ordine_di_tempo() {
 }
 
 /// L'ora a video dell'istante a `second` secondi.
+#[test]
+fn l_interruzione_dice_il_motivo() {
+    let temp = TempDir::new();
+    let folder = session(&temp.0, 1200, |w| {
+        w.event(at(100), "disconnected", "The strap disconnected")
+            .unwrap();
+        w.event(at(250), "connected", "").unwrap();
+        // Un motivo di macOS finisce già con il punto.
+        w.event(at(1100), "disconnected", "Synthetic system reason.")
+            .unwrap();
+    });
+    let (library, key) = open(&folder);
+    let rows = library.log(&key).unwrap().voci;
+    assert_eq!(
+        texts(&rows),
+        [
+            (
+                100,
+                "Interruzione",
+                "La fascia si è disconnessa. 2 min 30 s, fascia ricollegata da sola"
+            ),
+            (
+                1100,
+                "Interruzione",
+                "Synthetic system reason. Fascia non ricollegata"
+            ),
+        ]
+    );
+}
+
 fn clock(library: &Library, second: i64) -> String {
     let value = library.values(ms(second), Metric::Rmssd, true, false);
     value.unwrap().ora

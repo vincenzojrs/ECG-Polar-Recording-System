@@ -1,6 +1,7 @@
 pub mod anomalies;
 pub mod arrivals;
 pub mod csv;
+pub mod event_text;
 pub mod extract;
 pub mod folder;
 pub mod hrv;

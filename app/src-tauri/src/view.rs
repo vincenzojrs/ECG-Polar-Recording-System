@@ -1,6 +1,7 @@
 //! Ciò che la pagina disegna di una notte: intervalli, curve ridotte, tabelle e testi.
 
 use crate::anomalies::{find, Signal};
+use crate::event_text;
 use crate::night::{Bucket, EventRow, Night, Note, Point};
 use crate::sessions::{State, Summary};
 use crate::source::Source;
@@ -357,7 +358,7 @@ pub struct Evento {
     pub dettaglio: String,
 }
 
-/// La tabella degli eventi. I dettagli interni, in inglese, non si mostrano.
+/// La tabella degli eventi.
 pub(crate) fn events(night: &Night) -> Vec<Evento> {
     // Nome e ora di apertura dell'ultimo tratto, per dire quanto è durato.
     let mut lost = None;
@@ -422,7 +423,13 @@ pub(crate) fn events(night: &Night) -> Vec<Evento> {
                     "Segnale valido"
                 }
                 "write_error" => "Errore di scrittura",
-                _ => "Avviso tecnico",
+                other => match event_text::technical(other, &e.detail) {
+                    Some((title, shown)) => {
+                        detail = shown;
+                        title
+                    }
+                    None => "Avviso tecnico",
+                },
             };
             Evento {
                 ora: hms(&night.summary.zone, e.ns),
@@ -959,6 +966,11 @@ pub(crate) fn duration(ns: i64) -> String {
         text = format!("{hours} h {text}");
     }
     text
+}
+
+/// Data e ora, `gg/mm/aaaa hh:mm:ss`.
+pub(crate) fn date_time(zone: &TimeZone, ns: i64) -> String {
+    zoned(zone, ns).strftime("%d/%m/%Y %H:%M:%S").to_string()
 }
 
 /// L'ora del giorno, `hh:mm:ss`.

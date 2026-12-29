@@ -317,10 +317,13 @@
               </fieldset>
               <p class="soft">+ : l'orologio del PAP è avanti rispetto al computer, la copia si sposta in avanti</p>
               <p id="sh-errore" class="msg alert" role="alert" hidden>Scarto non valido: scrivi numeri interi senza segno, con minuti e secondi da 0 a 59.</p>
-              <dl class="dati">
-                <div><dt>Nuovo inizio</dt><dd id="sh-inizio"></dd></div>
-                <div><dt>Nuova fine</dt><dd id="sh-fine"></dd></div>
-              </dl>
+              <table aria-labelledby="sh-titolo">
+                <thead><tr><td></td><th scope="col">Originale</th><th scope="col">Con lo scarto</th></tr></thead>
+                <tbody>
+                  <tr><th scope="row">Inizio</th><td id="sh-inizio-originale"></td><td id="sh-inizio"></td></tr>
+                  <tr><th scope="row">Fine</th><td id="sh-fine-originale"></td><td id="sh-fine"></td></tr>
+                </tbody>
+              </table>
               <div id="sh-somma" class="msg warn" role="status" hidden>
                 <strong>Scarto già applicato</strong>
                 <p id="sh-somma-testo"></p>

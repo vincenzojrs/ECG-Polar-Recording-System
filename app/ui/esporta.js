@@ -45,7 +45,7 @@
     text($(id), content ?? "non disponibile");
   }
 
-  // Il riquadro: nuovo inizio e fine con lo scarto scritto, o perché non c'è Shift.
+  // Il riquadro: inizio e fine, originali e con lo scarto scritto, o perché non c'è Shift.
   async function renderShift() {
     const order = ++asked;
     $("cons-shift").hidden = !detail;
@@ -68,6 +68,8 @@
     }
     const found = await invoke("shift_offset", { scartoS: offset });
     if (order !== asked || !found) return;
+    value("sh-inizio-originale", found.inizio);
+    value("sh-fine-originale", found.fine);
     value("sh-inizio", found.nuovo_inizio);
     value("sh-fine", found.nuova_fine);
     $("sh-somma").hidden = !found.gia_applicato;

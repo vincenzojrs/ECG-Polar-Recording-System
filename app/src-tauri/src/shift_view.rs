@@ -2,7 +2,7 @@
 
 use crate::package;
 use crate::sessions::{State, Summary};
-use crate::view::{duration, hms};
+use crate::view::{date_time, duration};
 use jiff::tz::TimeZone;
 use jiff::Timestamp;
 use serde::Serialize;
@@ -14,6 +14,8 @@ const SECOND: i64 = 1_000_000_000;
 /// Che cosa diventa la sessione con uno scarto di `offset_s`; `None` è "non disponibile".
 #[derive(Debug, Serialize)]
 pub struct OffsetPreview {
+    pub inizio: Option<String>,
+    pub fine: Option<String>,
     pub nuovo_inizio: Option<String>,
     pub nuova_fine: Option<String>,
     /// Lo scarto scritto nella sessione, se è già una copia, e la somma con il nuovo.
@@ -29,15 +31,16 @@ pub fn offset_preview(summary: &Summary, offset_s: i64) -> OffsetPreview {
 
 pub fn offset_preview_in(zone: &TimeZone, summary: &Summary, offset_s: i64) -> OffsetPreview {
     let offset = offset_s.saturating_mul(SECOND);
-    let moved = |ns: Option<i64>| Some(hms(zone, ns?.checked_add(offset)?));
+    let moved = |ns: Option<i64>, by: i64| Some(date_time(zone, ns?.checked_add(by)?));
+    let end = summary
+        .end_ns
+        .filter(|_| summary.state != State::Interrupted);
     let previous = applied(summary);
     OffsetPreview {
-        nuovo_inizio: moved(summary.start_ns),
-        nuova_fine: moved(
-            summary
-                .end_ns
-                .filter(|_| summary.state != State::Interrupted),
-        ),
+        inizio: moved(summary.start_ns, 0),
+        fine: moved(end, 0),
+        nuovo_inizio: moved(summary.start_ns, offset),
+        nuova_fine: moved(end, offset),
         gia_applicato: previous.map(signed),
         in_totale: previous.map(|p| signed(p.saturating_add(offset))),
         pacchetto: summary
