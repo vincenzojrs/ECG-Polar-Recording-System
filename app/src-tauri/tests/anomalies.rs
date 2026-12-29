@@ -679,7 +679,7 @@ fn campioni_identici_byte_per_byte() {
         w.event(
             at(700),
             "invalid_data_start",
-            "reason=noise; since_unix_ns=0",
+            &format!("reason=noise; since_unix_ns={}", at(695)),
         )
         .unwrap();
         w.event(at(800), "invalid_data_end", "").unwrap();
@@ -711,7 +711,7 @@ fn grafico_con_mediana_rumore_e_solo_rr_accettati() {
         w.event(
             at(400),
             "invalid_data_start",
-            "reason=noise; since_unix_ns=0",
+            &format!("reason=noise; since_unix_ns={}", at(395)),
         )
         .unwrap();
         w.event(at(500), "invalid_data_end", "").unwrap();
@@ -903,4 +903,27 @@ fn ogni_dato_non_valido_vale_agli_orari_veri() {
         let ms = |second| at(second) / 1_000_000;
         assert_eq!(marks, [(ms(395), Some(ms(495)), "Dati non validi")]);
     }
+}
+
+#[test]
+fn in_un_originale_l_inizio_vero_vale_anche_dopo_una_lunga_sospensione() {
+    let temp = TempDir::new();
+    let folder = session(&temp.0, 700, |w| {
+        // Il disturbo a 396 sta nel tratto, scritto solo al risveglio.
+        beats(w, 700, &[(396, 100.0), (600, 90.0)]);
+        let detail = format!("reason=missing_data; since_unix_ns={}", at(395));
+        w.event(at(500), "invalid_data_start", &detail).unwrap();
+        let detail = format!("since_unix_ns={}", at(499));
+        w.event(at(505), "invalid_data_end", &detail).unwrap();
+    });
+    assert_eq!(
+        find(&load(&folder)),
+        [proposal(Signal::Hr, at(600), None, 90.0, 60.0)]
+    );
+    let (library, detail) = open(&folder);
+    library.anomalies(&detail.chiave).unwrap();
+    let chart = library.anomaly_chart(Signal::Hr, 600).unwrap();
+    let marks: Vec<_> = chart.segni.iter().map(|s| (s.da_ms, s.a_ms)).collect();
+    let ms = |second| at(second) / 1_000_000;
+    assert_eq!(marks, [(ms(395), Some(ms(499)))]);
 }

@@ -1216,15 +1216,19 @@ fn touches(spans: &[Span], from: i64, to: i64) -> bool {
 const LATE_NS: i64 = 20 * SECOND;
 
 /// L'istante vero di un evento di qualità, `since_unix_ns`, spostato come la copia, che
-/// non lo riscrive. Se manca, o non sta poco prima dell'evento, vale l'ora dell'evento:
-/// succede in una copia di una copia, dove lo scarto di prima non si sa più.
+/// non lo riscrive. Se manca, o segue l'evento, vale l'ora dell'evento. In una copia anche
+/// se lo precede di troppo: succede in una copia di una copia, dove lo scarto di prima
+/// non si sa più. In un originale è esatto, anche dopo una lunga sospensione.
 fn since(night: &Night, event: &EventRow) -> i64 {
     let mut fields = event.detail.split(';').map(str::trim);
     let written = fields.find_map(|f| f.strip_prefix("since_unix_ns="));
     written
         .and_then(|text| text.parse::<i64>().ok())
         .and_then(|ns| ns.checked_add(night.summary.shift_ns))
-        .filter(|&ns| ns <= event.ns && event.ns.saturating_sub(ns) <= LATE_NS)
+        .filter(|&ns| {
+            let late = event.ns.saturating_sub(ns);
+            ns <= event.ns && (night.summary.shift_ns == 0 || late <= LATE_NS)
+        })
         .unwrap_or(event.ns)
 }
 

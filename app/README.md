@@ -154,7 +154,7 @@ Le decisioni si scrivono solo per sessioni da cartella completate o chiuse per e
 | Anomalia confermata | `anomaly_hr`, `anomaly_rr`, `anomaly_rmssd` | esclusa; vuota per un solo valore; per l'HRV la fine della finestra | es. `72 bpm, mediana 60 bpm` | `confirmed` |
 | Rumore | `noise` | fine del tratto | vuoto | `automatic` |
 
-Le scartate stanno a parte, in `anomalies.csv` (`start_unix_ns,type`), che nasce al primo scarto. Una proposta si riconosce da tipo e istante di inizio. Il rumore si scrive quando si apre lo strumento, dagli eventi `invalid_data_start` con `reason=noise` (non contatto assente, dati mancanti o segnale piatto). Inizio e fine sono quelli veri, `since_unix_ns` degli eventi di inizio e di fine (in una copia con scarto, più lo scarto); se manca, per esempio alla chiusura della sessione, o precede l'evento di oltre 20 s, vale l'ora dell'evento. In "Anomalie" tutti i tratti non validi, di qualunque motivo, usano questi orari: lì non si propone nulla e la mediana si interrompe. In `annotations.csv` finisce solo il rumore. `schema_version` resta 1.
+Le scartate stanno a parte, in `anomalies.csv` (`start_unix_ns,type`), che nasce al primo scarto. Una proposta si riconosce da tipo e istante di inizio. Il rumore si scrive quando si apre lo strumento, dagli eventi `invalid_data_start` con `reason=noise` (non contatto assente, dati mancanti o segnale piatto). Inizio e fine sono quelli veri, `since_unix_ns` degli eventi di inizio e di fine (in una copia con scarto, più lo scarto); se manca, per esempio alla chiusura della sessione, o, in una copia con scarto, precede l'evento di oltre 20 s, vale l'ora dell'evento. In "Anomalie" tutti i tratti non validi, di qualunque motivo, usano questi orari: lì non si propone nulla e la mediana si interrompe. In `annotations.csv` finisce solo il rumore. `schema_version` resta 1.
 
 ## Limiti
 
@@ -174,7 +174,7 @@ Solo di questa app:
 - Se mancano dati di battito, R-R o HRV, o si sono persi eventi, "Anomalie" non dà il conteggio di quelle da decidere: le proposte possono mancare. Le confermate, lette da `annotations.csv`, restano contate. Con eventi persi non si sa nemmeno quanto rumore c'è.
 - In una copia di una copia con scarto, per il rumore non ancora scritto valgono le ore degli eventi, circa 5 s dopo il tratto reale: lo scarto della prima copia non si sa più. Se quello scarto è sotto i 20 s, gli orari possono risultare sbagliati di altrettanto.
 - I grafici di Consultazione e la media mobile mostrano i tratti non validi alle ore degli eventi: differiscono di circa 5 s da quelli di "Anomalie".
-- Se il Mac va in sospensione, il tratto senza dati è scritto al risveglio: oltre i 20 s, anche "Anomalie" lo fa cominciare da lì.
+- Solo nelle copie con scarto: se un evento è scritto oltre 20 s dopo l'istante che descrive (il Mac in sospensione, che lo scrive al risveglio, o pacchetti della fascia molto radi), anche "Anomalie" usa l'ora dell'evento.
 - Una copia con scarto fatta dall'app Swift non porta `anomalies.csv`: lì le scartate ricomparirebbero.
 - Sulle anomalie non si decide se `annotations.csv` o `anomalies.csv` sono illeggibili o cambiati sul disco dopo l'apertura.
 - L'app non scrive `annotations.csv` se è illeggibile (anche per una riga finale incompleta o un'intestazione diversa) o se è cambiato sul disco dopo l'apertura: in questo caso va riaperta la sessione.
