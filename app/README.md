@@ -15,7 +15,7 @@ open "src-tauri/target/release/bundle/macos/PolarPAP 2.0.app"
 
 L'app va avviata dal pacchetto `.app`: contiene la descrizione dell'uso del Bluetooth che macOS richiede. La firma è locale ("ad hoc"), quindi dopo una nuova compilazione macOS può chiedere di nuovo il permesso.
 
-Test, da `app/src-tauri/`: `cargo test --locked` (serve anche `python3`). Il confronto usa i file di `Tests/golden/expected/`, prodotti dal codice dell'app Swift: si verificano con `./Tests/golden.command` (dalla cartella principale) e si aggiornano con `--write`. La logica dello zoom si prova dalla cartella principale con `node --test app/ui-tests/*.test.js` (la CI non lo esegue).
+Test, da `app/src-tauri/`: `cargo test --locked` (serve anche `python3`). Il confronto usa i file di `Tests/golden/expected/`, prodotti dal codice dell'app Swift: si verificano con `./Tests/golden.command` (dalla cartella principale) e si aggiornano con `--write`. La logica di zoom e tabella si prova dalla cartella principale con `node --test app/ui-tests/*.test.js` (la CI non lo esegue).
 
 ## Prova con la fascia
 

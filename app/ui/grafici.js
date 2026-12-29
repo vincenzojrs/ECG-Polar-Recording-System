@@ -55,10 +55,9 @@
   }
 
   // Il grafico `name` di `chart`; con una media, l'originale resta sottile sotto di lei.
-  // `points` sono le proposte di anomalia, cerchi vuoti o pieni; `meanName` dice che
-  // cos'è la linea spessa.
+  // `points` sono le proposte di anomalia, cerchi vuoti o pieni.
   function paint(canvas, status, name, chart, options) {
-    const { failed, fuso, selection = null, note = "", points = [], meanName = "media mobile" } = options;
+    const { failed, fuso, note = "", points = [] } = options;
     if (!chart) return placeholder(canvas, status, failed ? "Non disponibile" : "Caricamento...");
     const curve = chart[name];
     // Una media spenta arriva senza tratti.
@@ -242,16 +241,10 @@
       g.fillText(label, left, row * LINE + LINE / 2);
     }
 
-    if (selection && selection.to !== null) {
-      g.globalAlpha = 0.35;
-      g.fillStyle = color("--accento");
-      g.fillRect(inside(selection.from), top, inside(selection.to) - inside(selection.from), PLOT);
-      g.globalAlpha = 1;
-    }
     const title = name === "hrv" ? METRIC_LABELS[chart.metric] : { battito: "Battito, bpm", rr: "R-R, ms", ecg: "ECG, mV" }[name];
     const written = marks.length ? `. Segni: ${[...new Set(marks.map((m) => m.testo))].join(", ")}` : "";
     const source = note ? `. ${note}` : "";
-    const averaged = mean ? `, originale e ${meanName}` : "";
+    const averaged = mean ? ", originale e media mobile" : "";
     const full = points.filter((point) => point.full).length;
     const circled = points.length ? `. Proposte: ${points.length - full} da decidere, ${full} confermate` : "";
     const range = `da ${formatSessionTime(chart.da_ms, fuso)} a ${formatSessionTime(chart.a_ms, fuso)}`;
@@ -264,36 +257,6 @@
     return chart.da_ms + Math.max(0, Math.min(1, share)) * (chart.a_ms - chart.da_ms);
   }
 
-  // Il trascinamento sul grafico dato da `chartOf`: `select` lo mostra mentre si muove,
-  // `done` riceve i due istanti, con `to` nullo per un clic senza movimento.
-  function draggable(canvas, chartOf, select, done) {
-    let drag = null;
-    canvas.addEventListener("pointerdown", (e) => {
-      const chart = chartOf();
-      if (e.button !== 0 || !chart) return;
-      canvas.setPointerCapture(e.pointerId);
-      drag = { x: e.clientX, from: timeAt(canvas, chart, e), to: null };
-    });
-    canvas.addEventListener("pointermove", (e) => {
-      const chart = chartOf();
-      if (!drag || !chart) return;
-      if (drag.to === null && Math.abs(e.clientX - drag.x) < 4) return;
-      drag.to = timeAt(canvas, chart, e);
-      select(drag);
-    });
-    canvas.addEventListener("pointerup", () => {
-      const ended = drag;
-      drag = null;
-      if (!ended) return;
-      if (ended.to !== null) select(null);
-      done(ended.from, ended.to);
-    });
-    canvas.addEventListener("pointercancel", () => {
-      drag = null;
-      select(null);
-    });
-  }
-
   const plotWidth = (canvas) => canvas.clientWidth - LEFT - RIGHT;
 
   const NAMES = { battito: "Battito", rr: "R-R", hrv: "HRV", ecg: "ECG" };
@@ -303,8 +266,10 @@
   // Cursore, punto fissato, trascinamento per ingrandire e con Maiusc per spostarsi,
   // sui grafici di `names`. Cursore e selezione sono elementi sopra il canvas.
   // `chart` è il grafico disegnato, `view` la vista chiesta (vista.js); `query` dice
-  // di che cosa sono i valori, `values` li legge.
-  function interactive({ names, canvas, chart, view, setView, point, setPoint, query, values, announce }) {
+  // di che cosa sono i valori, `values` li legge. Con un'annotazione aperta `pick` si
+  // prende clic e trascinamenti e `draft` è il tratto scelto; `open` è il doppio clic.
+  function interactive(options) {
+    const { names, canvas, chart, view, setView, point, setPoint, query, values, announce, pick, draft, open } = options;
     let hover = null;
     let drag = null;
     let got = null; // l'ultima risposta di `values`, con la domanda
@@ -321,6 +286,7 @@
       };
       return {
         name,
+        sketch: add("div", "bozza"),
         zoom: add("div", "ingrandisci"),
         line: add("div", "cursore"),
         value: add("span", "chip"),
@@ -398,12 +364,19 @@
       const drawn = chart();
       const next = wanted();
       const at = instant();
-      for (const { name, zoom, line, value, hour } of overlays) {
+      const noted = draft();
+      for (const { name, sketch, zoom, line, value, hour } of overlays) {
         const element = canvas(name);
         const top = element.plotTop;
         const ready = Boolean(drawn) && typeof top === "number";
         const x = (ms) =>
           LEFT + ((Math.max(drawn.da_ms, Math.min(drawn.a_ms, ms)) - drawn.da_ms) / (drawn.a_ms - drawn.da_ms)) * plotWidth(element);
+
+        const end = noted ? noted.to ?? noted.from : null;
+        sketch.hidden = !ready || !noted || end < drawn.da_ms || noted.from > drawn.a_ms;
+        if (!sketch.hidden) {
+          Object.assign(sketch.style, { left: `${x(noted.from)}px`, width: `${x(end) - x(noted.from)}px`, top: `${top}px`, height: `${PLOT}px` });
+        }
 
         zoom.hidden = !ready || !drag?.moved || drag.pan;
         if (!zoom.hidden) {
@@ -467,9 +440,14 @@
         const done = drag;
         drag = null;
         if (!done || done.pan) return;
-        if (!done.moved) setPoint(done.from);
+        if (pick(done.from, done.moved ? done.to : null, done.drawn.a_ms)) refresh();
+        else if (!done.moved) setPoint(done.from);
         else setView(window.vista.go(view(), Math.min(done.from, done.to), Math.abs(done.to - done.from)));
         refresh();
+      });
+      element.addEventListener("dblclick", (e) => {
+        const drawn = chart();
+        if (drawn && !e.shiftKey) open(timeAt(element, drawn, e));
       });
       element.addEventListener("pointercancel", () => {
         drag = null;
@@ -495,7 +473,6 @@
   window.grafici = {
     METRIC_LABELS,
     paint,
-    draggable,
     interactive,
     clock: formatSessionTime,
     columns: (canvas) => Math.round(plotWidth(canvas)),

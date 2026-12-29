@@ -53,12 +53,36 @@
     return null;
   }
 
+  const AROUND = 120000;
+  // I due minuti attorno a `ms`.
+  const around = (state, ms) => go(state, ms - AROUND / 2, AROUND);
+
+  // Gli istanti scelti sul grafico per un'annotazione: secondi interi, senza superare
+  // `end`, la fine della vista. `to` è nullo per un istante.
+  function picked(from, to, end) {
+    const last = Math.floor(end / 1000);
+    const start = Math.min(last, Math.floor(Math.min(from, to ?? from) / 1000));
+    const stop = to === null ? start : Math.min(last, Math.ceil(Math.max(from, to) / 1000));
+    return { from: start * 1000, to: stop > start ? stop * 1000 : null };
+  }
+
+  // Le righe della tabella sotto un filtro: "all" o una categoria.
+  const rowsOf = (rows, filter) =>
+    rows.filter((row) => (filter === "all" ? row.categoria !== "scartata" : row.categoria === filter));
+
+  // La proposta da decidere dopo `row`, o la più vicina prima.
+  function nextProposal(rows, row) {
+    const at = rows.indexOf(row);
+    const waiting = (other) => other.origine === "Suggerita" && other.proposta !== null;
+    return rows.slice(at + 1).find(waiting) ?? rows.slice(0, Math.max(at, 0)).reverse().find(waiting);
+  }
+
   // Le ampiezze delle medie mobili, come si leggono accanto allo slider.
   const seconds = (s) => [s >= 60 && `${Math.floor(s / 60)} min`, s % 60 && `${s % 60} s`].filter(Boolean).join(" ");
   // Ogni finestra HRV copre 5 minuti.
   const windows = (n) => `${n} finestre, ${n * 5} min`;
 
-  const vista = { SPANS, night, go, shift, undo, whole, step, meanAt, seconds, windows };
+  const vista = { SPANS, night, go, shift, undo, whole, step, around, picked, rowsOf, nextProposal, meanAt, seconds, windows };
   if (typeof module === "object") module.exports = vista;
   else window.vista = vista;
 })();

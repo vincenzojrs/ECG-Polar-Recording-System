@@ -278,6 +278,10 @@ fn rumore_non_scritto_e_in_errore() {
     // La riga resta, dagli eventi.
     assert_eq!(table.voci[0].voce, "Rumore");
     assert!(!folder.join("annotations.csv").exists());
+    assert!(table.annotazioni.is_empty());
     // Riuscita la scrittura, l'errore sparisce.
-    assert_eq!(library.log(&key).unwrap().errore, None);
+    let written = library.log(&key).unwrap();
+    assert_eq!(written.errore, None);
+    // La pagina riceve anche l'elenco com'è dopo la scrittura del rumore.
+    assert_eq!(written.annotazioni[0].tipo, "Rumore");
 }

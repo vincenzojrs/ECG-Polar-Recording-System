@@ -1,8 +1,7 @@
 "use strict";
 
 // L'area Postprocessing: gli strumenti sulla sessione aperta in Consultazione, e la
-// media mobile. Le annotazioni stanno in annotazioni.js, le anomalie in anomalie.js, l'esportazione
-// in esportazione.js.
+// media mobile. L'esportazione sta in esportazione.js.
 (() => {
   const { invoke } = window.__TAURI__.core;
   const $ = (id) => document.getElementById(id);
@@ -18,7 +17,7 @@
   let chart = null;
   let failed = false;
   let asked = 0;
-  let tool = "media"; // "media" | "annotazioni" | "anomalie" | "esporta"
+  let tool = "media"; // "media" | "esporta"
 
   function text(element, value) {
     if (element.textContent !== value) element.textContent = value;
@@ -31,11 +30,7 @@
   }
 
   const active = () => !$("area-postprocessing").hidden && tool === "media";
-  // ZIP e sessioni interrotte non si annotano: lo strumento si spegne. Le anomalie di
-  // uno ZIP si guardano; quelle di una sessione interrotta no.
-  const annotatable = () => detail.stato !== "Interrotta" && !window.consultazione.fromZip(detail);
-  const available = (name) =>
-    name === "annotazioni" ? annotatable() : name === "media" || detail.stato !== "Interrotta";
+  const available = (name) => name === "media" || detail.stato !== "Interrotta";
 
   function draw() {
     for (const name of CHARTS) {
@@ -47,11 +42,7 @@
   }
 
   function heading() {
-    if (tool === "annotazioni") return window.areaAnnotazioni.heading();
     if (tool === "esporta") return window.areaEsportazione.heading();
-    if (tool === "anomalie" && !window.consultazione.fromZip(detail)) {
-      return ["Anomalie", "Un valore viene proposto quando si allontana dalla mediana mobile della stessa notte."];
-    }
     if (detail.stato === "Interrotta") {
       return ["Sessione interrotta", "Puoi vedere la media mobile. Annotazioni, anomalie ed esportazione non sono disponibili per una sessione interrotta."];
     }
@@ -82,35 +73,25 @@
     $("post-nessuna-testo").hidden = $("post-vai-consultazione").hidden = loading;
     if (!detail) return;
 
-    for (const name of ["annotazioni", "anomalie", "esporta"]) {
-      $(`post-strumento-${name}`).disabled = !available(name);
-    }
+    $("post-strumento-esporta").disabled = !available("esporta");
     if (!available(tool)) tool = "media";
-    for (const name of ["media", "annotazioni", "anomalie", "esporta"]) {
+    for (const name of ["media", "esporta"]) {
       $(`post-strumento-${name}`).setAttribute("aria-pressed", String(tool === name));
     }
-    const notes = tool === "annotazioni";
-    const anomalies = tool === "anomalie";
     const exporting = tool === "esporta";
-    for (const id of ["ann-modulo", "ann-vista", "ann-conteggi", "ann-dove"]) $(id).hidden = !notes;
-    for (const id of ["anom-fianco", "anom-vista", "anom-conteggi", "anom-dove"]) $(id).hidden = !anomalies;
     for (const id of ["post-media-fianco", "post-grafici", "post-legenda", "post-battito-card"]) {
-      $(id).hidden = notes || anomalies || exporting;
+      $(id).hidden = exporting;
     }
-    $("post-conteggi").hidden = anomalies;
     for (const id of ["exp-crea", "exp-fianco", "exp-vista", "exp-conteggi"]) $(id).hidden = !exporting;
     $("post-consultazione").hidden = exporting;
-    if (notes || anomalies || exporting) $("post-errore").hidden = true;
+    if (exporting) $("post-errore").hidden = true;
 
     const [title, body, alert] = heading();
     $("post-pannello").className = alert ? "msg stato-pannello alert" : "msg stato-pannello";
     text($("post-livello"), alert ? "Allarme" : "Informazione");
     text($("post-titolo"), title);
     const media = `${body} ${GAPS} ${detail.interruzioni === null ? EVENTS_LOST : INVALID}`;
-    // Anche la mediana delle anomalie dipende dai tratti non validi.
-    const lost = tool === "anomalie" && detail.interruzioni === null;
-    const missed = EVENTS_LOST.replace("media", "mediana");
-    text($("post-testo"), tool === "media" ? media : lost ? `${body} ${missed}` : body);
+    text($("post-testo"), tool === "media" ? media : body);
     text($("post-giorno"), detail.giorno);
     value("post-durata", detail.durata);
     text($("post-inizio"), `Ora di inizio: ${detail.inizio}`);
@@ -163,8 +144,6 @@
       failed = false;
       ++asked;
       $("post-errore").hidden = true;
-      window.areaAnnotazioni.session(detail);
-      window.areaAnomalie.session(detail);
       window.areaEsportazione.session(detail);
       render();
       show();
@@ -175,9 +154,7 @@
 
   // Si calcola ciò che serve allo strumento a video.
   function show() {
-    if (tool === "annotazioni") window.areaAnnotazioni.show();
-    else if (tool === "anomalie") window.areaAnomalie.show();
-    else if (tool === "esporta") window.areaEsportazione.show();
+    if (tool === "esporta") window.areaEsportazione.show();
     else if (!chart) load();
   }
 
@@ -194,8 +171,6 @@
   }
 
   $("post-strumento-media").addEventListener("click", () => enter("media"));
-  $("post-strumento-annotazioni").addEventListener("click", () => enter("annotazioni"));
-  $("post-strumento-anomalie").addEventListener("click", () => enter("anomalie"));
   $("post-strumento-esporta").addEventListener("click", () => enter("esporta"));
 
   for (const id of ["post-secondi", "post-finestre", "post-hrv-valore", "post-hrv-filtrati"]) {

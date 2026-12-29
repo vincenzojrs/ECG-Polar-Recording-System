@@ -114,7 +114,6 @@ dialog dd { margin-bottom: var(--spazio-3); }
 #vai-registrazione { margin-left: auto; }
 .cons-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--spazio-3); margin-bottom: 20px; }
 .cons-header h1 { margin-bottom: 0; }
-.badge { display: inline-flex; align-items: center; padding: var(--spazio-1) var(--spazio-3); border: 1px solid var(--bordo-comando); border-radius: var(--raggio-pillola); background: var(--superficie); font-size: 14px; white-space: nowrap; }
 .viste { display: flex; flex-wrap: wrap; gap: var(--spazio-2); }
 .viste button[aria-pressed="true"] { background: var(--accento-tenue); color: var(--accento-forte); border-color: var(--accento-contorno); font-weight: 600; }
 .vuoto { display: flex; flex-direction: column; align-items: flex-start; gap: var(--spazio-3); padding: var(--spazio-7) var(--spazio-6); }
@@ -176,35 +175,47 @@ main:has(> #area-registrazione:not([hidden])) > .avviso-reg { display: none; }
 .nota-grafico { margin: 0 30px 0 auto; font-size: 12px; line-height: 20px; text-align: right; color: var(--testo-secondario); }
 .ampiezze { display: flex; flex-direction: column; align-items: stretch; gap: var(--spazio-3); }
 
-/* Annotazioni */
-.ann-campi { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--spazio-2); margin-bottom: var(--spazio-3); }
-.ann-campi label { display: flex; flex-direction: column; justify-content: space-between; gap: var(--spazio-1); font-size: 14px; color: var(--testo-secondario); min-width: 0; }
-.ann-campi input, .ann-campi select { width: 100%; min-width: 0; margin: 0; }
-#ann-modulo { gap: 0; }
-#ann-modulo .row > button { flex: 1 1 100px; }
-#ann-bloccata { margin: 0 0 var(--spazio-3); }
-#ann-grafico { cursor: crosshair; touch-action: none; user-select: none; }
-.azioni { display: flex; flex-wrap: wrap; gap: var(--spazio-2); }
-/* Alla larghezza minima le sei colonne si stringono e la nota resta leggibile. */
+/* Eventi, annotazioni e anomalie: una tabella sola, in un riquadro che si apre. */
+.strumento { padding: 0; }
+.strumento > summary { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spazio-4); min-height: 60px; padding: var(--spazio-2) var(--spazio-5); border-radius: var(--raggio-scheda); cursor: pointer; list-style: none; }
+.strumento > summary::-webkit-details-marker { display: none; }
+.strumento > summary:hover { background: var(--superficie-quieta); }
+.strumento > summary h2 { margin: 0; }
+.strumento > summary .soft { margin-left: auto; text-align: right; }
+.freccia { flex: none; }
+.strumento[open] .freccia { transform: rotate(180deg); }
+.strumento-corpo { padding: var(--spazio-2) var(--spazio-5) 20px; }
+.strumento-corpo > .msg { margin: 0 0 var(--spazio-3); }
+.strumento-corpo .table-wrap { margin-top: var(--spazio-3); }
+.tabella-voci :is(th, td) { overflow-wrap: normal; padding: var(--spazio-1) var(--spazio-2); font-size: 15px; }
+.tabella-voci td { height: 53px; }
+.tabella-voci :is(th, td):nth-child(-n+2) { white-space: nowrap; }
+/* Solo il dettaglio, che può essere una nota lunga, si spezza nelle parole. */
+.tabella-voci td:nth-child(4) { overflow-wrap: anywhere; }
+.azioni { display: flex; flex-wrap: nowrap; gap: var(--spazio-2); }
+.azioni button { padding: 0 var(--spazio-3); font-size: 14px; white-space: nowrap; }
+button.ora { min-width: 44px; padding: 0; border: 0; background: none; color: var(--accento-forte); text-decoration: underline; text-underline-offset: 3px; font-variant-numeric: tabular-nums; }
+.regola { margin: var(--spazio-2) 0; padding-left: var(--spazio-5); }
 @media (max-width: 1000px) {
-  #ann-tabella :is(th, td) { padding-left: 4px; padding-right: 4px; font-size: 13px; }
-  #ann-tabella :is(th, td):nth-child(4) { width: 100%; }
-  #ann-tabella .azioni button { padding: 0 var(--spazio-2); font-size: 13px; }
-  .azioni { flex-direction: column; align-items: flex-start; }
+  .tabella-voci :is(th, td) { padding-left: 4px; padding-right: 4px; font-size: 13px; }
+  .azioni { flex-direction: column; align-items: flex-start; gap: var(--spazio-1); }
+  .azioni button { font-size: 13px; }
+  #voci-filtri > button { padding: 0 9px; }
 }
 
-/* Anomalie */
-.regola { margin: var(--spazio-2) 0; padding-left: var(--spazio-5); }
-/* Ore, valori e pulsanti non vanno a capo; segnale e stato sì. */
-.tabella-anomalie :is(th, td) { overflow-wrap: normal; white-space: nowrap; }
-.tabella-anomalie td:is(:nth-child(2), :nth-child(5)) { white-space: normal; }
-@media (min-width: 1001px) { .tabella-anomalie .azioni { flex-wrap: nowrap; } }
-#anom-bloccata, #anom-errore { margin: 0 0 var(--spazio-3); }
-/* Alla larghezza minima le sei colonne stanno nel riquadro senza scorrere. */
-@media (max-width: 1000px) {
-  .tabella-anomalie :is(th, td) { padding-left: 4px; padding-right: 4px; font-size: 13px; }
-  .tabella-anomalie .azioni button { padding: 0 var(--spazio-2); font-size: 13px; }
-}
+/* Modulo dell'annotazione, in basso e sempre in vista. */
+.zoom-riga { justify-content: space-between; }
+.chart .bozza { min-width: 2px; border: 0 solid var(--accento); border-width: 0 2px; background: color-mix(in srgb, var(--accento) 20%, transparent); }
+.barra-nota { position: sticky; bottom: var(--spazio-3); z-index: 2; display: flex; flex-wrap: wrap; justify-content: center; gap: var(--spazio-2); }
+.barra-nota .contesto { background: var(--accento-tenue); border-color: var(--accento-contorno); color: var(--accento-forte); font-weight: 600; font-variant-numeric: tabular-nums; }
+.chip-esito { display: flex; align-items: center; min-height: var(--spazio-8); margin: 0; padding: 0 var(--spazio-4); background: var(--superficie); border: 1px solid var(--bordo-scheda); border-radius: var(--raggio-pillola); box-shadow: var(--ombra-finestra); }
+.chip-esito:empty { display: none; }
+.modulo-nota { flex: 1 1 100%; margin: 0; border: 2px solid var(--accento); box-shadow: var(--ombra-finestra); }
+.modulo-campi { display: grid; grid-template-columns: 100px 132px 140px minmax(140px, 1fr) auto; align-items: end; gap: var(--spazio-3); }
+.modulo-campi label { display: flex; flex-direction: column; gap: var(--spazio-1); font-size: 14px; color: var(--testo-secondario); min-width: 0; }
+.modulo-campi :is(input, select) { width: 100%; min-width: 0; margin: 0; font-size: 16px; }
+.modulo-campi .row { flex-wrap: nowrap; gap: var(--spazio-2); }
+@media (max-width: 1000px) { .modulo-campi { grid-template-columns: repeat(3, minmax(0, 1fr)); } .modulo-campi .larga { grid-column: span 2; } }
 
 /* Shift */
 .testa > .fianco > .card { margin: 0; }

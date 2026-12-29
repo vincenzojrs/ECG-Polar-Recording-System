@@ -3,7 +3,7 @@
 use crate::anomalies::Signal;
 use crate::night::Night;
 use crate::sessions::State;
-use crate::view::{self, Anomalia};
+use crate::view::{self, Annotazione, Anomalia};
 use serde::Serialize;
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
@@ -52,6 +52,8 @@ pub struct Registro {
     /// Possono mancare proposte.
     pub incompleta: bool,
     pub sola_lettura: Option<String>,
+    /// L'elenco com'è dopo la scrittura del rumore.
+    pub annotazioni: Vec<Annotazione>,
 }
 
 /// Una riga della tabella.
@@ -121,6 +123,7 @@ pub fn table(night: &Night, error: Option<String>) -> Registro {
         errore: found.errore,
         incompleta: found.incompleta,
         sola_lettura: found.sola_lettura,
+        annotazioni: view::notes(night),
     }
 }
 

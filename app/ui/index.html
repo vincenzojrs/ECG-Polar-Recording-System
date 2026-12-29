@@ -173,14 +173,7 @@
 
     <section id="area-consultazione" aria-labelledby="cons-titolo-pagina" hidden>
       <div class="cons-header">
-        <div class="row">
-          <h1 id="cons-titolo-pagina" tabindex="-1">Consultazione</h1>
-          <span class="badge">Sola lettura</span>
-        </div>
-        <div id="cons-viste" class="viste" role="group" aria-label="Viste della sessione" hidden>
-          <button id="vista-grafici" type="button" aria-pressed="true">Grafici</button>
-          <button id="vista-eventi" type="button" aria-pressed="false">Eventi e annotazioni</button>
-        </div>
+        <h1 id="cons-titolo-pagina" tabindex="-1">Consultazione</h1>
       </div>
 
       <p id="cons-errore" class="msg alert" role="alert" hidden></p>
@@ -305,6 +298,50 @@
           </div>
         </div>
 
+        <details id="cons-voci" class="card strumento">
+          <summary>
+            <h2 id="voci-titolo">Eventi, annotazioni e anomalie</h2>
+            <span id="voci-sommario" class="soft"></span>
+            <svg class="freccia" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 7 9 11.5 13.5 7"></path></svg>
+          </summary>
+          <div class="strumento-corpo">
+            <p id="voci-errore" class="msg alert" role="alert" hidden></p>
+            <p id="voci-bloccata" class="msg warn" hidden></p>
+            <p id="voci-incompleta" class="msg warn" role="status" hidden></p>
+            <div id="voci-filtri" class="selettore" role="group" aria-label="Voci mostrate">
+              <button type="button" data-filtro="all" aria-pressed="true">Tutto <span></span></button>
+              <button type="button" data-filtro="evento" aria-pressed="false">Eventi <span></span></button>
+              <button type="button" data-filtro="annotazione" aria-pressed="false">Annotazioni <span></span></button>
+              <button type="button" data-filtro="anomalia" aria-pressed="false">Anomalie <span></span></button>
+              <button type="button" data-filtro="scartata" aria-pressed="false">Scartate <span></span></button>
+            </div>
+            <p id="voci-vuoto" class="soft" hidden></p>
+            <div id="voci-box" class="table-wrap" hidden>
+              <table class="tabella-voci" aria-labelledby="voci-titolo">
+                <thead>
+                  <tr>
+                    <th scope="col">Inizio</th>
+                    <th scope="col">Fine</th>
+                    <th scope="col">Voce</th>
+                    <th scope="col">Dettaglio</th>
+                    <th scope="col">Origine</th>
+                    <th scope="col">Azioni</th>
+                  </tr>
+                </thead>
+                <tbody id="voci-righe"></tbody>
+              </table>
+            </div>
+            <p class="soft">Un clic sull'ora porta i grafici ai due minuti attorno. Le anomalie sono suggerite dall'app quando un valore si allontana dalla mediana mobile della stessa notte: non sono una diagnosi.</p>
+            <ul class="regola soft">
+              <li>Battito: almeno 15 bpm dalla mediana dei 5 minuti attorno.</li>
+              <li>R-R filtrati (candidati): almeno il 25% della mediana dei 5 minuti attorno.</li>
+              <li>HRV - RMSSD (candidati): almeno il 50% della mediana della finestra di 5 minuti e di fino a 6 per lato, circa 1 ora.</li>
+            </ul>
+            <p class="soft">La mediana non attraversa interruzioni, cambi di collegamento e dati non validi. Servono almeno 10 valori (3 finestre per HRV). Battito e R-R fuori soglia a non più di 30 secondi l'uno dall'altro sono una sola proposta. Valori di partenza, non validati.</p>
+            <p class="soft">Nei grafici, cerchio vuoto: da decidere; cerchio pieno: confermata a mano. Le scartate non ricompaiono. HRV: battiti NN non verificati. Non per diagnosi.</p>
+          </div>
+        </details>
+
         <div id="cons-vista-grafici">
           <section class="zoom" aria-label="Zoom dei grafici">
             <div class="zoom-riga">
@@ -317,6 +354,10 @@
                 <button type="button" aria-pressed="false" disabled>30 secondi</button>
                 <button type="button" aria-pressed="false" disabled>10 secondi</button>
               </div>
+              <div class="row">
+                <span id="cons-annota-bloccata" class="soft" hidden></span>
+                <button id="cons-annota" type="button" aria-describedby="cons-annota-bloccata" disabled>Annota</button>
+              </div>
             </div>
             <div id="cons-zoom-comandi" class="zoom-comandi" hidden>
               <span id="cons-intervallo-mostrato"></span>
@@ -324,7 +365,7 @@
               <button id="cons-next" type="button" aria-label="Avanti nel tempo">Avanti</button>
               <button id="cons-annulla-zoom" type="button">Annulla zoom</button>
             </div>
-            <p class="soft">Trascina su un grafico per ingrandire, con Maiusc per spostarti. Un clic fissa il punto. Da tastiera: frecce per spostarti, Invio sul grafico fissa il punto al centro, Maiusc e frecce lo spostano. Esc libera il punto, poi torna alla notte intera.</p>
+            <p class="soft">Trascina su un grafico per ingrandire, con Maiusc per spostarti. Un clic fissa il punto. Il doppio clic apre l'annotazione: con l'annotazione aperta, trascinare e cliccare ne scelgono gli orari. Da tastiera: frecce per spostarti, Invio sul grafico fissa il punto al centro, Maiusc e frecce lo spostano. Esc libera il punto, poi torna alla notte intera.</p>
             <p id="cons-errore-zoom" class="msg alert" role="alert" hidden></p>
             <p id="cons-punto" class="solo-lettori" role="status"></p>
           </section>
@@ -443,45 +484,32 @@
           </section>
         </div>
 
-        <div id="cons-vista-eventi" hidden>
-          <section class="card">
-            <h2 id="cons-eventi-titolo">Eventi</h2>
-            <p id="cons-eventi-vuoto" class="soft" hidden>Nessun evento registrato.</p>
-            <div id="cons-eventi-box" class="table-wrap" hidden>
-              <table class="tabella-eventi" aria-labelledby="cons-eventi-titolo">
-                <thead>
-                  <tr>
-                    <th scope="col">Ora</th>
-                    <th scope="col">Evento</th>
-                    <th scope="col">Dettaglio</th>
-                  </tr>
-                </thead>
-                <tbody id="cons-eventi-righe"></tbody>
-              </table>
+        <div class="barra-nota">
+          <button id="cons-annota-alle" type="button" class="contesto" hidden></button>
+          <p id="ann-esito" class="chip-esito" role="status"></p>
+          <form id="ann-form" class="card modulo-nota" aria-labelledby="ann-titolo-modulo" novalidate hidden>
+            <h2 id="ann-titolo-modulo">Nuova annotazione</h2>
+            <div class="modulo-campi">
+              <label>Inizio <input id="ann-inizio" type="text" autocomplete="off" placeholder="hh:mm:ss"></label>
+              <label>Fine (facoltativa) <input id="ann-fine" type="text" autocomplete="off" placeholder="hh:mm:ss"></label>
+              <label>Tipo
+                <select id="ann-tipo">
+                  <option value="awakening">Risveglio</option>
+                  <option value="movement">Movimento</option>
+                  <option value="manual">Nota</option>
+                </select>
+              </label>
+              <label class="larga">Nota (facoltativa) <input id="ann-nota" type="text" autocomplete="off"></label>
+              <div class="row">
+                <button id="ann-salva" type="submit" class="main">Salva</button>
+                <button id="ann-annulla" type="button">Annulla</button>
+              </div>
             </div>
-          </section>
-
-          <section class="card">
-            <div class="cons-hrv-testa">
-              <h2 id="cons-annotazioni-titolo">Annotazioni</h2>
-              <button id="cons-modifica" type="button" hidden>Modifica in Postprocessing</button>
+            <div id="ann-errore" class="msg alert" role="alert" hidden>
+              <strong id="ann-errore-titolo">Annotazione non salvata</strong>
+              <p id="ann-errore-testo"></p>
             </div>
-            <p id="cons-annotazioni-vuoto" class="soft" hidden>Nessuna annotazione in questa sessione.</p>
-            <div id="cons-annotazioni-box" class="table-wrap" hidden>
-              <table class="tabella-annotazioni" aria-labelledby="cons-annotazioni-titolo">
-                <thead>
-                  <tr>
-                    <th scope="col">Inizio</th>
-                    <th scope="col">Fine</th>
-                    <th scope="col">Tipo</th>
-                    <th scope="col">Nota</th>
-                    <th scope="col">Origine</th>
-                  </tr>
-                </thead>
-                <tbody id="cons-annotazioni-righe"></tbody>
-              </table>
-            </div>
-          </section>
+          </form>
         </div>
       </div>
     </section>
@@ -491,8 +519,6 @@
         <h1 id="post-titolo-pagina" tabindex="-1">Postprocessing</h1>
         <div id="post-strumenti" class="viste" role="group" aria-label="Strumenti" hidden>
           <button id="post-strumento-media" type="button" aria-pressed="true">Media mobile</button>
-          <button id="post-strumento-annotazioni" type="button" aria-pressed="false">Annotazioni</button>
-          <button id="post-strumento-anomalie" type="button" aria-pressed="false">Anomalie</button>
           <button id="post-strumento-esporta" type="button" aria-pressed="false">Esportazione EDF+</button>
         </div>
       </div>
@@ -524,12 +550,6 @@
               <button id="exp-crea" type="button" class="main" hidden>Esporta EDF+</button>
               <p id="exp-nota" class="soft" hidden></p>
             </div>
-            <div id="ann-dove" class="esiti" hidden>
-              <p>Nei grafici compare la tua nota; se manca, il tipo. Salvate in annotations.csv.</p>
-            </div>
-            <div id="anom-dove" class="esiti" hidden>
-              <p>Le scartate non ricompaiono. Nessun campione viene cancellato.</p>
-            </div>
             <div id="exp-esiti" class="esiti" hidden>
               <div id="exp-avanzamento" hidden>
                 <p id="exp-percentuale" class="forte"></p>
@@ -547,57 +567,6 @@
               <span><span class="tratto media" aria-hidden="true"></span>Media mobile</span>
             </div>
           </section>
-
-          <section id="ann-modulo" class="card fianco" aria-labelledby="ann-titolo-modulo" hidden>
-            <h2 id="ann-titolo-modulo">Nuova annotazione</h2>
-            <p id="ann-bloccata" class="msg warn" hidden></p>
-            <form id="ann-form" novalidate>
-              <div class="ann-campi">
-                <label>Inizio <input id="ann-inizio" type="text" autocomplete="off" placeholder="hh:mm:ss"></label>
-                <label>Fine (facoltativa) <input id="ann-fine" type="text" autocomplete="off" placeholder="hh:mm:ss"></label>
-                <label>Tipo (provvisorio)
-                  <select id="ann-tipo">
-                    <option value="awakening">Risveglio</option>
-                    <option value="movement">Movimento</option>
-                    <option value="manual">Nota</option>
-                  </select>
-                </label>
-                <label>Nota (facoltativa) <input id="ann-nota" type="text" autocomplete="off"></label>
-              </div>
-              <div class="row">
-                <button id="ann-salva" type="submit" class="main">Salva</button>
-                <button id="ann-annulla" type="button">Annulla</button>
-              </div>
-              <p id="ann-errore" class="msg alert" role="alert" hidden></p>
-            </form>
-          </section>
-
-          <div id="anom-fianco" class="fianco" hidden>
-            <section class="card">
-              <h2>Rumore</h2>
-              <p class="soft">Segnato in automatico</p>
-            </section>
-            <section class="card">
-              <h2>Regola</h2>
-              <p>Un valore viene proposto quando si allontana dalla mediana mobile della stessa notte:</p>
-              <ul class="regola">
-                <li>Battito: almeno 15 bpm dalla mediana dei 5 minuti attorno.</li>
-                <li>R-R filtrati (candidati): almeno il 25% della mediana dei 5 minuti attorno.</li>
-                <li>HRV - RMSSD (candidati): almeno il 50% della mediana della finestra di 5 minuti e di fino a 6 per lato, circa 1 ora.</li>
-              </ul>
-              <p class="soft">La mediana non attraversa interruzioni, cambi di collegamento e dati non validi. Servono almeno 10 valori (3 finestre per HRV). Battito e R-R fuori soglia a non più di 30 secondi l'uno dall'altro sono una sola proposta. Valori di partenza, non validati.</p>
-              <p class="forte">Non è una diagnosi.</p>
-              <div class="hrv-controlli ampiezze">
-                <label>Segnale mostrato
-                  <select id="anom-segnale">
-                    <option value="hr">Battito (bpm)</option>
-                    <option value="rr">R-R (ms)</option>
-                    <option value="rmssd">HRV - RMSSD (ms)</option>
-                  </select>
-                </label>
-              </div>
-            </section>
-          </div>
 
           <div id="exp-fianco" class="fianco" hidden>
             <section class="card">
@@ -651,24 +620,9 @@
           </section>
         </div>
 
-        <div id="anom-conteggi" class="due" hidden>
-          <div class="card valori">
-            <dl><dt>Da decidere</dt><dd id="anom-da-decidere"></dd></dl>
-            <dl><dt>Confermate a mano</dt><dd id="anom-confermate"></dd></dl>
-          </div>
-          <div class="card valori">
-            <dl><dt>Tratti di rumore</dt><dd id="anom-tratti"></dd></dl>
-            <dl id="anom-totale-box" hidden><dt>In totale</dt><dd id="anom-totale" class="forte"></dd></dl>
-          </div>
-        </div>
-
         <div id="post-conteggi" class="due">
           <div id="post-battito-card" class="card valori">
             <dl><dt>Battito medio</dt><dd id="post-battito-medio"></dd></dl>
-          </div>
-          <div id="ann-conteggi" class="card valori" hidden>
-            <dl><dt>Annotazioni manuali</dt><dd id="ann-manuali"></dd></dl>
-            <dl><dt>Automatiche</dt><dd id="ann-automatiche"></dd></dl>
           </div>
           <div id="exp-conteggi" class="card valori" hidden>
             <dl><dt>Annotazioni incluse</dt><dd id="exp-incluse"></dd></dl>
@@ -761,125 +715,6 @@
           </section>
         </div>
 
-        <div id="ann-vista" hidden>
-          <section class="card">
-            <div class="cons-hrv-testa">
-              <h2>Grafico</h2>
-              <label>Segnale mostrato
-                <select id="ann-segnale">
-                  <option value="battito">Battito (bpm)</option>
-                  <option value="rr">R-R (ms)</option>
-                  <option value="hrv">HRV - RMSSD (ms)</option>
-                </select>
-              </label>
-            </div>
-            <div class="titolo-grafico">
-              <h3 id="ann-titolo-grafico">Battito (bpm)</h3>
-              <span id="ann-nota-hrv" class="soft" hidden></span>
-            </div>
-            <div class="chart">
-              <canvas id="ann-grafico" role="img" aria-label="Grafico Battito, bpm"></canvas>
-              <p id="ann-stato-grafico"></p>
-            </div>
-            <p id="ann-errore-grafico" class="msg alert" role="alert" hidden></p>
-          </section>
-
-          <section class="card">
-            <h2 id="ann-titolo-elenco">Annotazioni</h2>
-            <p id="ann-vuoto" class="soft" hidden></p>
-            <div id="ann-tabella" class="table-wrap" hidden>
-              <table class="tabella-annotazioni" aria-labelledby="ann-titolo-elenco">
-                <thead>
-                  <tr>
-                    <th scope="col">Inizio</th>
-                    <th scope="col">Fine</th>
-                    <th scope="col">Tipo</th>
-                    <th scope="col">Nota</th>
-                    <th scope="col">Origine</th>
-                    <th scope="col">Azioni</th>
-                  </tr>
-                </thead>
-                <tbody id="ann-righe"></tbody>
-              </table>
-            </div>
-            <p id="ann-errore-elenco" class="msg alert" role="alert" hidden></p>
-          </section>
-        </div>
-
-        <div id="anom-vista" hidden>
-          <section class="card">
-            <div class="titolo-grafico">
-              <h3 id="anom-titolo-grafico">Battito (bpm)</h3>
-              <span class="soft">Linea spessa: mediana mobile. Cerchio vuoto: da decidere. Cerchio pieno: confermata a mano.</span>
-            </div>
-            <div class="chart">
-              <canvas id="anom-grafico" role="img" aria-label="Grafico Battito, bpm"></canvas>
-              <p id="anom-stato-grafico"></p>
-            </div>
-            <p id="anom-errore-grafico" class="msg alert" role="alert" hidden></p>
-          </section>
-
-          <section class="card">
-            <h2 id="anom-titolo-proposte" tabindex="-1">Proposte</h2>
-            <p id="anom-bloccata" class="msg warn" hidden></p>
-            <p id="anom-errore" class="msg alert" role="alert" hidden></p>
-            <p id="anom-vuoto" class="soft" role="status" hidden></p>
-            <div id="anom-tabella" class="table-wrap" hidden>
-              <table class="tabella-anomalie" aria-labelledby="anom-titolo-proposte">
-                <thead>
-                  <tr>
-                    <th scope="col">Ora</th>
-                    <th scope="col">Segnale</th>
-                    <th scope="col">Valore</th>
-                    <th scope="col">Mediana</th>
-                    <th scope="col">Stato</th>
-                    <th scope="col">Decisione</th>
-                  </tr>
-                </thead>
-                <tbody id="anom-righe"></tbody>
-              </table>
-            </div>
-            <p class="soft">HRV: battiti NN non verificati. Non per diagnosi.</p>
-          </section>
-
-          <section id="anom-scartate" class="card" hidden>
-            <h2 id="anom-titolo-scartate">Scartate</h2>
-            <div class="table-wrap">
-              <table class="tabella-anomalie" aria-labelledby="anom-titolo-scartate">
-                <thead>
-                  <tr>
-                    <th scope="col">Ora</th>
-                    <th scope="col">Segnale</th>
-                    <th scope="col">Valore</th>
-                    <th scope="col">Mediana</th>
-                    <th scope="col">Stato</th>
-                    <th scope="col">Decisione</th>
-                  </tr>
-                </thead>
-                <tbody id="anom-righe-scartate"></tbody>
-              </table>
-            </div>
-          </section>
-
-          <section class="card">
-            <h2 id="anom-titolo-rumore">Rumore segnato in automatico</h2>
-            <p id="anom-rumore-vuoto" class="soft" hidden></p>
-            <div id="anom-rumore" class="table-wrap" hidden>
-              <table class="tabella-anomalie" aria-labelledby="anom-titolo-rumore">
-                <thead>
-                  <tr>
-                    <th scope="col">Inizio</th>
-                    <th scope="col">Fine</th>
-                    <th scope="col">Durata</th>
-                    <th scope="col">Origine</th>
-                  </tr>
-                </thead>
-                <tbody id="anom-righe-rumore"></tbody>
-              </table>
-            </div>
-            <p id="anom-rumore-nota" class="soft">Non serve confermarlo. Va in annotations.csv come rumore automatico, distinto dalle conferme manuali.</p>
-          </section>
-        </div>
       </div>
     </section>
 
@@ -1001,8 +836,8 @@
   <script src="grafici.js"></script>
   <script src="consultazione.js"></script>
   <script src="postprocessing.js"></script>
+  <script src="registro.js"></script>
   <script src="annotazioni.js"></script>
-  <script src="anomalie.js"></script>
   <script src="esportazione.js"></script>
   <script src="shift.js"></script>
   <script src="app.js"></script>

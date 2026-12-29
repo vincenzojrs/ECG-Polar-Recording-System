@@ -336,7 +336,7 @@ pub struct Detail {
     pub annotazioni: Vec<Annotazione>,
 }
 
-#[derive(Serialize)]
+#[derive(Debug, Serialize)]
 pub struct Annotazione {
     pub id: u64,
     pub inizio: String,

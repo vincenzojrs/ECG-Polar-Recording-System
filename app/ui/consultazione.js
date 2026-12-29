@@ -62,6 +62,9 @@
   const sessionStatusLabel = (detail) => (fromZip(detail) ? `${detail.stato}, da ZIP` : detail.stato);
 
   function renderSidebar() {
+    // Tabella e modulo valgono per la sessione caricata.
+    window.areaAnnotazioni.session(loaded()?.detail ?? null);
+    window.registro.session(loaded()?.detail ?? null);
     // Le aree Postprocessing e Shift lavorano sulla stessa sessione.
     window.areaPost?.session(sessionState);
     window.areaShift?.session(sessionState);
@@ -107,7 +110,6 @@
 
   function updateVisibility() {
     const inSession = !showingList();
-    $("cons-viste").hidden = !inSession;
     $("cons-dettaglio").hidden = !inSession;
     $("cons-nessuna").hidden = inSession || !listingLoaded || listing !== null;
     $("cons-elenco-vuoto").hidden = inSession || !listingLoaded || !listing || listing.sessioni.length > 0;
@@ -203,14 +205,6 @@
     }
   }
 
-  function setActiveView(view) {
-    const isCharts = view === "grafici";
-    $("vista-grafici").setAttribute("aria-pressed", String(isCharts));
-    $("vista-eventi").setAttribute("aria-pressed", String(!isCharts));
-    $("cons-vista-grafici").hidden = !isCharts;
-    $("cons-vista-eventi").hidden = isCharts;
-  }
-
   function renderHrvTable(chart) {
     const card = $("cons-hrv-scheda");
     if (!chart) {
@@ -278,6 +272,7 @@
     window.grafici.paint(chartCanvas(name), $(`cons-stato-${name}`), name, state?.chart, {
       failed: state?.failed,
       fuso: state?.detail.fuso,
+      points: state?.chart ? window.registro.points(name, state.chart) : [],
       note: name === "ecg" && state?.chart
         ? $(state.chart.ecg_originale ? "cons-ecg-originale" : "cons-ecg-ridotta").textContent
         : "",
@@ -301,6 +296,9 @@
     query: () => ({ session: loaded(), fuso: loaded()?.detail.fuso, valore: hrvMetric, filtrati: hrvFiltered }),
     values: ({ fuso, ...args }) => invoke("session_values", args),
     announce: (message) => text($("cons-punto"), message),
+    pick: (from, to, end) => window.areaAnnotazioni.pick(from, to, end),
+    draft: () => window.areaAnnotazioni.draft(),
+    open: (ms) => window.areaAnnotazioni.open(ms),
   });
 
   function renderCharts() {
@@ -319,45 +317,6 @@
     hide($("cons-ecg-ridotta"), original);
     drawCharts();
     renderHrvTable(chart);
-  }
-
-  function renderEventsAndNotes(detail) {
-    hide($("cons-modifica"), detail.non_annotabile !== null);
-
-    const hasEvents = detail.eventi.length > 0;
-    $("cons-eventi-vuoto").hidden = hasEvents;
-    $("cons-eventi-box").hidden = !hasEvents;
-    if (hasEvents) {
-      const rows = detail.eventi.map((e) => {
-        const tr = document.createElement("tr");
-        const th = document.createElement("th");
-        th.scope = "row";
-        th.textContent = e.ora;
-        tr.append(th);
-        tr.insertCell().textContent = e.evento;
-        tr.insertCell().textContent = e.dettaglio;
-        return tr;
-      });
-      $("cons-eventi-righe").replaceChildren(...rows);
-    }
-
-    const hasNotes = detail.annotazioni.length > 0;
-    $("cons-annotazioni-vuoto").hidden = hasNotes;
-    $("cons-annotazioni-box").hidden = !hasNotes;
-    if (hasNotes) {
-      const rows = detail.annotazioni.map((a) => {
-        const tr = document.createElement("tr");
-        const th = document.createElement("th");
-        th.scope = "row";
-        th.textContent = a.inizio;
-        tr.append(th);
-        for (const cell of [a.fine ?? "-", a.tipo, a.nota ?? "-", a.origine]) {
-          tr.insertCell().textContent = cell;
-        }
-        return tr;
-      });
-      $("cons-annotazioni-righe").replaceChildren(...rows);
-    }
   }
 
   const durations = () => [...$("cons-durate").children];
@@ -434,14 +393,12 @@
       text($("cons-interruzioni"), "In caricamento");
       $("cons-in-totale-box").hidden = true;
 
-      for (const id of ["vista-grafici", "vista-eventi"]) $(id).disabled = true;
-      setActiveView("grafici");
+      renderAnnotate();
       renderCharts();
       return;
     }
 
     const d = sessionState.detail;
-    for (const id of ["vista-grafici", "vista-eventi"]) $(id).disabled = false;
     $("cons-stato").className =
       d.livello === "warn" ? "msg stato-pannello warn" : "msg stato-pannello";
     $("cons-giorno").hidden = !d.giorno;
@@ -499,10 +456,36 @@
     $("cons-in-totale-box").hidden = d.in_totale === null;
     text($("cons-in-totale"), d.in_totale ?? "");
 
-    renderEventsAndNotes(d);
+    renderAnnotate();
     renderZoom();
     if (!sessionState.chart) zoomError("");
     renderCharts();
+  }
+
+  // "Annota", con il motivo se non si può, e "Annota alle" sul punto fissato.
+  function renderAnnotate() {
+    const state = loaded();
+    const blocked = state?.detail.non_annotabile ?? "";
+    $("cons-annota").disabled = !state || Boolean(blocked);
+    hide($("cons-annota-bloccata"), !blocked);
+    text($("cons-annota-bloccata"), blocked);
+    const point = state?.point ?? null;
+    const at = $("cons-annota-alle");
+    const focused = document.activeElement === at;
+    hide(at, point === null || Boolean(blocked) || window.areaAnnotazioni.isOpen());
+    if (point !== null) text(at, `Annota alle ${clockTime(point)}`);
+    if (focused && at.hidden && !window.areaAnnotazioni.isOpen()) $("cons-annota").focus({ preventScroll: true });
+  }
+
+  // Il modulo si è aperto, chiuso o ha cambiato tratto.
+  function formChanged() {
+    renderAnnotate();
+    cursor.refresh();
+  }
+
+  // Un clic sull'ora di una riga: i due minuti attorno, senza fissare il punto.
+  function goTo(ms) {
+    zoom((view) => window.vista.around(view, ms));
   }
 
   // Una richiesta per volta; se intanto cambia la vista o il valore HRV, poi l'ultima.
@@ -575,13 +558,14 @@
     const state = loaded();
     if (!state) return;
     state.point = ms;
+    renderAnnotate();
     cursor.refresh();
   }
 
   // I tasti sui grafici. Nei campi restano del campo.
   function onKey(e) {
     const view = loaded()?.view;
-    if (!view || !isActive() || showingList() || $("cons-vista-grafici").hidden) return;
+    if (!view || !isActive() || showingList()) return;
     if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || document.querySelector("dialog[open]")) return;
     if (e.target.closest?.("input, select, textarea")) return;
     const point = loaded().point;
@@ -591,7 +575,8 @@
       if (point !== null) setPoint(null);
       else zoom(window.vista.whole);
     } else if (e.key === "Enter" && e.target.classList?.contains("chart")) {
-      setPoint(center);
+      // Come il clic.
+      if (!window.areaAnnotazioni.pick(center, null, view.stop)) setPoint(center);
     } else if (direction && e.shiftKey) {
       setPoint(window.vista.step(view, point ?? center, direction));
     } else if (direction) {
@@ -602,11 +587,14 @@
     e.preventDefault();
   }
 
-  // Dopo un salvataggio in Postprocessing: tabella e segni nei grafici.
-  function notesChanged(detail) {
-    const state = loaded();
-    if (state?.detail !== detail) return;
-    renderEventsAndNotes(detail);
+  // L'elenco nuovo vale per la sessione a cui è stato chiesto, anche se non è più a video.
+  function notesChanged(detail, notes) {
+    if (JSON.stringify(detail.annotazioni) === JSON.stringify(notes)) return;
+    detail.annotazioni = notes;
+    if (loaded()?.detail !== detail) return;
+    // La media e l'elenco dell'esportazione si rifanno.
+    window.areaPost.notesChanged();
+    window.areaPost.render();
     loadChart();
   }
 
@@ -828,11 +816,6 @@
     showArea("postprocessing");
     window.areaPost.enter();
   });
-  $("cons-modifica").addEventListener("click", () => {
-    showArea("postprocessing");
-    window.areaPost.enter("annotazioni");
-    $("post-titolo-pagina").focus();
-  });
   $("post-vai-consultazione").addEventListener("click", enter);
   $("post-consultazione").addEventListener("click", enter);
   $("nav-shift").addEventListener("click", () => {
@@ -854,8 +837,8 @@
   }
   $("cons-mostra-cartella-elenco").addEventListener("click", () => reveal("reveal_sessions_folder"));
   $("cons-mostra-sessione").addEventListener("click", () => reveal("reveal_session"));
-  $("vista-grafici").addEventListener("click", () => setActiveView("grafici"));
-  $("vista-eventi").addEventListener("click", () => setActiveView("eventi"));
+  $("cons-annota").addEventListener("click", () => window.areaAnnotazioni.open(null));
+  $("cons-annota-alle").addEventListener("click", () => window.areaAnnotazioni.open(loaded()?.point ?? null));
   $("cons-hrv-toggle").addEventListener("click", () => {
     hrvTableVisible = !hrvTableVisible;
     $("cons-hrv-tabella-box").hidden = !hrvTableVisible;
@@ -891,13 +874,15 @@
   $("cons-annulla-zoom").addEventListener("click", () => zoom(window.vista.undo));
   document.addEventListener("keydown", onKey);
 
-  // Annotazioni, anomalie, media ed EDF disegnano con gli stessi grafici.
-  const { paint, draggable, clock, columns: width } = window.grafici;
+  // Media ed EDF disegnano con gli stessi grafici.
+  const { paint, clock, columns: width } = window.grafici;
   window.consultazione = {
     tick,
     paint,
-    draggable,
     notesChanged,
+    formChanged,
+    drawCharts,
+    goTo,
     fromZip,
     clock,
     columns: width,

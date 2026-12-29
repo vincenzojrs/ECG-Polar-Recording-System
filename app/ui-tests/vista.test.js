@@ -81,3 +81,38 @@ test("le ampiezze si scrivono in secondi, minuti o finestre", () => {
   assert.equal(vista.windows(3), "3 finestre, 15 min");
   assert.equal(vista.windows(9), "9 finestre, 45 min");
 });
+
+test("un clic su un'ora porta ai due minuti attorno", () => {
+  const view = vista.around(s, s.origin + HOUR);
+  assert.deepEqual([view.start, view.stop], [s.origin + HOUR - 60000, s.origin + HOUR + 60000]);
+  assert.equal(vista.around(s, s.origin + 1000).start, s.origin);
+});
+
+test("la scelta sul grafico è di secondi interi e non esce dalla vista", () => {
+  assert.deepEqual(vista.picked(2500, null, 9000), { from: 2000, to: null });
+  assert.deepEqual(vista.picked(7200, 2500, 9000), { from: 2000, to: 8000 });
+  assert.deepEqual(vista.picked(2100, 9999, 9500), { from: 2000, to: 9000 });
+  // Dentro lo stesso secondo è un istante.
+  assert.deepEqual(vista.picked(2000, 2000, 9000), { from: 2000, to: null });
+});
+
+const proposal = (inizio, origine = "Suggerita") => ({
+  categoria: origine === "Scartata" ? "scartata" : "anomalia",
+  origine,
+  proposta: { segnale: "hr", inizio },
+});
+const note = { categoria: "annotazione", origine: "A mano", proposta: null };
+const table = [proposal("1"), note, proposal("2", "Scartata"), proposal("3", "Confermata"), proposal("4")];
+
+test("Tutto non comprende le scartate, gli altri filtri una categoria sola", () => {
+  assert.deepEqual(vista.rowsOf(table, "all"), [table[0], note, table[3], table[4]]);
+  assert.deepEqual(vista.rowsOf(table, "anomalia"), [table[0], table[3], table[4]]);
+  assert.deepEqual(vista.rowsOf(table, "scartata"), [table[2]]);
+  assert.deepEqual(vista.rowsOf(table, "evento"), []);
+});
+
+test("dopo una decisione tocca alla proposta che segue, o a quella prima", () => {
+  assert.equal(vista.nextProposal(table, table[0]), table[4]);
+  assert.equal(vista.nextProposal(table, table[4]), table[0]);
+  assert.equal(vista.nextProposal([table[0], note], table[0]), undefined);
+});
