@@ -435,3 +435,35 @@ fn copia_dall_area_shift_non_riuscita() {
     // Dopo un errore si può riprovare.
     assert!(copies.start_manual(temp.0.join("originale"), 1_000_000_000, false));
 }
+
+/// Il motivo a video di una copia dall'area Shift di `source`.
+fn manual_reason(source: PathBuf) -> String {
+    let copies = Copies::default();
+    assert!(copies.start_manual(source, 1_000_000_000, false));
+    copies.wait();
+    copies.manual().unwrap().motivo.unwrap()
+}
+
+#[cfg(unix)]
+#[test]
+fn errori_di_sistema_in_italiano() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let temp = TempDir::new();
+    let source = source(&temp);
+    let locked = source.join("000_ecg.csv");
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
+    assert_eq!(
+        manual_reason(source.clone()),
+        "Permesso negato: controlla di poter leggere la sessione e scrivere accanto a essa."
+    );
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o600)).unwrap();
+
+    // Una cartella al posto di un CSV: la lettura fallisce con un errore del sistema.
+    fs::create_dir(source.join("002_ecg.csv")).unwrap();
+    assert_eq!(
+        manual_reason(source),
+        "Errore di sistema durante la copia: controlla il disco e la cartella, poi riprova."
+    );
+    assert_eq!(names(&temp.0), ["originale"]);
+}

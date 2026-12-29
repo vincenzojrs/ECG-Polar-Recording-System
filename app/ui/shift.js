@@ -201,9 +201,10 @@
     if (running()) poll();
   }
 
-  // Un valore cambiato riporta all'anteprima.
+  // Un valore cambiato riporta all'anteprima: si scarta solo l'esito di questa sessione.
   function changed() {
-    if (progress && !running()) dismissed = progress.numero;
+    const copy = mine();
+    if (copy && !running()) dismissed = copy.numero;
     failure = "";
     load();
   }

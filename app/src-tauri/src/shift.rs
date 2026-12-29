@@ -520,14 +520,24 @@ impl Copies {
             }
             Some(Err(error)) => {
                 progress.stato = ManualState::Fallita;
-                progress.motivo = Some(if error.kind() == io::ErrorKind::StorageFull {
-                    "Spazio su disco insufficiente per la copia: liberalo e riprova.".into()
-                } else {
-                    error.to_string()
-                });
+                progress.motivo = Some(manual_reason(error));
             }
         }
         Some(progress)
+    }
+
+    /// Aggiunge la copia dell'area Shift, se è fallita, a `failures`.
+    pub fn report_manual_failure(&self) {
+        let manual = self.lock().manual.clone();
+        let (Some(manual), Some(reason)) = (manual, self.manual().and_then(|p| p.motivo)) else {
+            return;
+        };
+        let session = manual.source.file_name().unwrap_or_default();
+        let mut failures = self.failures.lock().unwrap_or_else(|e| e.into_inner());
+        failures.push(CopyFailure {
+            session: session.to_string_lossy().into_owned(),
+            reason,
+        });
     }
 
     /// La cartella creata dall'ultima copia dell'area Shift.
@@ -559,6 +569,25 @@ fn message(error: &io::Error) -> String {
         "Spazio su disco insufficiente per la copia: liberalo e creala dall'area Shift.".into()
     } else {
         error.to_string()
+    }
+}
+
+/// Il motivo a video di una copia dell'area Shift: quelli scritti qui sono già in
+/// italiano, quelli del sistema no.
+fn manual_reason(error: &io::Error) -> String {
+    match error.kind() {
+        io::ErrorKind::StorageFull => {
+            "Spazio su disco insufficiente per la copia: liberalo e riprova.".into()
+        }
+        io::ErrorKind::PermissionDenied => {
+            "Permesso negato: controlla di poter leggere la sessione e scrivere accanto a essa."
+                .into()
+        }
+        _ if error.raw_os_error().is_some() => {
+            "Errore di sistema durante la copia: controlla il disco e la cartella, poi riprova."
+                .into()
+        }
+        _ => error.to_string(),
     }
 }
 

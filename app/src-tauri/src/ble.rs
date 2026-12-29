@@ -14,7 +14,7 @@ use polarpap::pmd::{Pmd, STOP_ECG};
 use polarpap::quality::Reason;
 use polarpap::recorder::{Action, Recorder};
 use polarpap::session::SessionInfo;
-use polarpap::shift::{Copies, CopyState, Progress};
+use polarpap::shift::{Copies, CopyState, ManualState, Progress};
 use polarpap::signal::{EcgFrame, HrPacket};
 use polarpap::system::{wall_ns, Clock};
 use serde::Serialize;
@@ -653,8 +653,15 @@ impl App {
     /// Prima di uscire: chiude la sessione e aspetta le copie. `false` se qualcosa
     /// va ancora mostrato: una copia fallita o una registrazione avviata nel frattempo.
     pub fn quit(&self) -> bool {
+        let copying = self
+            .shift_progress()
+            .is_some_and(|p| p.stato == ManualState::InCorso);
         self.stop_recording();
         self.copies.wait();
+        // Una copia dall'area Shift che fallisce ora si vede come quella dello stop.
+        if copying {
+            self.copies.report_manual_failure();
+        }
         self.copies.failures().is_empty() && !self.recording()
     }
 
@@ -1360,7 +1367,6 @@ async fn stream(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use polarpap::shift::ManualState;
     use std::path::Path;
 
     struct TempDir(PathBuf);
@@ -1539,6 +1545,39 @@ mod tests {
         assert!(app.quit());
         assert_eq!(app.shift_progress().unwrap().stato, ManualState::Creata);
         assert!(app.shift_folder().is_some());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn una_copia_shift_fallita_durante_l_uscita_trattiene_l_app() {
+        let (temp, source) = (TempDir::new(), TempDir::new());
+        let session = source.0.join("notte");
+        std::fs::create_dir(&session).unwrap();
+        std::fs::write(
+            session.join("session.json"),
+            r#"{"status":"completed","start_unix_ns":"1000"}"#,
+        )
+        .unwrap();
+        // Un CSV che è una pipe tiene la copia in corso finché non ci si scrive.
+        let pipe = session.join("000_ecg.csv");
+        let made = std::process::Command::new("mkfifo").arg(&pipe).status();
+        assert!(made.unwrap().success());
+        let app = ready_app(&temp);
+        app.create_shift_copy(session, 1_000_000_000, false)
+            .unwrap();
+        app.start_recording(0).unwrap();
+        let stays = std::thread::scope(|scope| {
+            scope.spawn(|| {
+                std::thread::sleep(std::time::Duration::from_millis(200));
+                std::fs::write(&pipe, "x\n").unwrap();
+            });
+            !app.quit()
+        });
+        assert!(stays, "l'app esce senza mostrare il fallimento");
+        let shown = app.snapshot().registrazione.copie_fallite;
+        assert_eq!(shown.len(), 1);
+        assert_eq!(shown[0].sessione, "notte");
+        assert!(shown[0].motivo.contains("000_ecg.csv"));
     }
 
     fn title(app: &App) -> &'static str {
