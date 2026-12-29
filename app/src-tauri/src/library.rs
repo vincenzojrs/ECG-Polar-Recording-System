@@ -226,6 +226,14 @@ impl Library {
         ))
     }
 
+    /// Il grafico di tutta la notte per le anomalie di `signal`.
+    pub fn anomaly_chart(&self, signal: Signal, columns: usize) -> Result<Chart, String> {
+        let Some(night) = self.night() else {
+            return Err("Nessuna sessione aperta.".into());
+        };
+        Ok(view::anomaly_chart(&night, signal, columns))
+    }
+
     /// Crea (`id` è `None`) o modifica un'annotazione della sessione `chiave`.
     /// Torna l'elenco aggiornato.
     pub fn save_annotation(

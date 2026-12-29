@@ -5,6 +5,7 @@
   const { invoke } = window.__TAURI__.core;
   const $ = (id) => document.getElementById(id);
   const FIELDS = ["inizio", "fine", "tipo", "nota"];
+  const CONFIRMED = "Confermata a mano";
   const EMPTY = { inizio: "", fine: "", tipo: "awakening", nota: "" };
   // L'inizio dei messaggi del motore per un file che non si riesce a scrivere.
   const WRITE_FAILED = "Non riesco a scrivere annotations.csv";
@@ -98,7 +99,9 @@
     // Di un file che non si legge non si sa quante siano: non è zero.
     const unknown = blocked && list.length === 0;
     const manual = list.filter((row) => row.modificabile).length;
-    for (const [id, count] of [["ann-manuali", manual], ["ann-automatiche", list.length - manual]]) {
+    // Le anomalie confermate non sono né note manuali né righe automatiche.
+    const automatic = list.filter((row) => !row.modificabile && row.origine !== CONFIRMED).length;
+    for (const [id, count] of [["ann-manuali", manual], ["ann-automatiche", automatic]]) {
       $(id).className = unknown ? "soft" : "big";
       $(id).textContent = unknown ? "non disponibile" : String(count);
     }
@@ -115,7 +118,8 @@
         tr.insertCell().textContent = cell;
       }
       const last = tr.insertCell();
-      if (!row.modificabile) last.textContent = "Tratto automatico";
+      if (row.origine === CONFIRMED) last.textContent = "Si annulla in Anomalie";
+      else if (!row.modificabile) last.textContent = "Tratto automatico";
       else if (!blocked) last.append(actions(row));
       return tr;
     }));
@@ -317,5 +321,14 @@
   }).observe($("ann-vista"));
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => detail && draw());
 
-  window.areaAnnotazioni = { session, show, heading, confirmLeave };
+  // Lo strumento Anomalie ha scritto in annotations.csv.
+  function notesChanged(target) {
+    if (target !== detail) return;
+    removing = null;
+    chart = null;
+    ++asked;
+    renderList();
+  }
+
+  window.areaAnnotazioni = { session, show, heading, confirmLeave, notesChanged };
 })();

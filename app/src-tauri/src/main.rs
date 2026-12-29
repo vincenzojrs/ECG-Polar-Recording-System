@@ -244,6 +244,15 @@ fn session_anomalies(library: State<Library>, chiave: String) -> Result<Anomalie
 }
 
 #[tauri::command(async)]
+fn session_anomaly_chart(
+    library: State<Library>,
+    segnale: Signal,
+    colonne: usize,
+) -> Result<Chart, String> {
+    library.anomaly_chart(segnale, colonne)
+}
+
+#[tauri::command(async)]
 fn decide_anomaly(
     library: State<Library>,
     chiave: String,
@@ -384,6 +393,7 @@ fn main() {
             save_session_annotation,
             remove_session_annotation,
             session_anomalies,
+            session_anomaly_chart,
             decide_anomaly,
             shift_preview,
             shift_create,

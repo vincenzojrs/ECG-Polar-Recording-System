@@ -1,6 +1,6 @@
 //! Ciò che la pagina disegna di una notte: intervalli, curve ridotte, tabelle e testi.
 
-use crate::anomalies::{find, Signal};
+use crate::anomalies::{find, series, Signal};
 use crate::night::{Bucket, EventRow, Night, Note, Point};
 use crate::sessions::{State, Summary};
 use crate::source::Source;
@@ -54,7 +54,7 @@ pub struct Chart {
     pub media: Option<Media>,
 }
 
-#[derive(Serialize)]
+#[derive(Default, Serialize)]
 pub struct Media {
     pub battito: Curva,
     pub rr: Curva,
@@ -878,6 +878,54 @@ pub fn average(
     let (from, to) = bounds(night);
     let average = Some((seconds, windows));
     draw(night, from, to, columns, hrv, screened, average)
+}
+
+/// Tutta la notte per le anomalie di `signal`: l'originale, la mediana mobile al posto
+/// della media, le interruzioni e i tratti non validi con il rumore. Dell'R-R restano
+/// gli accettati.
+pub fn anomaly_chart(night: &Night, signal: Signal, columns: usize) -> Chart {
+    let (from, to) = bounds(night);
+    let mut chart = draw(night, from, to, columns, Metric::Rmssd, true, None);
+    let grid = Grid::new(from, to, columns);
+    if signal == Signal::Rr {
+        let accepted = grid
+            .inside(&night.rr, |p| p.ns)
+            .iter()
+            .filter(|p| !night.rr_rejected.contains(&p.ns));
+        chart.rr = grid.curve(
+            accepted.map(|p| (p.ns, p.value, p.value, p.segment)),
+            silent,
+        );
+    }
+    let mut medians = Vec::new();
+    let mut id = 0;
+    for tract in series(night, signal) {
+        id += 1;
+        for sample in tract {
+            match sample.median {
+                Some(median) => medians.push((sample.at, median, median, id)),
+                // Dove la mediana manca la linea si spezza.
+                None => id += 1,
+            }
+        }
+    }
+    let curve = grid.curve(medians.into_iter(), |_, _| false);
+    let mut media = Media::default();
+    match signal {
+        Signal::Hr => media.battito = curve,
+        Signal::Rr => media.rr = curve,
+        Signal::Rmssd => media.hrv = curve,
+    }
+    chart.media = Some(media);
+    // Le annotazioni non si disegnano: le proposte hanno i loro cerchi.
+    chart.segni.retain(|s| s.tipo != "annotazione");
+    let noise: Vec<i64> = noise(night).iter().map(|t| t.0 / 1_000_000).collect();
+    for mark in &mut chart.segni {
+        if mark.tipo == "non_valido" && noise.contains(&mark.da_ms) {
+            mark.testo = "Rumore (automatico)".into();
+        }
+    }
+    chart
 }
 
 fn draw(

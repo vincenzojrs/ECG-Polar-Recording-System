@@ -690,3 +690,32 @@ fn campioni_identici_byte_per_byte() {
     after.retain(|(name, _)| name != "annotations.csv" && name != "anomalies.csv");
     assert_eq!(after, before);
 }
+
+#[test]
+fn grafico_con_mediana_rumore_e_solo_rr_accettati() {
+    let temp = TempDir::new();
+    let folder = session(&temp.0, 600, |w| {
+        for second in 0..600 {
+            let accepted = second != 300;
+            rr(w, second, if accepted { 1000.0 } else { 1900.0 }, accepted);
+        }
+        w.event(
+            at(400),
+            "invalid_data_start",
+            "reason=noise; since_unix_ns=0",
+        )
+        .unwrap();
+        w.event(at(500), "invalid_data_end", "").unwrap();
+    });
+    let (library, detail) = open(&folder);
+    library.anomalies(&detail.chiave).unwrap();
+    let chart = library.anomaly_chart(Signal::Rr, 600).unwrap();
+    assert_eq!((chart.rr.basso, chart.rr.alto), (1000.0, 1000.0));
+    let median = &chart.media.unwrap().rr;
+    assert_eq!((median.basso, median.alto), (1000.0, 1000.0));
+    // La mediana non attraversa il tratto di rumore.
+    assert_eq!(median.tratti.len(), 2);
+    let marks: Vec<_> = chart.segni.iter().map(|s| (s.tipo, &*s.testo)).collect();
+    // La riga di rumore scritta in annotations.csv non si disegna due volte.
+    assert_eq!(marks, [("non_valido", "Rumore (automatico)")]);
+}

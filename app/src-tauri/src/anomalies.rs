@@ -63,6 +63,8 @@ pub struct Proposal {
 pub(crate) struct Sample {
     start: i64,
     end: i64,
+    /// Dove sta sul grafico: per una finestra, a metà.
+    pub(crate) at: i64,
     value: f64,
     pub(crate) median: Option<f64>,
 }
@@ -106,6 +108,7 @@ pub(crate) fn series(night: &Night, signal: Signal) -> Vec<Vec<Sample>> {
                     Sample {
                         start: p.ns,
                         end: p.ns,
+                        at: p.ns,
                         value: p.value,
                         median: (near.len() >= MIN_VALUES).then(|| median(&mut near)),
                     }
@@ -125,6 +128,7 @@ fn window_medians(tract: &[(i64, i64, f64)]) -> Vec<Sample> {
             Sample {
                 start,
                 end,
+                at: view::middle(start, end),
                 value,
                 median: (near.len() >= MIN_WINDOWS).then(|| median(&mut near)),
             }

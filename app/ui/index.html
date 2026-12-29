@@ -474,7 +474,7 @@
         <div id="post-strumenti" class="viste" role="group" aria-label="Strumenti" hidden>
           <button id="post-strumento-media" type="button" aria-pressed="true">Media mobile</button>
           <button id="post-strumento-annotazioni" type="button" aria-pressed="false">Annotazioni</button>
-          <button type="button" disabled>Anomalie</button>
+          <button id="post-strumento-anomalie" type="button" aria-pressed="false">Anomalie</button>
           <button type="button" disabled>Esportazione EDF+</button>
         </div>
       </div>
@@ -507,6 +507,9 @@
             <div id="ann-dove" class="esiti" hidden>
               <p>Nei grafici compare la tua nota; se manca, il tipo. Salvate in annotations.csv.</p>
             </div>
+            <div id="anom-dove" class="esiti" hidden>
+              <p>Le scartate non ricompaiono. Nessun campione viene cancellato.</p>
+            </div>
             <div id="post-legenda" class="esiti legenda">
               <span><span class="tratto originale" aria-hidden="true"></span>Originale</span>
               <span><span class="tratto media" aria-hidden="true"></span>Media mobile</span>
@@ -536,6 +539,33 @@
               <p id="ann-errore" class="msg alert" role="alert" hidden></p>
             </form>
           </section>
+
+          <div id="anom-fianco" class="fianco" hidden>
+            <section class="card">
+              <h2>Rumore</h2>
+              <p class="soft">Segnato in automatico</p>
+            </section>
+            <section class="card">
+              <h2>Regola</h2>
+              <p>Un valore viene proposto quando si allontana dalla mediana mobile della stessa notte:</p>
+              <ul class="regola">
+                <li>Battito: almeno 15 bpm dalla mediana dei 5 minuti attorno.</li>
+                <li>R-R filtrati (candidati): almeno il 25% della mediana dei 5 minuti attorno.</li>
+                <li>HRV - RMSSD (candidati): almeno il 50% della mediana della finestra di 5 minuti e di fino a 6 per lato, circa 1 ora.</li>
+              </ul>
+              <p class="soft">La mediana non attraversa interruzioni, cambi di collegamento e dati non validi. Servono almeno 10 valori (3 finestre per HRV). Battito e R-R fuori soglia a non più di 30 secondi l'uno dall'altro sono una sola proposta. Valori di partenza, non validati.</p>
+              <p class="forte">Non è una diagnosi.</p>
+              <div class="hrv-controlli ampiezze">
+                <label>Segnale mostrato
+                  <select id="anom-segnale">
+                    <option value="hr">Battito (bpm)</option>
+                    <option value="rr">R-R (ms)</option>
+                    <option value="rmssd">HRV - RMSSD (ms)</option>
+                  </select>
+                </label>
+              </div>
+            </section>
+          </div>
 
           <div id="post-media-fianco" class="fianco">
             <section class="card" aria-label="ECG, non attiva">
@@ -575,7 +605,18 @@
           </section>
         </div>
 
-        <div class="due">
+        <div id="anom-conteggi" class="due" hidden>
+          <div class="card valori">
+            <dl><dt>Da decidere</dt><dd id="anom-da-decidere"></dd></dl>
+            <dl><dt>Confermate a mano</dt><dd id="anom-confermate"></dd></dl>
+          </div>
+          <div class="card valori">
+            <dl><dt>Tratti di rumore</dt><dd id="anom-tratti"></dd></dl>
+            <dl id="anom-totale-box" hidden><dt>In totale</dt><dd id="anom-totale" class="forte"></dd></dl>
+          </div>
+        </div>
+
+        <div id="post-conteggi" class="due">
           <div id="post-battito-card" class="card valori">
             <dl><dt>Battito medio</dt><dd id="post-battito-medio"></dd></dl>
           </div>
@@ -682,6 +723,81 @@
               </table>
             </div>
             <p id="ann-errore-elenco" class="msg alert" role="alert" hidden></p>
+          </section>
+        </div>
+
+        <div id="anom-vista" hidden>
+          <section class="card">
+            <div class="titolo-grafico">
+              <h3 id="anom-titolo-grafico">Battito (bpm)</h3>
+              <span class="soft">Linea spessa: mediana mobile. Cerchio vuoto: da decidere. Cerchio pieno: confermata a mano.</span>
+            </div>
+            <div class="chart">
+              <canvas id="anom-grafico" role="img" aria-label="Grafico Battito, bpm"></canvas>
+              <p id="anom-stato-grafico"></p>
+            </div>
+            <p id="anom-errore-grafico" class="msg alert" role="alert" hidden></p>
+          </section>
+
+          <section class="card">
+            <h2 id="anom-titolo-proposte" tabindex="-1">Proposte</h2>
+            <p id="anom-bloccata" class="msg warn" hidden></p>
+            <p id="anom-errore" class="msg alert" role="alert" hidden></p>
+            <p id="anom-vuoto" class="soft" role="status" hidden></p>
+            <div id="anom-tabella" class="table-wrap" hidden>
+              <table class="tabella-anomalie" aria-labelledby="anom-titolo-proposte">
+                <thead>
+                  <tr>
+                    <th scope="col">Ora</th>
+                    <th scope="col">Segnale</th>
+                    <th scope="col">Valore</th>
+                    <th scope="col">Mediana</th>
+                    <th scope="col">Stato</th>
+                    <th scope="col">Decisione</th>
+                  </tr>
+                </thead>
+                <tbody id="anom-righe"></tbody>
+              </table>
+            </div>
+            <p class="soft">HRV: battiti NN non verificati. Non per diagnosi.</p>
+          </section>
+
+          <section id="anom-scartate" class="card" hidden>
+            <h2 id="anom-titolo-scartate">Scartate</h2>
+            <div class="table-wrap">
+              <table class="tabella-anomalie" aria-labelledby="anom-titolo-scartate">
+                <thead>
+                  <tr>
+                    <th scope="col">Ora</th>
+                    <th scope="col">Segnale</th>
+                    <th scope="col">Valore</th>
+                    <th scope="col">Mediana</th>
+                    <th scope="col">Stato</th>
+                    <th scope="col">Decisione</th>
+                  </tr>
+                </thead>
+                <tbody id="anom-righe-scartate"></tbody>
+              </table>
+            </div>
+          </section>
+
+          <section class="card">
+            <h2 id="anom-titolo-rumore">Rumore segnato in automatico</h2>
+            <p id="anom-rumore-vuoto" class="soft" hidden>Nessun tratto di rumore segnato.</p>
+            <div id="anom-rumore" class="table-wrap" hidden>
+              <table class="tabella-anomalie" aria-labelledby="anom-titolo-rumore">
+                <thead>
+                  <tr>
+                    <th scope="col">Inizio</th>
+                    <th scope="col">Fine</th>
+                    <th scope="col">Durata</th>
+                    <th scope="col">Origine</th>
+                  </tr>
+                </thead>
+                <tbody id="anom-righe-rumore"></tbody>
+              </table>
+            </div>
+            <p id="anom-rumore-nota" class="soft">Non serve confermarlo. Va in annotations.csv come rumore automatico, distinto dalle conferme manuali.</p>
           </section>
         </div>
       </div>
@@ -804,6 +920,7 @@
   <script src="consultazione.js"></script>
   <script src="postprocessing.js"></script>
   <script src="annotazioni.js"></script>
+  <script src="anomalie.js"></script>
   <script src="shift.js"></script>
   <script src="app.js"></script>
 </body>
