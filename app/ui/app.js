@@ -361,7 +361,7 @@ function render(view) {
   const focused = document.activeElement;
   // Da leggere prima: allo stop le righe delle annotazioni vengono tolte.
   const annotating = $("annotazione-attiva").contains(focused);
-  $("stato").className = `msg ${view.stato.livello}`;
+  $("stato").className = `msg stato-pannello ${view.stato.livello}`;
   text($("livello"), { info: "Informazione", warn: "Attenzione", alert: "Allarme" }[view.stato.livello]);
   text($("titolo"), view.stato.titolo);
   text($("testo"), view.stato.testo);
@@ -399,7 +399,8 @@ function render(view) {
   text($("segnale-motivo"), r.attiva && r.segnale ? capital(r.segnale) : "");
 
   // Se il comando con il focus sparisce da solo, il focus passa a quello accanto.
-  const gone = focused.tagName === "BUTTON" && (focused.hidden || focused.disabled);
+  const mine = $("area-registrazione").contains(focused);
+  const gone = mine && focused.tagName === "BUTTON" && (focused.hidden || focused.disabled);
   // Lo stop spegne il riquadro Annotazione. Chi stava scrivendo va sul titolo:
   // su un pulsante, Invio o Spazio lo azionerebbero.
   if (!r.attiva && annotating) {
@@ -413,6 +414,8 @@ function render(view) {
   value("rr", view.rr_ms, " ms");
   value("batteria", view.batteria, " %");
   draw(view.ecg);
+  // Consultazione mostra anche gli errori scritti solo in questa pagina.
+  window.consultazione.tick(view, [$("errore-annotazione").textContent, failed].filter(Boolean).join(" "));
 }
 
 // Una risposta superata da una richiesta successiva si scarta: toglierebbe la riga

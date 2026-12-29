@@ -4,7 +4,7 @@
 
 - **Valori:** `app/ui/tokens.css` e `app/ui/fonts/` sono copie identiche di quelli di SleepGuardian (`app/tokens.css`, `app/fonts/`). Si cambiano lì e poi si ricopiano. Nel resto dell'app nessun colore scritto a mano, nemmeno nel canvas.
 - **Azione principale:** "Avvia registrazione". "Collega" è l'azione di contesto della scheda Fascia.
-- **Viste:** Registrazione, Consultazione, Postprocessing, Shift, in un menu a sinistra. Il menu c'è, ma oggi è attiva solo Registrazione: le altre voci sono disattivate.
+- **Viste:** Registrazione, Consultazione, Postprocessing, Shift, in un menu a sinistra. Il menu c'è; oggi sono attive Registrazione e Consultazione, le altre voci sono disattivate.
 - **Dati:** ECG, battito, R-R e HRV in `dato-rosa`, che è un grigio. L'azzurro va su annotazioni e istante scelto.
 - **Carattere:** Plus Jakarta Sans, licenza SIL OFL 1.1 (`app/ui/fonts/OFL.txt`).
 
