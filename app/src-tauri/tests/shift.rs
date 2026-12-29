@@ -3,8 +3,9 @@
 mod common;
 
 use common::{info, json, read, TempDir};
-use polarpap::library::Library;
-use polarpap::session::SessionWriter;
+use polarpap::anomalies::Signal;
+use polarpap::library::{Decision, Library};
+use polarpap::session::{SessionWriter, Stream};
 use polarpap::shift::{create_copy, create_shifted_copy, Copies, CopyState, ManualState};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -506,4 +507,34 @@ fn la_copia_contiene_le_note_scritte_dopo_la_registrazione() {
             start + 3_601_000_000_000_i64
         )
     );
+}
+
+#[test]
+fn copia_porta_le_scartate_spostate() {
+    let temp = TempDir::new();
+    let start = 1_790_000_000_000_000_000;
+    let mut w = SessionWriter::new(&temp.0, start, "Polar H10 finta", &info()).unwrap();
+    for second in 0..600 {
+        let ns = start + second * 1_000_000_000;
+        let bpm = if second == 300 { "90" } else { "60" };
+        let fields = [&ns.to_string(), "", bpm, "true", "1", "test"];
+        w.row(Stream::Hr, ns, &fields).unwrap();
+    }
+    w.finish(start + 600_000_000_000, "completed").unwrap();
+    let library = Library::default();
+    let detail = library.open_path(w.directory()).unwrap();
+    let spike = start + 300_000_000_000;
+    library
+        .decide(&detail.chiave, Signal::Hr, spike, Decision::Discard)
+        .unwrap();
+
+    let copy = create_shifted_copy(w.directory(), 1_000_000_000).unwrap();
+    assert_eq!(
+        read(&copy, "anomalies.csv"),
+        format!("start_unix_ns,type\n{},anomaly_hr\n", spike + 1_000_000_000)
+    );
+    let moved = library.open_path(&copy).unwrap();
+    let found = library.anomalies(&moved.chiave).unwrap();
+    assert!(found.proposte.is_empty());
+    assert_eq!(found.scartate.len(), 1);
 }
