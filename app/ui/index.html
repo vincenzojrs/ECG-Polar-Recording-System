@@ -444,7 +444,10 @@
           </section>
 
           <section class="card">
-            <h2 id="cons-annotazioni-titolo">Annotazioni</h2>
+            <div class="cons-hrv-testa">
+              <h2 id="cons-annotazioni-titolo">Annotazioni</h2>
+              <button id="cons-modifica" type="button" hidden>Modifica in Postprocessing</button>
+            </div>
             <p id="cons-annotazioni-vuoto" class="soft" hidden>Nessuna annotazione in questa sessione.</p>
             <div id="cons-annotazioni-box" class="table-wrap" hidden>
               <table class="tabella-annotazioni" aria-labelledby="cons-annotazioni-titolo">
@@ -469,8 +472,8 @@
       <div class="cons-header">
         <h1 id="post-titolo-pagina" tabindex="-1">Postprocessing</h1>
         <div id="post-strumenti" class="viste" role="group" aria-label="Strumenti" hidden>
-          <button type="button" aria-pressed="true">Media mobile</button>
-          <button type="button" disabled>Annotazioni</button>
+          <button id="post-strumento-media" type="button" aria-pressed="true">Media mobile</button>
+          <button id="post-strumento-annotazioni" type="button" aria-pressed="false">Annotazioni</button>
           <button type="button" disabled>Anomalie</button>
           <button type="button" disabled>Esportazione EDF+</button>
         </div>
@@ -486,10 +489,10 @@
         <p id="post-errore" class="msg alert" role="alert" hidden></p>
 
         <div class="testa">
-          <section class="msg stato-pannello">
+          <section id="post-pannello" class="msg stato-pannello">
             <p id="post-giorno" class="giorno"></p>
             <div class="dice" role="status">
-              <p class="soft">Informazione</p>
+              <p id="post-livello" class="soft"></p>
               <h2 id="post-titolo"></h2>
               <p id="post-testo"></p>
             </div>
@@ -501,13 +504,40 @@
               <p id="post-inizio" class="soft"></p>
               <button id="post-consultazione" type="button" class="main">Apri in Consultazione</button>
             </div>
-            <div class="esiti legenda">
+            <div id="ann-dove" class="esiti" hidden>
+              <p>Nei grafici compare la tua nota; se manca, il tipo. Salvate in annotations.csv.</p>
+            </div>
+            <div id="post-legenda" class="esiti legenda">
               <span><span class="tratto originale" aria-hidden="true"></span>Originale</span>
               <span><span class="tratto media" aria-hidden="true"></span>Media mobile</span>
             </div>
           </section>
 
-          <div class="fianco">
+          <section id="ann-modulo" class="card fianco" aria-labelledby="ann-titolo-modulo" hidden>
+            <h2 id="ann-titolo-modulo">Nuova annotazione</h2>
+            <p id="ann-bloccata" class="msg warn" hidden></p>
+            <form id="ann-form" novalidate>
+              <div class="ann-campi">
+                <label>Inizio <input id="ann-inizio" type="text" autocomplete="off" placeholder="hh:mm:ss"></label>
+                <label>Fine (facoltativa) <input id="ann-fine" type="text" autocomplete="off" placeholder="hh:mm:ss"></label>
+                <label>Tipo (provvisorio)
+                  <select id="ann-tipo">
+                    <option value="awakening">Risveglio</option>
+                    <option value="movement">Movimento</option>
+                    <option value="manual">Nota</option>
+                  </select>
+                </label>
+                <label>Nota (facoltativa) <input id="ann-nota" type="text" autocomplete="off"></label>
+              </div>
+              <div class="row">
+                <button id="ann-salva" type="submit" class="main">Salva</button>
+                <button id="ann-annulla" type="button">Annulla</button>
+              </div>
+              <p id="ann-errore" class="msg alert" role="alert" hidden></p>
+            </form>
+          </section>
+
+          <div id="post-media-fianco" class="fianco">
             <section class="card" aria-label="ECG, non attiva">
               <h2>ECG</h2>
               <p class="soft">Non si smussa</p>
@@ -546,8 +576,12 @@
         </div>
 
         <div class="due">
-          <div class="card valori">
+          <div id="post-battito-card" class="card valori">
             <dl><dt>Battito medio</dt><dd id="post-battito-medio"></dd></dl>
+          </div>
+          <div id="ann-conteggi" class="card valori" hidden>
+            <dl><dt>Annotazioni manuali</dt><dd id="ann-manuali"></dd></dl>
+            <dl><dt>Automatiche</dt><dd id="ann-automatiche"></dd></dl>
           </div>
           <div class="card valori">
             <dl><dt>Interruzioni</dt><dd id="post-interruzioni"></dd></dl>
@@ -603,6 +637,51 @@
               <canvas id="post-grafico-hrv" role="img" aria-label="Grafico HRV"></canvas>
               <p id="post-stato-hrv"></p>
             </div>
+          </section>
+        </div>
+
+        <div id="ann-vista" hidden>
+          <section class="card">
+            <div class="cons-hrv-testa">
+              <h2>Grafico</h2>
+              <label>Segnale mostrato
+                <select id="ann-segnale">
+                  <option value="battito">Battito (bpm)</option>
+                  <option value="rr">R-R (ms)</option>
+                  <option value="hrv">HRV - RMSSD (ms)</option>
+                </select>
+              </label>
+            </div>
+            <div class="titolo-grafico">
+              <h3 id="ann-titolo-grafico">Battito (bpm)</h3>
+              <span id="ann-nota-hrv" class="soft" hidden></span>
+            </div>
+            <div class="chart">
+              <canvas id="ann-grafico" role="img" aria-label="Grafico Battito, bpm"></canvas>
+              <p id="ann-stato-grafico"></p>
+            </div>
+            <p id="ann-errore-grafico" class="msg alert" role="alert" hidden></p>
+          </section>
+
+          <section class="card">
+            <h2 id="ann-titolo-elenco">Annotazioni</h2>
+            <p id="ann-vuoto" class="soft" hidden></p>
+            <div id="ann-tabella" class="table-wrap" hidden>
+              <table class="tabella-annotazioni" aria-labelledby="ann-titolo-elenco">
+                <thead>
+                  <tr>
+                    <th scope="col">Inizio</th>
+                    <th scope="col">Fine</th>
+                    <th scope="col">Tipo</th>
+                    <th scope="col">Nota</th>
+                    <th scope="col">Origine</th>
+                    <th scope="col">Azioni</th>
+                  </tr>
+                </thead>
+                <tbody id="ann-righe"></tbody>
+              </table>
+            </div>
+            <p id="ann-errore-elenco" class="msg alert" role="alert" hidden></p>
           </section>
         </div>
       </div>
@@ -714,8 +793,17 @@
       <button id="conferma-cartella" type="button" class="main" disabled>Cambia cartella</button>
     </div>
   </dialog>
+  <dialog id="finestra-modulo" aria-labelledby="titolo-finestra-modulo">
+    <h2 id="titolo-finestra-modulo">Annotazione non salvata</h2>
+    <p>Ciò che hai scritto nel modulo andrà perso.</p>
+    <form method="dialog" class="row">
+      <button value="" autofocus>Continua a scrivere</button>
+      <button value="scarta">Scarta il testo</button>
+    </form>
+  </dialog>
   <script src="consultazione.js"></script>
   <script src="postprocessing.js"></script>
+  <script src="annotazioni.js"></script>
   <script src="shift.js"></script>
   <script src="app.js"></script>
 </body>

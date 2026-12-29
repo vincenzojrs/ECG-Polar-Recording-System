@@ -35,7 +35,7 @@
   const PLOT = 130;
   const AXIS = 22;
   const LINE = 16;
-  let drag = null;
+  let selection = null;
   let listSeq = 0;
   let openSeq = 0;
   let chartSeq = 0;
@@ -289,10 +289,12 @@
   const loaded = () => (sessionState && !sessionState.loading ? sessionState : null);
   const chartCanvas = (name) => $(`cons-grafico-${name}`);
   // Larghezza in pixel della parte disegnata: Rust riduce le curve a queste colonne.
-  // Con i grafici nascosti la larghezza è 0: si chiedono 800 colonne.
+  // Con i grafici nascosti la larghezza è 0: vale l'ultima vista, o 800 colonne.
+  let lastColumns = 800;
   function columns() {
     const width = Math.round(chartCanvas("battito").clientWidth - LEFT - RIGHT);
-    return width > 0 ? width : 800;
+    if (width > 0) lastColumns = width;
+    return lastColumns;
   }
 
   function placeholder(canvas, status, message) {
@@ -307,7 +309,7 @@
     paint(chartCanvas(name), $(`cons-stato-${name}`), name, state?.chart, {
       failed: state?.failed,
       fuso: state?.detail.fuso,
-      selection: drag,
+      selection,
       note: name === "ecg" && state?.chart
         ? $(state.chart.ecg_originale ? "cons-ecg-originale" : "cons-ecg-ridotta").textContent
         : "",
@@ -521,6 +523,8 @@
   }
 
   function renderEventsAndNotes(detail) {
+    hide($("cons-modifica"), detail.non_annotabile !== null);
+
     const hasEvents = detail.eventi.length > 0;
     $("cons-eventi-vuoto").hidden = hasEvents;
     $("cons-eventi-box").hidden = !hasEvents;
@@ -784,38 +788,61 @@
 
   const showTyped = () => loadChart($("cons-da").value.trim(), $("cons-a").value.trim());
 
-  // Trascinare su un grafico ingrandisce; da tastiera ci sono Da, A e Mostra.
-  function timeAt(canvas, event) {
-    const chart = loaded().chart;
+  // Dopo un salvataggio in Postprocessing: tabella e segni nei grafici.
+  function notesChanged(detail) {
+    const state = loaded();
+    if (state?.detail !== detail) return;
+    renderEventsAndNotes(detail);
+    loadChart(state.wanted.da, state.wanted.a);
+  }
+
+  function timeAt(canvas, chart, event) {
     const box = canvas.getBoundingClientRect();
     const share = (event.clientX - box.left - LEFT) / (box.width - LEFT - RIGHT);
     return chart.da_ms + Math.max(0, Math.min(1, share)) * (chart.a_ms - chart.da_ms);
   }
 
-  for (const name of CHARTS) {
-    const canvas = chartCanvas(name);
+  // Il trascinamento sul grafico dato da `chartOf`: `select` lo mostra mentre si muove,
+  // `done` riceve i due istanti, con `to` nullo per un clic senza movimento.
+  function draggable(canvas, chartOf, select, done) {
+    let drag = null;
     canvas.addEventListener("pointerdown", (e) => {
-      if (e.button !== 0 || !loaded()?.chart) return;
+      const chart = chartOf();
+      if (e.button !== 0 || !chart) return;
       canvas.setPointerCapture(e.pointerId);
-      drag = { x: e.clientX, from: timeAt(canvas, e), to: null };
+      drag = { x: e.clientX, from: timeAt(canvas, chart, e), to: null };
     });
     canvas.addEventListener("pointermove", (e) => {
-      if (!drag || !loaded()?.chart) return;
+      const chart = chartOf();
+      if (!drag || !chart) return;
       if (drag.to === null && Math.abs(e.clientX - drag.x) < 4) return;
-      drag.to = timeAt(canvas, e);
-      drawCharts();
+      drag.to = timeAt(canvas, chart, e);
+      select(drag);
     });
     canvas.addEventListener("pointerup", () => {
-      const done = drag;
+      const ended = drag;
       drag = null;
-      if (!done || done.to === null) return;
-      drawCharts();
-      showRange(Math.min(done.from, done.to), Math.max(done.from, done.to));
+      if (!ended) return;
+      if (ended.to !== null) select(null);
+      done(ended.from, ended.to);
     });
     canvas.addEventListener("pointercancel", () => {
       drag = null;
-      drawCharts();
+      select(null);
     });
+  }
+
+  // Trascinare ingrandisce; da tastiera ci sono Da, A e Mostra.
+  for (const name of CHARTS) {
+    draggable(
+      chartCanvas(name),
+      () => loaded()?.chart,
+      (next) => {
+        selection = next;
+        drawCharts();
+      },
+      (from, to) => to !== null && showRange(Math.min(from, to), Math.max(from, to)),
+    );
   }
 
   // Nuovo disegno quando cambia la larghezza (anche al ritorno sulla vista) o il tema.
@@ -880,6 +907,9 @@
     }
   }
 
+  // Con un'annotazione scritta a metà si chiede prima di lasciare la sessione.
+  const mayLeave = () => window.areaAnnotazioni.confirmLeave();
+
   // Vince sempre l'ultimo comando: una risposta superata non cambia la schermata.
   async function openWith(hint, command, args) {
     clearError();
@@ -918,9 +948,12 @@
     if (sessionState && !sessionState.chart) await loadChart(null, null);
   }
 
-  const openSession = (riga) => openWith(riga, "open_session", { id: riga.id });
+  async function openSession(riga) {
+    if (await mayLeave()) return openWith(riga, "open_session", { id: riga.id });
+  }
 
-  function openLast() {
+  async function openLast() {
+    if (!(await mayLeave())) return;
     showArea("consultazione");
     return openWith(null, "open_last");
   }
@@ -934,6 +967,7 @@
   }
 
   async function closeSession() {
+    if (!(await mayLeave())) return;
     clearError();
     stored = { seq: ++openSeq, state: null };
     ++chartSeq;
@@ -1028,6 +1062,11 @@
     showArea("postprocessing");
     window.areaPost.enter();
   });
+  $("cons-modifica").addEventListener("click", () => {
+    showArea("postprocessing");
+    window.areaPost.enter("annotazioni");
+    $("post-titolo-pagina").focus();
+  });
   $("post-vai-consultazione").addEventListener("click", enter);
   $("post-consultazione").addEventListener("click", enter);
   $("nav-shift").addEventListener("click", () => {
@@ -1075,5 +1114,13 @@
     $(id).addEventListener("keydown", (e) => e.key === "Enter" && showTyped());
   }
 
-  window.consultazione = { tick, paint, fromZip, columns: (canvas) => Math.round(canvas.clientWidth - LEFT - RIGHT) };
+  window.consultazione = {
+    tick,
+    paint,
+    draggable,
+    notesChanged,
+    fromZip,
+    clock: formatSessionTime,
+    columns: (canvas) => Math.round(canvas.clientWidth - LEFT - RIGHT),
+  };
 })();

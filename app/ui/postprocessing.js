@@ -1,6 +1,7 @@
 "use strict";
 
-// L'area Postprocessing: la media mobile della sessione aperta in Consultazione.
+// L'area Postprocessing: gli strumenti sulla sessione aperta in Consultazione, e la
+// media mobile. Le annotazioni stanno in annotazioni.js.
 (() => {
   const { invoke } = window.__TAURI__.core;
   const $ = (id) => document.getElementById(id);
@@ -16,6 +17,7 @@
   let chart = null;
   let failed = false;
   let asked = 0;
+  let tool = "media"; // "media" | "annotazioni"
 
   function text(element, value) {
     if (element.textContent !== value) element.textContent = value;
@@ -27,7 +29,9 @@
     text($(id), content === null ? "non disponibile" : String(content));
   }
 
-  const active = () => !$("area-postprocessing").hidden;
+  const active = () => !$("area-postprocessing").hidden && tool === "media";
+  // ZIP e sessioni interrotte non si annotano: lo strumento si spegne.
+  const annotatable = () => detail.stato !== "Interrotta" && !window.consultazione.fromZip(detail);
 
   function draw() {
     for (const name of CHARTS) {
@@ -39,6 +43,7 @@
   }
 
   function heading() {
+    if (tool === "annotazioni") return window.areaAnnotazioni.heading();
     if (detail.stato === "Interrotta") {
       return ["Sessione interrotta", "Puoi vedere la media mobile. Annotazioni, anomalie ed esportazione non sono disponibili per una sessione interrotta."];
     }
@@ -69,9 +74,21 @@
     $("post-nessuna-testo").hidden = $("post-vai-consultazione").hidden = loading;
     if (!detail) return;
 
-    const [title, body] = heading();
+    $("post-strumento-annotazioni").disabled = !annotatable();
+    if (!annotatable()) tool = "media";
+    const notes = tool === "annotazioni";
+    $("post-strumento-media").setAttribute("aria-pressed", String(!notes));
+    $("post-strumento-annotazioni").setAttribute("aria-pressed", String(notes));
+    $("ann-modulo").hidden = $("ann-vista").hidden = $("ann-conteggi").hidden = $("ann-dove").hidden = !notes;
+    $("post-media-fianco").hidden = $("post-grafici").hidden = $("post-legenda").hidden = $("post-battito-card").hidden = notes;
+    if (notes) $("post-errore").hidden = true;
+
+    const [title, body, alert] = heading();
+    $("post-pannello").className = alert ? "msg stato-pannello alert" : "msg stato-pannello";
+    text($("post-livello"), alert ? "Allarme" : "Informazione");
     text($("post-titolo"), title);
-    text($("post-testo"), `${body} ${GAPS} ${detail.interruzioni === null ? EVENTS_LOST : INVALID}`);
+    const media = `${body} ${GAPS} ${detail.interruzioni === null ? EVENTS_LOST : INVALID}`;
+    text($("post-testo"), notes ? body : media);
     text($("post-giorno"), detail.giorno);
     value("post-durata", detail.durata);
     text($("post-inizio"), `Ora di inizio: ${detail.inizio}`);
@@ -123,17 +140,34 @@
       failed = false;
       ++asked;
       $("post-errore").hidden = true;
+      window.areaAnnotazioni.session(detail);
       render();
-      load();
+      show();
       return;
     }
     render();
   }
 
-  function enter() {
-    render();
-    if (!chart) load();
+  // Si calcola ciò che serve allo strumento a video.
+  function show() {
+    if (tool === "annotazioni") window.areaAnnotazioni.show();
+    else if (!chart) load();
   }
+
+  function enter(next = tool) {
+    tool = next;
+    render();
+    show();
+  }
+
+  // La media si ricalcola quando torna a video.
+  function notesChanged() {
+    chart = null;
+    ++asked;
+  }
+
+  $("post-strumento-media").addEventListener("click", () => enter("media"));
+  $("post-strumento-annotazioni").addEventListener("click", () => enter("annotazioni"));
 
   for (const id of ["post-secondi", "post-finestre", "post-hrv-valore", "post-hrv-filtrati"]) {
     $(id).addEventListener("change", load);
@@ -148,5 +182,5 @@
   }).observe($("post-grafici"));
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => detail && draw());
 
-  window.areaPost = { session, enter };
+  window.areaPost = { session, enter, render, notesChanged };
 })();
