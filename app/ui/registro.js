@@ -253,6 +253,9 @@
     rowButton(row, id === null ? "rimuovi" : "conferma", box)?.focus();
   }
 
+  // Oltre la fine dei grafici la colonna sale fuori dalla finestra: il messaggio si riporta a video.
+  const revealError = (box) => inSide(box) && $("fianco-errore").scrollIntoView({ block: "nearest" });
+
   async function remove(row, box) {
     if (busy) return;
     busy = true;
@@ -273,6 +276,7 @@
       failed = String(error);
       render();
       rowButton(row, "conferma", box)?.focus();
+      revealError(box);
     } finally {
       busy = false;
     }
@@ -303,6 +307,7 @@
       failed = String(error);
       render();
       rowButton(row, action, box)?.focus();
+      revealError(box);
     } finally {
       busy = false;
     }
