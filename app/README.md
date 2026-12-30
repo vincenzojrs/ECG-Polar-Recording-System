@@ -74,7 +74,7 @@ La copia fatta allo stop sposta tutti gli orari e non filtra gli R-R. Se la copi
 ## Prova della consultazione
 
 1. Il menu ha due voci, "Registrazione" e "Consultazione". Apri "Consultazione": compare l'elenco della cartella delle registrazioni. "Apri cartella..." e "Apri ZIP..." ne scelgono un'altra; "Mostra nella cartella" la apre nel Finder.
-2. Apri una sessione completata. Dall'alto: "Torna all'elenco"; la testata con giorno e ora di inizio, il menu "Altro" (stato, fascia, fuso orario, cartella, "Apri cartella...", "Apri ZIP...", "Mostra nella cartella") ed "Esporta"; i tre box "Durata", "Battito medio" e "Interruzioni"; "Shift"; la riga dello zoom (intervallo mostrato, durate, "Comandi" con i gesti e i tasti, "Annota"); i grafici di battito, R-R, HRV ed ECG, con a destra (finestra di almeno 1000 px) la colonna delle voci dell'intervallo; "Eventi, annotazioni e anomalie"; "Finestre HRV", chiuso all'apertura. Una sessione senza problemi non mostra avvisi; interrotta, da ZIP o con file illeggibili li mostra sotto la testata. La barra laterale mostra la sessione aperta.
+2. Apri una sessione completata. Dall'alto: "Torna all'elenco"; il riquadro del titolo con giorno e ora di inizio, "Esporta" e in piccolo stato, fascia, fuso orario, cartella e "Mostra nella cartella" (e, se non si può annotare, il motivo); i tre box "Durata", "Battito medio" e "Interruzioni"; "Shift"; la riga dello zoom (intervallo mostrato, durate, "Comandi" con i gesti e i tasti); i grafici di battito, R-R, HRV ed ECG, con a destra (finestra di almeno 1000 px) la colonna delle voci dell'intervallo, alta quanto il riquadro del battito (l'elenco scorre al suo interno e la colonna resta a vista); "Eventi, annotazioni e anomalie"; "Finestre HRV", chiuso all'apertura. Una sessione senza problemi non mostra avvisi; interrotta, da ZIP o con file illeggibili li mostra sotto la testata. La barra laterale mostra la sessione aperta.
 3. "Torna all'elenco" la lascia aperta: la voce "Consultazione" del menu riporta lì. "Chiudi sessione" la chiude.
 4. Apri uno ZIP di una sessione (per esempio creato dal Finder con "Comprimi"): compare l'avviso "Aperta da archivio ZIP".
 5. Forza l'uscita durante una registrazione, riapri l'app e apri quella sessione: "Sessione interrotta", con l'ora dell'ultimo dato scritto.
@@ -95,13 +95,13 @@ La media è centrata. Per battito e R-R è la media semplice dei punti entro met
 
 ## Prova delle annotazioni
 
-1. Apri una sessione completata. "Annota" apre il modulo in basso. Si apre anche con "Annota alle" dopo aver fissato un punto, o con un doppio clic su un grafico.
+1. Apri una sessione completata. Fissa un punto e premi "Annota alle", in basso, oppure fai un doppio clic su un grafico: si apre il modulo.
 2. Con il modulo aperto un clic sul grafico scrive "Inizio", un trascinamento "Inizio" e "Fine". Scrivi una nota e salva, con il pulsante o con Invio. Creane una anche scrivendo le ore a mano, senza fine. Compare subito nella tabella e sui grafici.
-3. In "Eventi, annotazioni e anomalie" un clic sull'ora porta i grafici ai due minuti attorno. Con "Modifica" cambia solo la nota: le ore restano quelle. Con "Rimuovi" e "Conferma rimozione" togline una.
+3. In "Eventi, annotazioni e anomalie" un clic sull'ora fissa il cursore sull'evento senza cambiare la durata; se è fuori vista i grafici scorrono fin lì. Con "Modifica" cambia solo la nota: le ore restano quelle. Con "Rimuovi" e "Conferma rimozione" togline una.
 4. Prova i filtri Tutto, Eventi, Annotazioni, Anomalie e Scartate.
 5. Chiudi la sessione e riaprila: l'elenco è quello di prima.
 6. Con del testo nel modulo premi "Chiudi sessione", oppure apri un'altra sessione: l'app chiede conferma.
-7. Con uno ZIP e con una sessione interrotta "Annota" è spento, con il motivo accanto.
+7. Con uno ZIP e con una sessione interrotta non si annota: il motivo è nel riquadro del titolo.
 
 Le annotazioni stanno in `annotations.csv`, nella cartella della sessione (`start_unix_ns,type,end_unix_ns,value,quality,segment`). `end_unix_ns` vuoto vuol dire un istante; in un intervallo la fine è esclusa. `value` è la nota, `segment` il collegamento dell'ultimo dato registrato fino all'inizio.
 
@@ -117,7 +117,7 @@ Le righe con un'altra `quality` non si modificano da qui e vengono riscritte ide
 ## Prova delle anomalie
 
 1. Apri una sessione completata e il riquadro "Eventi, annotazioni e anomalie": controlla la regola, i conteggi, le proposte e le righe "Rumore".
-2. Conferma una proposta e scartane un'altra: il segnetto blu sopra il grafico, se confermata, diventa pieno; la scartata passa in "Scartate". In HRV i segnetti compaiono solo con RMSSD sugli R-R filtrati. Passando vicino a un segnetto compare la sua voce; un clic fissa il punto lì e apre la riga nella colonna. Nella colonna un clic su una riga la apre (dettaglio e pulsanti) e porta i grafici ai due minuti attorno; le frecce su e giù passano alle righe accanto senza cambiare l'intervallo.
+2. Conferma una proposta e scartane un'altra: la barretta blu sopra il grafico, larga quanto l'anomalia, se confermata diventa piena; la scartata passa in "Scartate". In HRV le barrette compaiono solo con RMSSD sugli R-R filtrati. Passando su una barretta compare subito sotto la sua voce; un clic fissa il punto lì e apre la riga nella colonna. Nella colonna un clic su una riga la apre (dettaglio a sinistra, pulsanti a destra; "X" scarta o rimuove, la rimozione chiede conferma) e porta il cursore sull'evento senza cambiare la durata; la barretta della voce scelta è contornata; le frecce su e giù passano alle righe accanto.
 3. Chiudi la sessione e riaprila: le decisioni restano e le scartate non sono tra le proposte.
 4. Con "Annulla decisione" rimetti da decidere sia una confermata sia una scartata.
 5. Ripeti solo da tastiera: dopo una decisione il focus va alla proposta da decidere che segue.

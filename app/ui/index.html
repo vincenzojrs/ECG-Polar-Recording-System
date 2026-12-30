@@ -258,31 +258,21 @@
 
       <div id="cons-dettaglio" hidden>
         <button id="cons-torna-elenco" type="button">Torna all'elenco</button>
-        <div class="testata-notte">
-          <h1 id="cons-titolo" tabindex="-1"></h1>
-          <div class="row">
-            <span id="cons-esporta-motivo" class="soft" hidden></span>
-            <details class="menu-altro">
-              <summary>Altro</summary>
-              <div class="card">
-                <dl>
-                  <dt>Stato</dt><dd id="cons-info-stato" class="forte"></dd>
-                  <dt>Fascia</dt><dd id="cons-info-fascia"></dd>
-                  <dt>Fuso orario</dt><dd id="cons-info-fuso"></dd>
-                  <dt>Cartella</dt><dd id="cons-info-cartella" class="forte path"></dd>
-                </dl>
-                <div id="cons-cartella-azioni" hidden>
-                  <p class="soft">Aprire un'altra cartella lascia aperta questa sessione finché non ne scegli una nuova.</p>
-                  <div class="row">
-                    <button id="cons-apri-cartella-dettaglio" type="button">Apri cartella...</button>
-                    <button id="cons-apri-zip-dettaglio" type="button">Apri ZIP...</button>
-                    <button id="cons-mostra-sessione" type="button">Mostra nella cartella</button>
-                  </div>
-                </div>
-              </div>
-            </details>
-            <button id="cons-esporta" type="button" class="main" aria-describedby="cons-esporta-motivo" disabled>Esporta</button>
+        <div class="card testata-notte">
+          <div class="testata-riga">
+            <h1 id="cons-titolo" tabindex="-1"></h1>
+            <div class="row">
+              <span id="cons-esporta-motivo" class="soft" hidden></span>
+              <button id="cons-esporta" type="button" class="main" aria-describedby="cons-esporta-motivo" disabled>Esporta</button>
+            </div>
           </div>
+          <dl class="testata-info">
+            <div><dt>Stato</dt><dd id="cons-info-stato"></dd></div>
+            <div><dt>Fascia</dt><dd id="cons-info-fascia"></dd></div>
+            <div><dt>Fuso orario</dt><dd id="cons-info-fuso"></dd></div>
+            <div><dt>Cartella</dt><dd id="cons-info-cartella" class="path"></dd><dd><button id="cons-mostra-sessione" type="button" hidden>Mostra nella cartella</button></dd></div>
+          </dl>
+          <p id="cons-annota-bloccata" class="soft" hidden></p>
         </div>
 
         <div id="cons-avvisi" role="status"></div>
@@ -351,11 +341,9 @@
               <details class="comandi">
                 <summary>Comandi</summary>
                 <div class="card">
-                  <p>Trascina su un grafico per ingrandire, con Maiusc per spostarti. Un clic fissa il punto. Il doppio clic apre l'annotazione: con l'annotazione aperta, trascinare e cliccare ne scelgono gli orari. Da tastiera: frecce per spostarti, Invio sul grafico fissa il punto al centro, Maiusc e frecce lo spostano. Esc libera il punto, poi torna alla notte intera. Nella colonna delle voci, frecce su e giù per scorrerle.</p>
+                  <p>Trascina su un grafico per ingrandire, con Maiusc per spostarti. Un clic fissa il punto. "Annota alle", in basso, o il doppio clic aprono l'annotazione: con l'annotazione aperta, trascinare e cliccare ne scelgono gli orari. Da tastiera: frecce per spostarti, Invio sul grafico fissa il punto al centro, Maiusc e frecce lo spostano. Esc libera il punto, poi torna alla notte intera. Un clic su una voce porta lì il cursore senza cambiare la durata; nella colonna, frecce su e giù per scorrerle.</p>
                 </div>
               </details>
-              <span id="cons-annota-bloccata" class="soft" hidden></span>
-              <button id="cons-annota" type="button" aria-describedby="cons-annota-bloccata" disabled>Annota</button>
             </div>
           </div>
           <p id="cons-errore-zoom" class="msg alert" role="alert" hidden></p>
@@ -491,14 +479,14 @@
                 <tbody id="voci-righe"></tbody>
               </table>
             </div>
-            <p class="soft">Un clic sull'ora porta i grafici ai due minuti attorno. Le anomalie sono suggerite dall'app quando un valore si allontana dalla mediana mobile della stessa notte: non sono una diagnosi.</p>
+            <p class="soft">Un clic sull'ora porta il cursore sull'evento, senza cambiare la durata. Le anomalie sono suggerite dall'app quando un valore si allontana dalla mediana mobile della stessa notte: non sono una diagnosi.</p>
             <ul class="regola soft">
               <li>Battito: almeno 15 bpm dalla mediana dei 5 minuti attorno.</li>
               <li>R-R filtrati (candidati): almeno il 25% della mediana dei 5 minuti attorno.</li>
               <li>HRV - RMSSD (candidati): almeno il 50% della mediana della finestra di 5 minuti e di fino a 6 per lato, circa 1 ora.</li>
             </ul>
             <p class="soft">La mediana non attraversa interruzioni, cambi di collegamento e dati non validi. Servono almeno 10 valori (3 finestre per HRV). Battito e R-R fuori soglia a non più di 30 secondi l'uno dall'altro sono una sola proposta. Valori di partenza, non validati.</p>
-            <p class="soft">Sopra i grafici, segnetto blu vuoto: da decidere; segnetto pieno: confermata a mano. Le scartate non ricompaiono. HRV: battiti NN non verificati. Non per diagnosi.</p>
+            <p class="soft">Sopra i grafici, barretta blu vuota: da decidere; piena: confermata a mano. Le scartate non ricompaiono. HRV: battiti NN non verificati. Non per diagnosi.</p>
           </div>
         </details>
 

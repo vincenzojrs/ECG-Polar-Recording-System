@@ -66,7 +66,14 @@
     return element;
   }
 
-  function actions(row) {
+  // `short` è la colonna: "Scarta" e "Rimuovi" diventano una X con il nome intero accanto.
+  function destructive(label, name, action, onClick, short) {
+    const element = button(short ? "X" : label, name, action, onClick);
+    if (short) element.title = name;
+    return element;
+  }
+
+  function actions(row, short = false) {
     const of = `${row.voce} delle ${row.ora}`;
     if (row.nota !== null) {
       if (removing === row.nota) {
@@ -84,7 +91,7 @@
           // Con "Continua a scrivere" resta l'elenco di prima.
           if (await window.areaAnnotazioni.edit(row)) editedIn = box;
         }),
-        button("Rimuovi", `Rimuovi annotazione delle ${row.ora}`, "rimuovi", (e) => ask(row.nota, row, boxOf(e))),
+        destructive("Rimuovi", `Rimuovi annotazione delle ${row.ora}`, "rimuovi", (e) => ask(row.nota, row, boxOf(e)), short),
       ];
     }
     if (!row.proposta) return [];
@@ -93,14 +100,14 @@
     if (row.origine === "Suggerita") {
       return [
         button("Conferma", `Conferma la proposta ${of}`, "confirm", choose("confirm")),
-        button("Scarta", `Scarta la proposta ${of}`, "discard", choose("discard")),
+        destructive("Scarta", `Scarta la proposta ${of}`, "discard", choose("discard"), short),
       ];
     }
     return [button("Annulla decisione", `Annulla la decisione sulla proposta ${of}`, "undo", choose("undo"))];
   }
 
   function timeButton(row) {
-    const time = button(row.ora, `Vai alle ${row.ora} nei grafici`, "vai", () => window.consultazione.goTo(row.ms));
+    const time = button(row.ora, `Vai alle ${row.ora} nei grafici`, "vai", () => window.consultazione.goTo(row));
     time.className = "ora";
     return time;
   }
@@ -132,7 +139,7 @@
     return tr;
   }
 
-  // La voce scelta: la sua riga si apre e il suo segnetto si evidenzia.
+  // La voce scelta: la sua riga si apre e la sua barretta si contorna.
   function choose(row) {
     const next = key(row);
     if (next === chosen) return;
@@ -142,7 +149,14 @@
     window.consultazione.drawCharts();
   }
 
-  const instant = (row) => row.punto?.ms ?? row.ms;
+  // La riga scelta viene in vista nell'elenco della colonna, senza muovere la pagina.
+  function show(chiave) {
+    const list = $("fianco-voci");
+    const found = list.querySelector(`[data-chiave="${chiave}"]`)?.getBoundingClientRect();
+    if (!found) return;
+    const box = list.getBoundingClientRect();
+    list.scrollTop += Math.min(0, found.top - box.top) || Math.max(0, found.bottom - box.bottom);
+  }
   const focusRow = (chiave) =>
     $("fianco-voci").querySelector(`[data-chiave="${chiave}"] .voce-riga`)?.focus({ preventScroll: true });
 
@@ -153,7 +167,8 @@
       choose(row);
       // WebKit non dà il focus a un pulsante cliccato: senza, le frecce non andrebbero.
       focusRow(key(row));
-      window.consultazione.goTo(instant(row));
+      show(key(row));
+      window.consultazione.goTo(row);
     });
     head.className = "voce-riga";
     for (const content of [row.ora, row.voce]) {
@@ -164,25 +179,25 @@
     li.append(head);
     if (key(row) !== chosen) return li;
     head.setAttribute("aria-current", "true");
+    // Dettaglio a sinistra e pulsanti a destra, sulla stessa riga.
+    const more = document.createElement("div");
+    more.className = "voce-scelta";
     if (row.dettaglio) {
       const detailLine = document.createElement("p");
       detailLine.className = "soft";
       detailLine.textContent = row.dettaglio;
-      li.append(detailLine);
+      more.append(detailLine);
     }
-    const found = actions(row);
-    if (found.length) li.append(actionBox(found));
+    const found = actions(row, true);
+    if (found.length) more.append(actionBox(found));
+    if (more.hasChildNodes()) li.append(more);
     return li;
   }
 
-  // Da un segnetto sul grafico: la sua riga viene in vista, senza muovere la pagina.
+  // Da una barretta sul grafico: la sua riga viene in vista.
   function chooseMark(row) {
     choose(row);
-    const column = $("cons-fianco");
-    const found = $("fianco-voci").querySelector(`[data-chiave="${key(row)}"]`)?.getBoundingClientRect();
-    if (!found) return;
-    const box = column.getBoundingClientRect();
-    column.scrollTop += Math.min(0, found.top - box.top) || Math.max(0, found.bottom - box.bottom);
+    show(key(row));
   }
 
   // Di un file che non si legge non si sa quante siano le righe.
@@ -362,15 +377,18 @@
     }
   }
 
-  // Le proposte da segnare sopra il grafico `name`: vuote da decidere, piene se confermate.
+  // Le barrette sopra il grafico `name`: vuote da decidere, piene se confermate.
   function points(name, chart) {
     // Quelle HRV sono calcolate sull'RMSSD degli R-R filtrati.
     if (name === "hrv" && !(chart.metric === "rmssd" && chart.filtrati)) return [];
     return (data?.voci ?? [])
       .filter((row) => row.categoria === "anomalia" && row.punto?.grafico === name)
-      .filter((row) => row.punto.ms >= chart.da_ms && row.punto.ms <= chart.a_ms)
+      .filter((row) => row.ms <= chart.a_ms && (row.punto.fine_ms ?? row.ms) >= chart.da_ms)
       .map((row) => ({
-        ms: row.punto.ms,
+        da_ms: row.ms,
+        a_ms: row.punto.fine_ms ?? row.ms,
+        // Dove va il cursore con un clic: il punto, tenuto nel tratto visibile.
+        ms: Math.max(chart.da_ms, Math.min(chart.a_ms, row.punto.ms)),
         full: row.origine === "Confermata",
         selected: key(row) === chosen,
         label: [row.voce, row.dettaglio].filter(Boolean).join(", "),
@@ -433,8 +451,9 @@
     const row = shown.find((other) => key(other) === next);
     if (!row) return;
     choose(row);
-    window.consultazione.setPoint(instant(row));
-    $("fianco-voci").querySelector(`[data-chiave="${next}"] .voce-riga`).focus();
+    focusRow(next);
+    show(next);
+    window.consultazione.goTo(row);
   });
 
   window.registro = { session, refresh, viewChanged, points, focusNote, settled };

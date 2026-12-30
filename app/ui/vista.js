@@ -53,9 +53,16 @@
     return null;
   }
 
-  const AROUND = 120000;
-  // I due minuti attorno a `ms`.
-  const around = (state, ms) => go(state, ms - AROUND / 2, AROUND);
+  // Un clic su una voce: la durata non cambia. Se l'evento (fino a `punto.fine_ms`) si vede,
+  // il cursore va sul suo punto, tenuto nel tratto visibile; se no la vista scorre fin lì.
+  function reveal(state, { ms, punto }) {
+    const peak = punto?.ms ?? ms;
+    const from = Math.max(state.start, ms);
+    const to = Math.min(state.stop, Math.max(peak, punto?.fine_ms ?? ms));
+    if (from <= to) return { view: state, point: Math.max(from, Math.min(to, peak)) };
+    const length = state.stop - state.start;
+    return { view: go(state, peak - length / 2, length, false), point: peak };
+  }
 
   // Gli istanti scelti sul grafico per un'annotazione: secondi interi, senza superare
   // `end`, la fine della vista. `to` è nullo per un istante.
@@ -71,11 +78,13 @@
     rows.filter((row) => (filter === "all" ? row.categoria !== "scartata" : row.categoria === filter));
 
   // Le voci della colonna a fianco dei grafici: quelle su cui si agisce, con l'inizio o il
-  // segnetto (`punto`, che per l'HRV sta a metà finestra) da `start` a `stop`.
+  // punto (`punto`, che per l'HRV sta a metà finestra) da `start` a `stop`, o con la
+  // barretta che attraversa l'intervallo.
   function inView(rows, start, stop) {
     const shown = (ms) => ms >= start && ms <= stop;
     return rows
-      .filter((row) => (row.categoria === "anomalia" || row.categoria === "annotazione") && (shown(row.ms) || shown(row.punto?.ms)))
+      .filter((row) => row.categoria === "anomalia" || row.categoria === "annotazione")
+      .filter((row) => shown(row.ms) || shown(row.punto?.ms) || (row.ms < start && row.punto?.fine_ms >= start))
       .sort((a, b) => a.ms - b.ms);
   }
 
@@ -126,12 +135,16 @@
       (a) => a.titolo !== "Completata" && !(a.titolo === "Buchi nei dati" && interruzioni !== null),
     );
 
-  // Il segnetto (triangolo di 12 x 11 px: `x` al centro, `y` in cima) entro 8 px dal
-  // puntatore; fra più d'uno il più vicino, a parità di bordo quello di centro più vicino.
+  // L'altezza delle barrette delle anomalie, come i segnaposti di EMGPAP.
+  const MARK_HIGH = 20;
+
+  // La barretta (`x` a sinistra, larga `w`, da `y` in giù) entro 8 px dal puntatore;
+  // fra più d'una la più vicina, a parità di bordo quella di centro più vicino.
   function markAt(marks, x, y) {
-    const away = (m) => Math.hypot(Math.max(Math.abs(x - m.x) - 6, 0), Math.max(m.y - y, y - m.y - 11, 0));
+    const away = (m) => Math.hypot(Math.max(m.x - x, x - m.x - m.w, 0), Math.max(m.y - y, y - m.y - MARK_HIGH, 0));
+    const centre = (m) => Math.abs(x - m.x - m.w / 2);
     const near = (marks ?? []).filter((m) => away(m) <= 8);
-    return near.sort((a, b) => away(a) - away(b) || Math.abs(x - a.x) - Math.abs(x - b.x))[0] ?? null;
+    return near.sort((a, b) => away(a) - away(b) || centre(a) - centre(b))[0] ?? null;
   }
 
   // La voce che le frecce scelgono dopo `chosen`, fra quelle a video.
@@ -200,7 +213,7 @@
   // `true` allo stop, `null` se non cambia nulla e vale la scelta dell'utente.
   const cardsOpen = (was, recording) => (was === recording ? null : !recording);
 
-  const vista = { cardsOpen, sessionTitle, notices, markAt, stepRow, offsetSeconds, exportBlock, exportFailure, exportNotes, exportAverages, SPANS, night, go, shift, undo, whole, step, around, picked, rowsOf, inView, counts, summary, nextProposal, meanAt, seconds, windows };
+  const vista = { cardsOpen, sessionTitle, notices, markAt, MARK_HIGH, stepRow, offsetSeconds, exportBlock, exportFailure, exportNotes, exportAverages, SPANS, night, go, shift, undo, whole, step, reveal, picked, rowsOf, inView, counts, summary, nextProposal, meanAt, seconds, windows };
   if (typeof module === "object") module.exports = vista;
   else window.vista = vista;
 })();

@@ -15,9 +15,9 @@
   const PLOT = 130;
   const AXIS = 22;
   const LINE = 16;
-  // La corsia dei segnetti, sopra il tracciato; l'ECG non ne ha.
-  const LANE = 14;
-  const MARK = 11;
+  // La corsia delle barrette, sopra il tracciato; l'ECG non ne ha.
+  const HIGH = window.vista.MARK_HIGH;
+  const LANE = HIGH + 6;
 
   function text(el, value) {
     if (el.textContent !== value) el.textContent = value;
@@ -59,7 +59,7 @@
   }
 
   // Il grafico `name` di `chart`; con una media, l'originale resta sottile sotto di lei.
-  // `points` sono le proposte di anomalia: segnetti vuoti o pieni sopra il tracciato.
+  // `points` sono le proposte di anomalia: barrette vuote o piene sopra il tracciato.
   function paint(canvas, status, name, chart, options) {
     const { failed, fuso, note = "", points = [] } = options;
     if (!chart) return placeholder(canvas, status, failed ? "Non disponibile" : "Caricamento...");
@@ -110,7 +110,7 @@
         ends[row] = left + size;
         return { label, left, row, type: mark.tipo };
       });
-    // La corsia c'è anche senza segnetti: il grafico non si sposta quando arrivano.
+    // La corsia c'è anche senza barrette: il grafico non si sposta quando arrivano.
     const lane = ends.length * LINE + 6;
     const top = lane + (name === "ecg" ? 0 : LANE);
     canvas.plotTop = top;
@@ -214,21 +214,22 @@
     trace(curve, css.color, mean ? 1 : 1.2);
     if (mean) trace(mean, color("--testo"), 2.5);
 
-    canvas.marks = points.map((point) => ({ ...point, x: x(point.ms), y: lane + 1 }));
-    g.lineWidth = 1.5;
+    // Larghe quanto l'anomalia, almeno 4 px.
+    canvas.marks = points.map((point) => {
+      const left = Math.min(inside(point.da_ms), LEFT + plotWidth - 4);
+      return { ...point, x: left, w: Math.max(4, inside(point.a_ms) - left), y: lane + 2 };
+    });
+    g.lineWidth = 1;
+    g.fillStyle = g.strokeStyle = color("--accento-pieno");
+    for (const { x: left, y: at, w, full } of canvas.marks) {
+      if (full) g.fillRect(left, at, w, HIGH);
+      else g.strokeRect(left + 0.5, at + 0.5, w - 1, HIGH - 1);
+    }
+    // La voce scelta è contornata, sopra le barrette vicine.
+    g.lineWidth = 2;
+    g.strokeStyle = color("--testo");
     for (const mark of canvas.marks) {
-      if (mark.selected) {
-        g.fillStyle = color("--accento-tenue");
-        g.fillRect(mark.x - 9, lane - 1, 18, LANE + 1);
-      }
-      g.fillStyle = g.strokeStyle = color(mark.selected ? "--accento-forte" : "--accento");
-      g.beginPath();
-      g.moveTo(mark.x - 6, mark.y);
-      g.lineTo(mark.x + 6, mark.y);
-      g.lineTo(mark.x, mark.y + MARK);
-      g.closePath();
-      if (mark.full) g.fill();
-      g.stroke();
+      if (mark.selected) g.strokeRect(mark.x - 1, mark.y - 1, mark.w + 2, HIGH + 2);
     }
 
     // Bordi di interruzioni e annotazioni di un istante, sopra la curva.
@@ -287,7 +288,7 @@
     let drag = null;
     let got = null; // l'ultima risposta di `values`, con la domanda
     let asking = false;
-    let over = null; // il segnetto sotto il puntatore: `{name, ms}`
+    let over = null; // la barretta sotto il puntatore: `{name, ms}`
 
     const markUnder = (element, event) => {
       const box = element.getBoundingClientRect();
@@ -404,13 +405,13 @@
           Object.assign(zoom.style, { left: `${from}px`, width: `${to - from}px`, top: `${top}px`, height: `${PLOT}px` });
         }
 
-        // L'etichetta del segnetto sotto il puntatore prende il posto del valore.
+        // L'etichetta sta subito sotto la barretta; il valore del cursore scende sotto di lei.
         const mark = ready && over?.name === name ? element.marks.find((m) => m.ms === over.ms) : null;
         tip.hidden = !mark;
         if (mark) {
           text(tip, mark.label);
-          tip.style.top = `${top + 2}px`;
-          tip.style.left = `${Math.max(0, Math.min(element.clientWidth - tip.offsetWidth, mark.x - tip.offsetWidth / 2))}px`;
+          tip.style.top = `${mark.y + HIGH + 2}px`;
+          tip.style.left = `${Math.max(0, Math.min(element.clientWidth - tip.offsetWidth, mark.x + (mark.w - tip.offsetWidth) / 2))}px`;
         }
         line.hidden = hour.hidden = !ready || !next;
         value.hidden = line.hidden;
@@ -418,12 +419,13 @@
         const left = x(at);
         Object.assign(line.style, { left: `${left}px`, top: `${top}px`, height: `${PLOT}px` });
         const label = written(name, next);
-        value.hidden = label === null || Boolean(mark);
+        value.hidden = label === null;
         const prefix = name === "ecg" ? "" : `${name === "hrv" ? HRV_NAMES[next.valore] : NAMES[name]} `;
         text(value, label === null ? "" : `${prefix}${label}${averaged(name, next)}`);
         text(hour, formatSessionTime(at, query().fuso));
         // Centrate sulla linea, ma dentro il grafico: il valore in alto, l'ora in basso.
-        for (const [chip, chipTop] of [[value, top + 2], [hour, top + PLOT + 1]]) {
+        const under = mark ? tip.offsetTop + tip.offsetHeight + 2 : top + 2;
+        for (const [chip, chipTop] of [[value, under], [hour, top + PLOT + 1]]) {
           chip.style.top = `${chipTop}px`;
           const width = chip.offsetWidth;
           chip.style.left = `${Math.max(0, Math.min(element.clientWidth - width, left - width / 2))}px`;
@@ -473,7 +475,7 @@
         if (!done || done.pan) return;
         if (pick(done.from, done.moved ? done.to : null, done.drawn.a_ms)) refresh();
         else if (!done.moved) {
-          // Su un segnetto il punto va al suo istante e la sua riga è la scelta.
+          // Su una barretta il punto va al suo istante e la sua riga è la scelta.
           const mark = markUnder(element, e);
           setPoint(mark ? mark.ms : done.from);
           mark?.choose();

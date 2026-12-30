@@ -376,7 +376,7 @@
 
       for (const id of ["stato", "fascia", "fuso"]) text($(`cons-info-${id}`), "In caricamento");
       text($("cons-info-cartella"), h?.nome ?? "In caricamento");
-      $("cons-cartella-azioni").hidden = true;
+      $("cons-mostra-sessione").hidden = true;
 
       $("cons-battito-medio").className = "soft";
       text($("cons-battito-medio"), "In caricamento");
@@ -420,7 +420,7 @@
     text($("cons-info-fascia"), d.fascia);
     text($("cons-info-fuso"), d.fuso);
     text($("cons-info-cartella"), d.nome);
-    $("cons-cartella-azioni").hidden = false;
+    $("cons-mostra-sessione").hidden = false;
 
     $("cons-battito-medio").className = d.battito_medio === null ? "soft" : "big";
     text(
@@ -441,11 +441,10 @@
     renderCharts();
   }
 
-  // "Annota", con il motivo se non si può, e "Annota alle" sul punto fissato.
+  // Il motivo per cui non si annota, e "Annota alle" sul punto fissato.
   function renderAnnotate() {
     const state = loaded();
     const blocked = state?.detail.non_annotabile ?? "";
-    $("cons-annota").disabled = !state || Boolean(blocked);
     hide($("cons-annota-bloccata"), !blocked);
     text($("cons-annota-bloccata"), blocked);
     const point = state?.point ?? null;
@@ -453,7 +452,7 @@
     const focused = document.activeElement === at;
     hide(at, point === null || Boolean(blocked) || window.areaAnnotazioni.isOpen());
     if (point !== null) text(at, `Annota alle ${clockTime(point)}`);
-    if (focused && at.hidden && !window.areaAnnotazioni.isOpen()) $("cons-annota").focus({ preventScroll: true });
+    if (focused && at.hidden && !window.areaAnnotazioni.isOpen()) chartCanvas("battito").parentElement.focus({ preventScroll: true });
   }
 
   // Il modulo si è aperto, chiuso o ha cambiato tratto.
@@ -462,9 +461,13 @@
     cursor.refresh();
   }
 
-  // Un clic sull'ora di una riga: i due minuti attorno, senza fissare il punto.
-  function goTo(ms) {
-    zoom((view) => window.vista.around(view, ms));
+  // Un clic su una voce: il cursore va sull'evento e la durata resta quella.
+  function goTo(row) {
+    const view = loaded()?.view;
+    if (!view) return;
+    const next = window.vista.reveal(view, row);
+    setView(next.view);
+    setPoint(next.point);
   }
 
   // Una richiesta per volta; se intanto cambia la vista o il valore HRV, poi l'ultima.
@@ -581,6 +584,9 @@
     if (width && width !== drawnWidth) drawCharts();
     drawnWidth = width;
   }).observe($("cons-vista-grafici"));
+  // La colonna delle voci è alta quanto il riquadro del primo grafico.
+  const firstCard = $("cons-vista-grafici").firstElementChild;
+  new ResizeObserver(() => ($("cons-fianco").style.height = `${firstCard.offsetHeight}px`)).observe(firstCard);
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", drawCharts);
 
   function render() {
@@ -854,14 +860,13 @@
   $("apri-consultazione").addEventListener("click", openLast);
   $("chiudi-sessione").addEventListener("click", closeSession);
   $("cons-torna-elenco").addEventListener("click", returnToList);
-  for (const where of ["nessuna", "vuota", "elenco", "dettaglio"]) {
+  for (const where of ["nessuna", "vuota", "elenco"]) {
     $(`cons-apri-cartella-${where}`).addEventListener("click", () => chooseSessions(false));
     $(`cons-apri-zip-${where}`).addEventListener("click", () => chooseSessions(true));
   }
   $("cons-mostra-cartella-elenco").addEventListener("click", () => reveal("reveal_sessions_folder"));
   $("cons-mostra-sessione").addEventListener("click", () => reveal("reveal_session"));
-  $("cons-annota").addEventListener("click", () => window.areaAnnotazioni.open(null));
-  $("cons-annota-alle").addEventListener("click", () => window.areaAnnotazioni.open(loaded()?.point ?? null));
+  $("cons-annota-alle").addEventListener("click", () => window.areaAnnotazioni.open(loaded().point));
   for (const id of ["cons-hrv-valore", "cons-hrv-filtrati"]) {
     $(id).addEventListener("change", () => {
       hrvMetric = $("cons-hrv-valore").value;
@@ -889,16 +894,10 @@
   $("cons-prev").addEventListener("click", () => zoom((view) => window.vista.shift(view, -1)));
   $("cons-next").addEventListener("click", () => zoom((view) => window.vista.shift(view, 1)));
   $("cons-annulla-zoom").addEventListener("click", () => zoom(window.vista.undo));
-  // "Altro" e "Comandi" si chiudono con un clic fuori, dopo un comando o con Esc.
-  const menus = [...document.querySelectorAll(".menu-altro, .comandi")];
+  // "Comandi" si chiude con un clic fuori o con Esc.
+  const menus = [...document.querySelectorAll(".comandi")];
   const closeMenus = (keep) => menus.forEach((menu) => menu !== keep && (menu.open = false));
-  document.addEventListener("click", (e) => {
-    const inside = menus.find((menu) => menu.contains(e.target));
-    const used = e.target.closest("button");
-    // Il pulsante premuto sparisce con il menu: il focus torna a chi lo ha aperto.
-    if (used) inside?.querySelector("summary").focus();
-    closeMenus(used ? null : inside);
-  });
+  document.addEventListener("click", (e) => closeMenus(menus.find((menu) => menu.contains(e.target))));
   // Prima di `onKey`: Esc chiude il menu e non tocca il punto né la vista.
   document.addEventListener("keydown", (e) => {
     const open = e.key === "Escape" && menus.find((menu) => menu.open);
