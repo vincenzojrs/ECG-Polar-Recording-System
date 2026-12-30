@@ -211,7 +211,10 @@ fn confermata_compare_una_volta_sola() {
         (point.grafico, point.ms, point.valore),
         ("battito", ms(301), 82.0)
     );
+    // La barretta va dall'inizio alla fine; un valore solo non ne ha.
+    assert_eq!(point.fine_ms, Some(ms(302)));
     assert_eq!(rows[1].fine, None);
+    assert_eq!(rows[1].punto.as_ref().unwrap().fine_ms, None);
 }
 
 #[test]

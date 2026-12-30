@@ -36,12 +36,14 @@ pub struct Proposta {
     pub inizio: String,
 }
 
-/// Dove cerchiare l'anomalia: `grafico` è "battito", "rr" o "hrv".
+/// Dove segnare l'anomalia: `grafico` è "battito", "rr" o "hrv".
 #[derive(Debug, Serialize)]
 pub struct Punto {
     pub grafico: &'static str,
     pub ms: i64,
     pub valore: f64,
+    /// La fine del tratto, per la larghezza della barretta; manca per un solo valore.
+    pub fine_ms: Option<i64>,
 }
 
 /// La risposta di `session_log`: le righe, e gli stessi avvisi di `Anomalie`.
@@ -167,6 +169,7 @@ fn anomalies(night: &Night, all: impl Iterator<Item = Anomalia>) -> Vec<Voce> {
             },
             ms: ms as i64,
             valore,
+            fine_ms: a.fine_ns.map(|ns| ns / 1_000_000),
         });
         row.proposta = decidable.then_some(Proposta {
             segnale: a.segnale,

@@ -45,11 +45,11 @@ Barra laterale con due voci, Registrazione e Consultazione, più il riquadro **S
 Come si apre, si cambia e si chiude:
 
 - **Si apre** in Consultazione: "Apri" su una riga dell'elenco, oppure "Apri ZIP...". Anche "Apri in Consultazione", dopo la fine di una registrazione, apre la sessione appena chiusa. Una sessione in registrazione non si apre.
-- **Si cambia** aprendone un'altra. "Torna all'elenco" e "Apri cartella..." mostrano l'elenco e lasciano aperta la sessione corrente finché non se ne sceglie un'altra.
+- **Si cambia** aprendone un'altra. "Torna all'elenco" mostra l'elenco, dove stanno "Apri cartella..." e "Apri ZIP...", e lascia aperta la sessione corrente finché non se ne sceglie un'altra.
 - **Si chiude** con "Chiudi sessione" nella barra laterale: si torna all'elenco in Consultazione.
 - Passando a Registrazione e tornando la sessione resta la stessa.
 
-Ogni schermata ha la stessa impostazione: in testa un pannello principale con titolo, spiegazione, un valore in evidenza (di solito la durata) e il comando principale; accanto, un riquadro con i comandi secondari; sotto, riquadri, grafici e tabelle. Con una sessione aperta, il giorno sta in testa al pannello principale (per esempio "15-16 gennaio 2026").
+Ogni schermata ha la stessa impostazione: in testa un pannello principale con titolo, spiegazione, un valore in evidenza (di solito la durata) e il comando principale; accanto, un riquadro con i comandi secondari; sotto, riquadri, grafici e tabelle. Fa eccezione la sessione aperta in Consultazione: in testa c'è il riquadro del titolo, con giorno e ora di inizio (per esempio "15-16 gennaio 2026 alle 23:00", capitolo 4.2).
 
 Una registrazione in corso resta visibile da ogni area, con un avviso in alto (stato, durata, scarto, "Vai alla registrazione") e l'indicazione "(in corso)" nel menu. Anche stop automatico ed errori di salvataggio si vedono da ogni area.
 
@@ -87,13 +87,14 @@ Scopo: rileggere una sessione, annotarla, decidere sulle anomalie, impostare lo 
 
 | Riquadro | Contenuto |
 |---|---|
-| Testata | Titolo dell'area e pulsante **Esporta**, azione principale |
-| Primo riquadro | Giorno, stato, durata, ora di inizio, "Torna all'elenco"; sotto, Sessione (data, fascia, fuso orario, stato) e Cartella (nome, "Apri cartella...", "Apri ZIP...", "Mostra nella cartella") |
-| Valori | Battito medio e Interruzioni (numero e tempo totale), due riquadri della stessa misura |
+| Sopra | "Torna all'elenco" |
+| Riquadro del titolo | Giorno e ora di inizio, **Esporta** (azione principale) e, in piccolo, stato, fascia, fuso orario e cartella con "Mostra nella cartella"; se non si può annotare, il motivo. Sotto, gli avvisi solo se c'è un problema |
+| Valori | Durata, Battito medio e Interruzioni (numero e tempo totale), tre riquadri della stessa misura |
 | Shift | Espandibile. Verso, ore, minuti, secondi, nuovo inizio e nuova fine, filtro "Escludi gli R-R che tornano indietro nel tempo" |
+| Zoom | Intervallo mostrato, Indietro, Avanti, "Annulla zoom", durate, "Comandi" con gesti e tasti |
+| Grafici e voci | Battito (bpm), R-R (ms), HRV (ms, %), ECG (mV); sopra i primi tre una barretta per anomalia, larga quanto l'anomalia, piena se confermata e vuota se da decidere. A destra, da 1000 px, la colonna delle voci dell'intervallo, alta quanto il riquadro del Battito |
 | Eventi, annotazioni e anomalie | Espandibile. Una sola tabella |
-| Zoom | Durate, "Annota", intervallo mostrato, Indietro, Avanti, "Annulla zoom" |
-| Grafici | Battito (bpm), R-R (ms), HRV (ms, %), ECG (mV), poi la tabella delle finestre HRV |
+| Finestre HRV | Espandibile. La tabella delle finestre |
 
 **Shift**
 
@@ -105,7 +106,8 @@ Scopo: rileggere una sessione, annotarla, decidere sulle anomalie, impostare lo 
 **Eventi, annotazioni e anomalie**
 
 - Una sola tabella in ordine di tempo: ora, fine, voce, dettaglio, origine, azioni. Filtri con il numero di righe: Tutto, Eventi, Annotazioni, Anomalie, Scartate. "Tutto" non comprende le scartate.
-- Un clic sull'ora porta i grafici ai due minuti attorno. Non fissa il punto.
+- Un clic sull'ora in tabella, o su una voce nella colonna, fissa il cursore sull'evento senza cambiare la durata; se l'evento è fuori vista i grafici scorrono fin lì.
+- Nella colonna la voce scelta mostra dettaglio e pulsanti sulla stessa riga; "Scarta" e "Rimuovi" sono una "X". Dopo un'azione la scelta e il cursore passano alla voce vicina. Si annota con "Annota alle", in basso, o con il doppio clic sul grafico.
 - **Annotazioni**: su un istante o un intervallo. Campi: inizio, fine facoltativa, tipo, nota. Si modificano e si rimuovono, con conferma. Appena salvate compaiono nella tabella e sui grafici. Stanno in `annotations.csv`. Tipi: Risveglio (`awakening`), Movimento (`movement`), Nota (`manual`). Sopra un'annotazione compare la nota; se manca, il tipo. Si annota anche una sessione chiusa per errore di scrittura, non una interrotta né una da ZIP. Con un modulo non salvato, chiudere la sessione o aprirne un'altra chiede conferma; all'uscita dall'app il testo si perde.
 - **Anomalie**: proposte su battito, R-R e HRV con la mediana mobile della stessa notte. Ognuna si conferma o si scarta e la decisione si può annullare; le scartate non ricompaiono tra le proposte. La regola è sempre spiegata a video e non è una diagnosi. Soglie e file restano quelli decisi il 29/12/2026: battito almeno 15 bpm e R-R filtrati almeno il 25% dalla mediana dei 5 minuti attorno, RMSSD almeno il 50% dalla mediana di circa 1 ora (valori di partenza, non validati); le confermate vanno in `annotations.csv`, le scartate in `anomalies.csv`.
 - **Rumore**: segnato in automatico, con origine "Automatico" e gli orari veri (`since_unix_ns`).

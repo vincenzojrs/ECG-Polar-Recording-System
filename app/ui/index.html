@@ -185,12 +185,8 @@
     </section>
 
     <section id="area-consultazione" aria-labelledby="cons-titolo-pagina" hidden>
-      <div class="cons-header">
+      <div id="cons-intestazione" class="cons-header">
         <h1 id="cons-titolo-pagina" tabindex="-1">Consultazione</h1>
-        <div id="cons-esporta-box" class="row" hidden>
-          <span id="cons-esporta-motivo" class="soft" hidden></span>
-          <button id="cons-esporta" type="button" class="main" aria-describedby="cons-esporta-motivo" disabled>Esporta</button>
-        </div>
       </div>
 
       <p id="cons-errore" class="msg alert" role="alert" hidden></p>
@@ -261,55 +257,30 @@
       </div>
 
       <div id="cons-dettaglio" hidden>
-        <div class="testa">
-          <section id="cons-stato" class="msg stato-pannello">
-            <p id="cons-giorno" class="giorno" hidden></p>
-            <div class="dice" role="status">
-              <p id="cons-livello" class="soft"></p>
-              <h2 id="cons-titolo" tabindex="-1"></h2>
-              <p id="cons-testo"></p>
+        <button id="cons-torna-elenco" type="button">Torna all'elenco</button>
+        <div class="card testata-notte">
+          <div class="testata-riga">
+            <h1 id="cons-titolo" tabindex="-1"></h1>
+            <div class="row">
+              <span id="cons-esporta-motivo" class="soft" hidden></span>
+              <button id="cons-esporta" type="button" class="main" aria-describedby="cons-esporta-motivo" disabled>Esporta</button>
             </div>
-            <div class="comando">
-              <dl>
-                <dt>Durata</dt>
-                <dd id="cons-durata"></dd>
-              </dl>
-              <p id="cons-inizio-riga" class="soft" hidden></p>
-              <button id="cons-torna-elenco" type="button" class="main">Torna all'elenco</button>
-            </div>
-            <div id="cons-dettaglio-extra" class="esiti" hidden></div>
-          </section>
-        </div>
-
-        <div class="due">
-          <section class="card">
-            <h2>Sessione</h2>
-            <dl class="dati">
-              <div><dt>Data</dt><dd id="cons-info-data"></dd></div>
-              <div id="cons-info-fascia-box"><dt>Fascia</dt><dd id="cons-info-fascia"></dd></div>
-              <div id="cons-info-fuso-box"><dt>Fuso orario</dt><dd id="cons-info-fuso"></dd></div>
-            </dl>
-            <p id="cons-info-stato" class="forte" hidden></p>
-          </section>
-          <section class="card">
-            <h2>Cartella</h2>
-            <p id="cons-info-cartella" class="forte path"></p>
-            <div id="cons-cartella-azioni" hidden>
-              <p class="soft">Aprire un'altra cartella lascia aperta questa sessione finché non ne scegli una nuova.</p>
-              <div class="row">
-                <button id="cons-apri-cartella-dettaglio" type="button">Apri cartella...</button>
-                <button id="cons-apri-zip-dettaglio" type="button">Apri ZIP...</button>
-                <button id="cons-mostra-sessione" type="button">Mostra nella cartella</button>
-              </div>
-            </div>
-          </section>
-        </div>
-
-        <div class="due">
-          <div class="card valori">
-            <dl><dt>Battito medio</dt><dd id="cons-battito-medio"></dd></dl>
           </div>
-          <div class="card valori">
+          <dl class="testata-info">
+            <div><dt>Stato</dt><dd id="cons-info-stato"></dd></div>
+            <div><dt>Fascia</dt><dd id="cons-info-fascia"></dd></div>
+            <div><dt>Fuso orario</dt><dd id="cons-info-fuso"></dd></div>
+            <div><dt>Cartella</dt><dd id="cons-info-cartella" class="path"></dd><dd><button id="cons-mostra-sessione" type="button" hidden>Mostra nella cartella</button></dd></div>
+          </dl>
+          <p id="cons-annota-bloccata" class="soft" hidden></p>
+        </div>
+
+        <div id="cons-avvisi" role="status"></div>
+
+        <div class="box-sintetici">
+          <div class="card box"><dl><dt>Durata</dt><dd id="cons-durata"></dd></dl></div>
+          <div class="card box"><dl><dt>Battito medio</dt><dd id="cons-battito-medio"></dd></dl></div>
+          <div class="card box valori">
             <dl><dt>Interruzioni</dt><dd id="cons-interruzioni"></dd></dl>
             <dl id="cons-in-totale-box" hidden><dt>In totale</dt><dd id="cons-in-totale" class="forte"></dd></dl>
           </div>
@@ -349,35 +320,38 @@
           </div>
         </details>
 
+        <section class="zoom" aria-label="Zoom dei grafici">
+          <div class="zoom-riga">
+            <div id="cons-zoom-comandi" class="zoom-comandi" hidden>
+              <span id="cons-intervallo-mostrato"></span>
+              <button id="cons-prev" type="button" aria-label="Indietro nel tempo">Indietro</button>
+              <button id="cons-next" type="button" aria-label="Avanti nel tempo">Avanti</button>
+              <button id="cons-annulla-zoom" type="button">Annulla zoom</button>
+            </div>
+            <div class="row zoom-scelte">
+              <div id="cons-durate" class="selettore" role="group" aria-label="Durata">
+                <button type="button" aria-pressed="false" disabled>Notte intera</button>
+                <button type="button" aria-pressed="false" disabled>1 ora</button>
+                <button type="button" aria-pressed="false" disabled>10 min</button>
+                <button type="button" aria-pressed="false" disabled>5 min</button>
+                <button type="button" aria-pressed="false" disabled>2 min</button>
+                <button type="button" aria-pressed="false" disabled>30 s</button>
+                <button type="button" aria-pressed="false" disabled>10 s</button>
+              </div>
+              <details class="comandi">
+                <summary>Comandi</summary>
+                <div class="card">
+                  <p>Trascina su un grafico per ingrandire, con Maiusc per spostarti. Un clic fissa il punto. "Annota alle", in basso, o il doppio clic aprono l'annotazione: con l'annotazione aperta, trascinare e cliccare ne scelgono gli orari. Da tastiera: frecce per spostarti, Invio sul grafico fissa il punto al centro, Maiusc e frecce lo spostano. Esc libera il punto, poi torna alla notte intera. Un clic su una voce porta lì il cursore senza cambiare la durata; nella colonna, frecce su e giù per scorrerle.</p>
+                </div>
+              </details>
+            </div>
+          </div>
+          <p id="cons-errore-zoom" class="msg alert" role="alert" hidden></p>
+          <p id="cons-punto" class="solo-lettori" role="status"></p>
+        </section>
+
         <div class="grafici-fianco">
           <div id="cons-vista-grafici">
-            <section class="zoom" aria-label="Zoom dei grafici">
-              <div class="zoom-riga">
-                <div id="cons-durate" class="selettore" role="group" aria-label="Durata">
-                  <button type="button" aria-pressed="false" disabled>Notte intera</button>
-                  <button type="button" aria-pressed="false" disabled>1 ora</button>
-                  <button type="button" aria-pressed="false" disabled>10 minuti</button>
-                  <button type="button" aria-pressed="false" disabled>5 minuti</button>
-                  <button type="button" aria-pressed="false" disabled>2 minuti</button>
-                  <button type="button" aria-pressed="false" disabled>30 secondi</button>
-                  <button type="button" aria-pressed="false" disabled>10 secondi</button>
-                </div>
-                <div class="row">
-                  <span id="cons-annota-bloccata" class="soft" hidden></span>
-                  <button id="cons-annota" type="button" aria-describedby="cons-annota-bloccata" disabled>Annota</button>
-                </div>
-              </div>
-              <div id="cons-zoom-comandi" class="zoom-comandi" hidden>
-                <span id="cons-intervallo-mostrato"></span>
-                <button id="cons-prev" type="button" aria-label="Indietro nel tempo">Indietro</button>
-                <button id="cons-next" type="button" aria-label="Avanti nel tempo">Avanti</button>
-                <button id="cons-annulla-zoom" type="button">Annulla zoom</button>
-              </div>
-              <p class="soft">Trascina su un grafico per ingrandire, con Maiusc per spostarti. Un clic fissa il punto. Il doppio clic apre l'annotazione: con l'annotazione aperta, trascinare e cliccare ne scelgono gli orari. Da tastiera: frecce per spostarti, Invio sul grafico fissa il punto al centro, Maiusc e frecce lo spostano. Esc libera il punto, poi torna alla notte intera.</p>
-              <p id="cons-errore-zoom" class="msg alert" role="alert" hidden></p>
-              <p id="cons-punto" class="solo-lettori" role="status"></p>
-            </section>
-
             <section class="card">
               <div class="segnale-testa">
                 <div class="titolo-grafico">
@@ -464,8 +438,8 @@
             </section>
           </div>
 
-          <section id="cons-fianco" class="card" aria-labelledby="fianco-titolo">
-            <h2 id="fianco-titolo" tabindex="-1">Nell'intervallo mostrato</h2>
+          <section id="cons-fianco" class="card colonna-voci" aria-labelledby="fianco-titolo">
+            <h2 id="fianco-titolo" tabindex="-1">Voci</h2>
             <p id="fianco-errore" class="msg alert" role="alert" hidden></p>
             <p id="fianco-vuoto" class="soft" hidden></p>
             <ul id="fianco-voci" aria-labelledby="fianco-titolo"></ul>
@@ -505,23 +479,23 @@
                 <tbody id="voci-righe"></tbody>
               </table>
             </div>
-            <p class="soft">Un clic sull'ora porta i grafici ai due minuti attorno. Le anomalie sono suggerite dall'app quando un valore si allontana dalla mediana mobile della stessa notte: non sono una diagnosi.</p>
+            <p class="soft">Un clic sull'ora porta il cursore sull'evento, senza cambiare la durata. Le anomalie sono suggerite dall'app quando un valore si allontana dalla mediana mobile della stessa notte: non sono una diagnosi.</p>
             <ul class="regola soft">
               <li>Battito: almeno 15 bpm dalla mediana dei 5 minuti attorno.</li>
               <li>R-R filtrati (candidati): almeno il 25% della mediana dei 5 minuti attorno.</li>
               <li>HRV - RMSSD (candidati): almeno il 50% della mediana della finestra di 5 minuti e di fino a 6 per lato, circa 1 ora.</li>
             </ul>
             <p class="soft">La mediana non attraversa interruzioni, cambi di collegamento e dati non validi. Servono almeno 10 valori (3 finestre per HRV). Battito e R-R fuori soglia a non più di 30 secondi l'uno dall'altro sono una sola proposta. Valori di partenza, non validati.</p>
-            <p class="soft">Nei grafici, cerchio vuoto: da decidere; cerchio pieno: confermata a mano. Le scartate non ricompaiono. HRV: battiti NN non verificati. Non per diagnosi.</p>
+            <p class="soft">Sopra i grafici, barretta blu vuota: da decidere; piena: confermata a mano. Le scartate non ricompaiono. HRV: battiti NN non verificati. Non per diagnosi.</p>
           </div>
         </details>
 
-        <section id="cons-hrv-scheda" class="card" hidden>
-          <div class="cons-hrv-testa">
+        <details id="cons-hrv-scheda" class="card strumento" hidden>
+          <summary>
             <h2 id="cons-hrv-tabella-titolo">Finestre HRV</h2>
-            <button id="cons-hrv-toggle" type="button" aria-expanded="true">Nascondi tabella</button>
-          </div>
-          <div id="cons-hrv-tabella-box">
+            <svg class="freccia" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 7 9 11.5 13.5 7"></path></svg>
+          </summary>
+          <div class="strumento-corpo">
             <div id="cons-hrv-scroll" class="table-wrap">
               <table class="tabella-hrv" aria-labelledby="cons-hrv-tabella-titolo">
                 <thead>
@@ -542,7 +516,7 @@
             <p id="cons-hrv-vuoto" class="soft" hidden>Nessuna finestra HRV in questo intervallo.</p>
             <p id="cons-hrv-nota" class="soft"></p>
           </div>
-        </section>
+        </details>
 
         <div class="barra-nota">
           <button id="cons-annota-alle" type="button" class="contesto" hidden></button>

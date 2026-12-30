@@ -22,7 +22,6 @@
   let stored = { seq: 0, state: null };
   let hrvMetric = "rmssd";
   let hrvFiltered = true;
-  let hrvTableVisible = true;
   const CHARTS = ["battito", "rr", "hrv", "ecg"];
   let listSeq = 0;
   let openSeq = 0;
@@ -109,7 +108,7 @@
   function updateVisibility() {
     const inSession = !showingList();
     $("cons-dettaglio").hidden = !inSession;
-    $("cons-esporta-box").hidden = !inSession;
+    $("cons-intestazione").hidden = inSession;
     $("cons-nessuna").hidden = inSession || !listingLoaded || listing !== null;
     $("cons-elenco-vuoto").hidden = inSession || !listingLoaded || !listing || listing.sessioni.length > 0;
     $("cons-elenco").hidden = inSession || !listingLoaded || !listing || listing.sessioni.length === 0;
@@ -360,37 +359,24 @@
 
   function renderDetail() {
     updateVisibility();
-    extractButton.remove();
-    extractReason.remove();
     if (!sessionState) return;
 
     if (sessionState.loading) {
       const h = sessionState.hint;
-      $("cons-stato").className = "msg stato-pannello";
-      $("cons-giorno").hidden = !h?.data;
-      text($("cons-giorno"), h?.data ?? "");
-      text($("cons-livello"), "Informazione");
       text($("cons-titolo"), "Caricamento della sessione...");
-      text($("cons-testo"), "Leggo battito, R-R, HRV, eventi e panoramica ECG.");
       text(
         $("cons-durata"),
         h?.durata ?? (h?.stato === "Interrotta" ? "non disponibile" : "In caricamento"),
       );
       $("cons-durata").className = "forte";
-      $("cons-inizio-riga").hidden = !h?.inizio;
-      text($("cons-inizio-riga"), h?.inizio ? `Ora di inizio: ${h.inizio}` : "");
-      $("cons-dettaglio-extra").hidden = true;
-      $("cons-dettaglio-extra").replaceChildren();
+      $("cons-avvisi").replaceChildren();
 
       renderZoom();
       zoomError("");
 
-      text($("cons-info-data"), h?.data ?? "In caricamento");
-      $("cons-info-fascia-box").hidden = true;
-      $("cons-info-fuso-box").hidden = true;
-      $("cons-info-stato").hidden = true;
+      for (const id of ["stato", "fascia", "fuso"]) text($(`cons-info-${id}`), "In caricamento");
       text($("cons-info-cartella"), h?.nome ?? "In caricamento");
-      $("cons-cartella-azioni").hidden = true;
+      $("cons-mostra-sessione").hidden = true;
 
       $("cons-battito-medio").className = "soft";
       text($("cons-battito-medio"), "In caricamento");
@@ -404,22 +390,14 @@
     }
 
     const d = sessionState.detail;
-    $("cons-stato").className =
-      d.livello === "warn" ? "msg stato-pannello warn" : "msg stato-pannello";
-    $("cons-giorno").hidden = !d.giorno;
-    text($("cons-giorno"), d.giorno);
-    text($("cons-livello"), d.livello === "warn" ? "Attenzione" : "Informazione");
-    text($("cons-titolo"), d.titolo);
-    text($("cons-testo"), d.testo);
+    text($("cons-titolo"), window.vista.sessionTitle(d));
 
     const durMissing = d.durata === null;
     $("cons-durata").className = durMissing ? "soft" : "big";
     text($("cons-durata"), d.durata ?? "non disponibile");
-    $("cons-inizio-riga").hidden = false;
-    text($("cons-inizio-riga"), `Ora di inizio: ${d.inizio}`);
 
-    const extra = $("cons-dettaglio-extra");
-    const items = d.altri.map((a) => {
+    // Solo ciò che è un problema: una sessione normale non mostra nessun pannello.
+    const items = window.vista.notices(d).map((a) => {
       const box = document.createElement("div");
       box.className = WARN_TITLES.has(a.titolo) ? "msg warn" : "msg";
       const strong = document.createElement("strong");
@@ -427,6 +405,7 @@
       const p = document.createElement("p");
       p.textContent = a.testo;
       box.append(strong, p);
+      if (a.titolo === ZIP_TITLE) box.append(extractButton, extractReason);
       return box;
     });
     if (d.ultimo_dato) {
@@ -435,22 +414,13 @@
       p.textContent = d.ultimo_dato;
       items.push(p);
     }
-    extra.replaceChildren(...items);
-    extra.hidden = items.length === 0;
-    // Il riquadro ZIP è il titolo del pannello oppure uno degli altri avvisi.
-    if (d.titolo === ZIP_TITLE) $("cons-stato").querySelector(".comando").append(extractButton);
-    else items[d.altri.findIndex((a) => a.titolo === ZIP_TITLE)]?.append(extractButton);
-    if (extractButton.parentNode) extractButton.after(extractReason);
+    $("cons-avvisi").replaceChildren(...items);
 
-    text($("cons-info-data"), d.data);
-    $("cons-info-fascia-box").hidden = false;
+    text($("cons-info-stato"), sessionStatusLabel(d));
     text($("cons-info-fascia"), d.fascia);
-    $("cons-info-fuso-box").hidden = false;
     text($("cons-info-fuso"), d.fuso);
-    $("cons-info-stato").hidden = false;
-    text($("cons-info-stato"), `Stato: ${sessionStatusLabel(d)}`);
     text($("cons-info-cartella"), d.nome);
-    $("cons-cartella-azioni").hidden = false;
+    $("cons-mostra-sessione").hidden = false;
 
     $("cons-battito-medio").className = d.battito_medio === null ? "soft" : "big";
     text(
@@ -471,11 +441,10 @@
     renderCharts();
   }
 
-  // "Annota", con il motivo se non si può, e "Annota alle" sul punto fissato.
+  // Il motivo per cui non si annota, e "Annota alle" sul punto fissato.
   function renderAnnotate() {
     const state = loaded();
     const blocked = state?.detail.non_annotabile ?? "";
-    $("cons-annota").disabled = !state || Boolean(blocked);
     hide($("cons-annota-bloccata"), !blocked);
     text($("cons-annota-bloccata"), blocked);
     const point = state?.point ?? null;
@@ -483,7 +452,7 @@
     const focused = document.activeElement === at;
     hide(at, point === null || Boolean(blocked) || window.areaAnnotazioni.isOpen());
     if (point !== null) text(at, `Annota alle ${clockTime(point)}`);
-    if (focused && at.hidden && !window.areaAnnotazioni.isOpen()) $("cons-annota").focus({ preventScroll: true });
+    if (focused && at.hidden && !window.areaAnnotazioni.isOpen()) chartCanvas("battito").parentElement.focus({ preventScroll: true });
   }
 
   // Il modulo si è aperto, chiuso o ha cambiato tratto.
@@ -492,9 +461,13 @@
     cursor.refresh();
   }
 
-  // Un clic sull'ora di una riga: i due minuti attorno, senza fissare il punto.
-  function goTo(ms) {
-    zoom((view) => window.vista.around(view, ms));
+  // Un clic su una voce: il cursore va sull'evento e la durata resta quella.
+  function goTo(row) {
+    const view = loaded()?.view;
+    if (!view) return;
+    const next = window.vista.reveal(view, row);
+    setView(next.view);
+    setPoint(next.point);
   }
 
   // Una richiesta per volta; se intanto cambia la vista o il valore HRV, poi l'ultima.
@@ -611,6 +584,12 @@
     if (width && width !== drawnWidth) drawCharts();
     drawnWidth = width;
   }).observe($("cons-vista-grafici"));
+  // La colonna delle voci è alta quanto il riquadro del primo grafico e, scorrendo, sta a metà finestra.
+  const firstCard = $("cons-vista-grafici").firstElementChild;
+  new ResizeObserver(() => {
+    const height = firstCard.offsetHeight;
+    Object.assign($("cons-fianco").style, { height: `${height}px`, top: `max(var(--spazio-3), calc(50vh - ${height / 2}px))` });
+  }).observe(firstCard);
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", drawCharts);
 
   function render() {
@@ -731,6 +710,7 @@
     const seq = ++openSeq;
     sessionState = { loading: true, hint };
     viewingList = false;
+    $("cons-hrv-scheda").open = false;
     renderSidebar();
     renderDetail();
     cursor.reset();
@@ -829,7 +809,8 @@
     hide(box, !shown);
     if (!shown) {
       // Il titolo dell'area che è a video.
-      if (hadFocus) document.querySelector("main > section:not([hidden]) h1")?.focus();
+      const titles = document.querySelectorAll("main > section:not([hidden]) h1");
+      if (hadFocus) [...titles].find((title) => title.getClientRects().length)?.focus();
       return;
     }
     const problem = r.attiva && (view.stato.livello !== "info" || r.non_valido_s !== null);
@@ -882,20 +863,13 @@
   $("apri-consultazione").addEventListener("click", openLast);
   $("chiudi-sessione").addEventListener("click", closeSession);
   $("cons-torna-elenco").addEventListener("click", returnToList);
-  for (const where of ["nessuna", "vuota", "elenco", "dettaglio"]) {
+  for (const where of ["nessuna", "vuota", "elenco"]) {
     $(`cons-apri-cartella-${where}`).addEventListener("click", () => chooseSessions(false));
     $(`cons-apri-zip-${where}`).addEventListener("click", () => chooseSessions(true));
   }
   $("cons-mostra-cartella-elenco").addEventListener("click", () => reveal("reveal_sessions_folder"));
   $("cons-mostra-sessione").addEventListener("click", () => reveal("reveal_session"));
-  $("cons-annota").addEventListener("click", () => window.areaAnnotazioni.open(null));
-  $("cons-annota-alle").addEventListener("click", () => window.areaAnnotazioni.open(loaded()?.point ?? null));
-  $("cons-hrv-toggle").addEventListener("click", () => {
-    hrvTableVisible = !hrvTableVisible;
-    $("cons-hrv-tabella-box").hidden = !hrvTableVisible;
-    $("cons-hrv-toggle").setAttribute("aria-expanded", String(hrvTableVisible));
-    text($("cons-hrv-toggle"), hrvTableVisible ? "Nascondi tabella" : "Mostra tabella");
-  });
+  $("cons-annota-alle").addEventListener("click", () => window.areaAnnotazioni.open(loaded().point));
   for (const id of ["cons-hrv-valore", "cons-hrv-filtrati"]) {
     $(id).addEventListener("change", () => {
       hrvMetric = $("cons-hrv-valore").value;
@@ -923,6 +897,18 @@
   $("cons-prev").addEventListener("click", () => zoom((view) => window.vista.shift(view, -1)));
   $("cons-next").addEventListener("click", () => zoom((view) => window.vista.shift(view, 1)));
   $("cons-annulla-zoom").addEventListener("click", () => zoom(window.vista.undo));
+  // "Comandi" si chiude con un clic fuori o con Esc.
+  const menus = [...document.querySelectorAll(".comandi")];
+  const closeMenus = (keep) => menus.forEach((menu) => menu !== keep && (menu.open = false));
+  document.addEventListener("click", (e) => closeMenus(menus.find((menu) => menu.contains(e.target))));
+  // Prima di `onKey`: Esc chiude il menu e non tocca il punto né la vista.
+  document.addEventListener("keydown", (e) => {
+    const open = e.key === "Escape" && menus.find((menu) => menu.open);
+    if (!open) return;
+    e.preventDefault();
+    closeMenus();
+    open.querySelector("summary").focus();
+  });
   document.addEventListener("keydown", onKey);
 
   const { clock } = window.grafici;
