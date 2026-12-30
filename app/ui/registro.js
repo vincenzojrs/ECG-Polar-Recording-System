@@ -253,8 +253,14 @@
     rowButton(row, id === null ? "rimuovi" : "conferma", box)?.focus();
   }
 
-  // Oltre la fine dei grafici la colonna sale fuori dalla finestra: il messaggio si riporta a video.
-  const revealError = (box) => inSide(box) && $("fianco-errore").scrollIntoView({ block: "nearest" });
+  // Oltre la fine dei grafici la colonna sale fuori dalla finestra: si riportano a video la colonna
+  // (col messaggio in cima) e poi il pulsante, che il messaggio può aver spinto oltre il fondo.
+  // Scorrere il messaggio stesso, che è `sticky`, in WebKit si ferma prima.
+  const revealError = (box, button) => {
+    if (!inSide(box)) return;
+    $("cons-fianco").scrollIntoView({ block: "nearest" });
+    button?.scrollIntoView({ block: "nearest" });
+  };
 
   async function remove(row, box) {
     if (busy) return;
@@ -275,8 +281,9 @@
       if (target !== detail) return;
       failed = String(error);
       render();
-      rowButton(row, "conferma", box)?.focus();
-      revealError(box);
+      const button = rowButton(row, "conferma", box);
+      button?.focus();
+      revealError(box, button);
     } finally {
       busy = false;
     }
@@ -306,8 +313,9 @@
       if (target !== detail) return;
       failed = String(error);
       render();
-      rowButton(row, action, box)?.focus();
-      revealError(box);
+      const button = rowButton(row, action, box);
+      button?.focus();
+      revealError(box, button);
     } finally {
       busy = false;
     }
