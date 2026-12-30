@@ -349,6 +349,129 @@
           </div>
         </details>
 
+        <div class="grafici-fianco">
+          <div id="cons-vista-grafici">
+            <section class="zoom" aria-label="Zoom dei grafici">
+              <div class="zoom-riga">
+                <div id="cons-durate" class="selettore" role="group" aria-label="Durata">
+                  <button type="button" aria-pressed="false" disabled>Notte intera</button>
+                  <button type="button" aria-pressed="false" disabled>1 ora</button>
+                  <button type="button" aria-pressed="false" disabled>10 minuti</button>
+                  <button type="button" aria-pressed="false" disabled>5 minuti</button>
+                  <button type="button" aria-pressed="false" disabled>2 minuti</button>
+                  <button type="button" aria-pressed="false" disabled>30 secondi</button>
+                  <button type="button" aria-pressed="false" disabled>10 secondi</button>
+                </div>
+                <div class="row">
+                  <span id="cons-annota-bloccata" class="soft" hidden></span>
+                  <button id="cons-annota" type="button" aria-describedby="cons-annota-bloccata" disabled>Annota</button>
+                </div>
+              </div>
+              <div id="cons-zoom-comandi" class="zoom-comandi" hidden>
+                <span id="cons-intervallo-mostrato"></span>
+                <button id="cons-prev" type="button" aria-label="Indietro nel tempo">Indietro</button>
+                <button id="cons-next" type="button" aria-label="Avanti nel tempo">Avanti</button>
+                <button id="cons-annulla-zoom" type="button">Annulla zoom</button>
+              </div>
+              <p class="soft">Trascina su un grafico per ingrandire, con Maiusc per spostarti. Un clic fissa il punto. Il doppio clic apre l'annotazione: con l'annotazione aperta, trascinare e cliccare ne scelgono gli orari. Da tastiera: frecce per spostarti, Invio sul grafico fissa il punto al centro, Maiusc e frecce lo spostano. Esc libera il punto, poi torna alla notte intera.</p>
+              <p id="cons-errore-zoom" class="msg alert" role="alert" hidden></p>
+              <p id="cons-punto" class="solo-lettori" role="status"></p>
+            </section>
+
+            <section class="card">
+              <div class="segnale-testa">
+                <div class="titolo-grafico">
+                  <h3>Battito (bpm)</h3>
+                </div>
+                <div class="media-comandi" role="group" aria-label="Media mobile, battito">
+                  <label id="cons-ampiezza-battito-box" class="media-ampiezza"><span>Ampiezza</span><input id="cons-ampiezza-battito" type="range" min="10" max="300" step="10" value="60"><output id="cons-ampiezza-battito-testo">1 min</output></label>
+                  <label class="media-attiva"><input id="cons-media-battito" type="checkbox">Media mobile</label>
+                </div>
+              </div>
+              <div class="chart" tabindex="0" role="group" aria-label="Grafico Battito: Invio fissa il punto, frecce per spostarti, Esc per la notte intera">
+                <canvas id="cons-grafico-battito" role="img" aria-label="Grafico Battito, bpm"></canvas>
+                <p id="cons-stato-battito"></p>
+              </div>
+              <div class="piede"><div id="cons-legenda-battito" class="legenda soft"><span><span class="tratto originale" aria-hidden="true"></span>Originale</span><span><span class="tratto media" aria-hidden="true"></span>Media mobile</span></div></div>
+            </section>
+
+            <section class="card">
+              <div class="segnale-testa">
+                <div class="titolo-grafico">
+                  <h3>R-R (ms)</h3>
+                </div>
+                <div class="media-comandi" role="group" aria-label="Media mobile, R-R">
+                  <label id="cons-ampiezza-rr-box" class="media-ampiezza"><span>Ampiezza</span><input id="cons-ampiezza-rr" type="range" min="10" max="300" step="10" value="60"><output id="cons-ampiezza-rr-testo">1 min</output></label>
+                  <label class="media-attiva"><input id="cons-media-rr" type="checkbox">Media mobile</label>
+                </div>
+              </div>
+              <div class="chart" tabindex="0" role="group" aria-label="Grafico R-R: Invio fissa il punto, frecce per spostarti, Esc per la notte intera">
+                <canvas id="cons-grafico-rr" role="img" aria-label="Grafico R-R, ms"></canvas>
+                <p id="cons-stato-rr"></p>
+              </div>
+              <div class="piede"><div id="cons-legenda-rr" class="legenda soft"><span><span class="tratto originale" aria-hidden="true"></span>Originale</span><span><span class="tratto media" aria-hidden="true"></span>Media mobile</span></div></div>
+            </section>
+
+            <section class="card">
+              <div class="segnale-testa">
+                <div class="titolo-grafico">
+                  <h3 id="cons-hrv-titolo">HRV - RMSSD (ms)</h3>
+                  <span class="soft">Finestre di 5 minuti</span>
+                  <span id="cons-hrv-nota-rr" class="soft" hidden></span>
+                  <span id="cons-hrv-una" class="soft" hidden>Una sola finestra di 5 minuti copre tutto questo intervallo.</span>
+                </div>
+                <div class="media-comandi" role="group" aria-label="Media mobile, HRV">
+                  <label id="cons-ampiezza-hrv-box" class="media-ampiezza"><span>Ampiezza</span><input id="cons-ampiezza-hrv" type="range" min="3" max="9" step="2" value="3"><output id="cons-ampiezza-hrv-testo">3 finestre, 15 min</output></label>
+                  <label class="media-attiva"><input id="cons-media-hrv" type="checkbox">Media mobile</label>
+                </div>
+              </div>
+              <div id="cons-hrv-controlli" class="row hrv-controlli" hidden>
+                <label>Valore
+                  <select id="cons-hrv-valore">
+                    <option value="rmssd">RMSSD (ms)</option>
+                    <option value="sdrr">SDRR (ms)</option>
+                    <option value="mean_rr">R-R medio (ms)</option>
+                    <option value="pnn50">pNN50 (%)</option>
+                  </select>
+                </label>
+                <label>Calcolata su
+                  <select id="cons-hrv-filtrati">
+                    <option value="true">R-R filtrati (candidati)</option>
+                    <option value="false">R-R grezzi</option>
+                  </select>
+                </label>
+              </div>
+              <div class="chart" tabindex="0" role="group" aria-label="Grafico HRV: Invio fissa il punto, frecce per spostarti, Esc per la notte intera">
+                <canvas id="cons-grafico-hrv" role="img" aria-label="Grafico HRV"></canvas>
+                <p id="cons-stato-hrv"></p>
+              </div>
+              <div class="piede">
+                <div id="cons-legenda-hrv" class="legenda soft"><span><span class="tratto originale" aria-hidden="true"></span>Originale</span><span><span class="tratto media" aria-hidden="true"></span>Media mobile</span></div>
+                <p class="nota-grafico">Battiti NN non verificati. Non per diagnosi.</p>
+              </div>
+            </section>
+
+            <section class="card">
+              <div class="titolo-grafico">
+                <h3>ECG (mV)</h3>
+                <p id="cons-ecg-ridotta" class="soft"><strong>Panoramica ridotta</strong>: non mostra con affidabilità i singoli battiti.</p>
+                <p id="cons-ecg-originale" class="soft" hidden><strong>Campioni originali</strong>, 130 al secondo</p>
+              </div>
+              <div class="chart" tabindex="0" role="group" aria-label="Grafico ECG: Invio fissa il punto, frecce per spostarti, Esc per la notte intera">
+                <canvas id="cons-grafico-ecg" role="img" aria-label="Grafico ECG, mV"></canvas>
+                <p id="cons-stato-ecg"></p>
+              </div>
+            </section>
+          </div>
+
+          <section id="cons-fianco" class="card" aria-labelledby="fianco-titolo">
+            <h2 id="fianco-titolo" tabindex="-1">Nell'intervallo mostrato</h2>
+            <p id="fianco-errore" class="msg alert" role="alert" hidden></p>
+            <p id="fianco-vuoto" class="soft" hidden></p>
+            <ul id="fianco-voci" aria-labelledby="fianco-titolo"></ul>
+          </section>
+        </div>
+
         <details id="cons-voci" class="card strumento">
           <summary>
             <h2 id="voci-titolo">Eventi, annotazioni e anomalie</h2>
@@ -393,147 +516,33 @@
           </div>
         </details>
 
-        <div id="cons-vista-grafici">
-          <section class="zoom" aria-label="Zoom dei grafici">
-            <div class="zoom-riga">
-              <div id="cons-durate" class="selettore" role="group" aria-label="Durata">
-                <button type="button" aria-pressed="false" disabled>Notte intera</button>
-                <button type="button" aria-pressed="false" disabled>1 ora</button>
-                <button type="button" aria-pressed="false" disabled>10 minuti</button>
-                <button type="button" aria-pressed="false" disabled>5 minuti</button>
-                <button type="button" aria-pressed="false" disabled>2 minuti</button>
-                <button type="button" aria-pressed="false" disabled>30 secondi</button>
-                <button type="button" aria-pressed="false" disabled>10 secondi</button>
-              </div>
-              <div class="row">
-                <span id="cons-annota-bloccata" class="soft" hidden></span>
-                <button id="cons-annota" type="button" aria-describedby="cons-annota-bloccata" disabled>Annota</button>
-              </div>
+        <section id="cons-hrv-scheda" class="card" hidden>
+          <div class="cons-hrv-testa">
+            <h2 id="cons-hrv-tabella-titolo">Finestre HRV</h2>
+            <button id="cons-hrv-toggle" type="button" aria-expanded="true">Nascondi tabella</button>
+          </div>
+          <div id="cons-hrv-tabella-box">
+            <div id="cons-hrv-scroll" class="table-wrap">
+              <table class="tabella-hrv" aria-labelledby="cons-hrv-tabella-titolo">
+                <thead>
+                  <tr>
+                    <th scope="col">Finestra</th>
+                    <th scope="col">R-R medio (ms)<span id="cons-col-rr-nota" class="soft col-nota">da R-R grezzi</span></th>
+                    <th scope="col">SDRR (ms)</th>
+                    <th scope="col">RMSSD (ms)</th>
+                    <th scope="col">pNN50 (%)</th>
+                    <th scope="col">Copertura</th>
+                    <th scope="col">R-R segnalati</th>
+                    <th scope="col">Valori</th>
+                  </tr>
+                </thead>
+                <tbody id="cons-hrv-righe"></tbody>
+              </table>
             </div>
-            <div id="cons-zoom-comandi" class="zoom-comandi" hidden>
-              <span id="cons-intervallo-mostrato"></span>
-              <button id="cons-prev" type="button" aria-label="Indietro nel tempo">Indietro</button>
-              <button id="cons-next" type="button" aria-label="Avanti nel tempo">Avanti</button>
-              <button id="cons-annulla-zoom" type="button">Annulla zoom</button>
-            </div>
-            <p class="soft">Trascina su un grafico per ingrandire, con Maiusc per spostarti. Un clic fissa il punto. Il doppio clic apre l'annotazione: con l'annotazione aperta, trascinare e cliccare ne scelgono gli orari. Da tastiera: frecce per spostarti, Invio sul grafico fissa il punto al centro, Maiusc e frecce lo spostano. Esc libera il punto, poi torna alla notte intera.</p>
-            <p id="cons-errore-zoom" class="msg alert" role="alert" hidden></p>
-            <p id="cons-punto" class="solo-lettori" role="status"></p>
-          </section>
-
-          <section class="card">
-            <div class="segnale-testa">
-              <div class="titolo-grafico">
-                <h3>Battito (bpm)</h3>
-              </div>
-              <div class="media-comandi" role="group" aria-label="Media mobile, battito">
-                <label id="cons-ampiezza-battito-box" class="media-ampiezza"><span>Ampiezza</span><input id="cons-ampiezza-battito" type="range" min="10" max="300" step="10" value="60"><output id="cons-ampiezza-battito-testo">1 min</output></label>
-                <label class="media-attiva"><input id="cons-media-battito" type="checkbox">Media mobile</label>
-              </div>
-            </div>
-            <div class="chart" tabindex="0" role="group" aria-label="Grafico Battito: Invio fissa il punto, frecce per spostarti, Esc per la notte intera">
-              <canvas id="cons-grafico-battito" role="img" aria-label="Grafico Battito, bpm"></canvas>
-              <p id="cons-stato-battito"></p>
-            </div>
-            <div class="piede"><div id="cons-legenda-battito" class="legenda soft"><span><span class="tratto originale" aria-hidden="true"></span>Originale</span><span><span class="tratto media" aria-hidden="true"></span>Media mobile</span></div></div>
-          </section>
-
-          <section class="card">
-            <div class="segnale-testa">
-              <div class="titolo-grafico">
-                <h3>R-R (ms)</h3>
-              </div>
-              <div class="media-comandi" role="group" aria-label="Media mobile, R-R">
-                <label id="cons-ampiezza-rr-box" class="media-ampiezza"><span>Ampiezza</span><input id="cons-ampiezza-rr" type="range" min="10" max="300" step="10" value="60"><output id="cons-ampiezza-rr-testo">1 min</output></label>
-                <label class="media-attiva"><input id="cons-media-rr" type="checkbox">Media mobile</label>
-              </div>
-            </div>
-            <div class="chart" tabindex="0" role="group" aria-label="Grafico R-R: Invio fissa il punto, frecce per spostarti, Esc per la notte intera">
-              <canvas id="cons-grafico-rr" role="img" aria-label="Grafico R-R, ms"></canvas>
-              <p id="cons-stato-rr"></p>
-            </div>
-            <div class="piede"><div id="cons-legenda-rr" class="legenda soft"><span><span class="tratto originale" aria-hidden="true"></span>Originale</span><span><span class="tratto media" aria-hidden="true"></span>Media mobile</span></div></div>
-          </section>
-
-          <section class="card">
-            <div class="segnale-testa">
-              <div class="titolo-grafico">
-                <h3 id="cons-hrv-titolo">HRV - RMSSD (ms)</h3>
-                <span class="soft">Finestre di 5 minuti</span>
-                <span id="cons-hrv-nota-rr" class="soft" hidden></span>
-                <span id="cons-hrv-una" class="soft" hidden>Una sola finestra di 5 minuti copre tutto questo intervallo.</span>
-              </div>
-              <div class="media-comandi" role="group" aria-label="Media mobile, HRV">
-                <label id="cons-ampiezza-hrv-box" class="media-ampiezza"><span>Ampiezza</span><input id="cons-ampiezza-hrv" type="range" min="3" max="9" step="2" value="3"><output id="cons-ampiezza-hrv-testo">3 finestre, 15 min</output></label>
-                <label class="media-attiva"><input id="cons-media-hrv" type="checkbox">Media mobile</label>
-              </div>
-            </div>
-            <div id="cons-hrv-controlli" class="row hrv-controlli" hidden>
-              <label>Valore
-                <select id="cons-hrv-valore">
-                  <option value="rmssd">RMSSD (ms)</option>
-                  <option value="sdrr">SDRR (ms)</option>
-                  <option value="mean_rr">R-R medio (ms)</option>
-                  <option value="pnn50">pNN50 (%)</option>
-                </select>
-              </label>
-              <label>Calcolata su
-                <select id="cons-hrv-filtrati">
-                  <option value="true">R-R filtrati (candidati)</option>
-                  <option value="false">R-R grezzi</option>
-                </select>
-              </label>
-            </div>
-            <div class="chart" tabindex="0" role="group" aria-label="Grafico HRV: Invio fissa il punto, frecce per spostarti, Esc per la notte intera">
-              <canvas id="cons-grafico-hrv" role="img" aria-label="Grafico HRV"></canvas>
-              <p id="cons-stato-hrv"></p>
-            </div>
-            <div class="piede">
-              <div id="cons-legenda-hrv" class="legenda soft"><span><span class="tratto originale" aria-hidden="true"></span>Originale</span><span><span class="tratto media" aria-hidden="true"></span>Media mobile</span></div>
-              <p class="nota-grafico">Battiti NN non verificati. Non per diagnosi.</p>
-            </div>
-          </section>
-
-          <section class="card">
-            <div class="titolo-grafico">
-              <h3>ECG (mV)</h3>
-              <p id="cons-ecg-ridotta" class="soft"><strong>Panoramica ridotta</strong>: non mostra con affidabilità i singoli battiti.</p>
-              <p id="cons-ecg-originale" class="soft" hidden><strong>Campioni originali</strong>, 130 al secondo</p>
-            </div>
-            <div class="chart" tabindex="0" role="group" aria-label="Grafico ECG: Invio fissa il punto, frecce per spostarti, Esc per la notte intera">
-              <canvas id="cons-grafico-ecg" role="img" aria-label="Grafico ECG, mV"></canvas>
-              <p id="cons-stato-ecg"></p>
-            </div>
-          </section>
-
-          <section id="cons-hrv-scheda" class="card" hidden>
-            <div class="cons-hrv-testa">
-              <h2 id="cons-hrv-tabella-titolo">Finestre HRV</h2>
-              <button id="cons-hrv-toggle" type="button" aria-expanded="true">Nascondi tabella</button>
-            </div>
-            <div id="cons-hrv-tabella-box">
-              <div id="cons-hrv-scroll" class="table-wrap">
-                <table class="tabella-hrv" aria-labelledby="cons-hrv-tabella-titolo">
-                  <thead>
-                    <tr>
-                      <th scope="col">Finestra</th>
-                      <th scope="col">R-R medio (ms)<span id="cons-col-rr-nota" class="soft col-nota">da R-R grezzi</span></th>
-                      <th scope="col">SDRR (ms)</th>
-                      <th scope="col">RMSSD (ms)</th>
-                      <th scope="col">pNN50 (%)</th>
-                      <th scope="col">Copertura</th>
-                      <th scope="col">R-R segnalati</th>
-                      <th scope="col">Valori</th>
-                    </tr>
-                  </thead>
-                  <tbody id="cons-hrv-righe"></tbody>
-                </table>
-              </div>
-              <p id="cons-hrv-vuoto" class="soft" hidden>Nessuna finestra HRV in questo intervallo.</p>
-              <p id="cons-hrv-nota" class="soft"></p>
-            </div>
-          </section>
-        </div>
+            <p id="cons-hrv-vuoto" class="soft" hidden>Nessuna finestra HRV in questo intervallo.</p>
+            <p id="cons-hrv-nota" class="soft"></p>
+          </div>
+        </section>
 
         <div class="barra-nota">
           <button id="cons-annota-alle" type="button" class="contesto" hidden></button>

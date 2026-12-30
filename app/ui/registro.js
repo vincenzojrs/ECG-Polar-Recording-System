@@ -1,7 +1,7 @@
 "use strict";
 
-// La tabella di Consultazione: eventi, annotazioni e anomalie della sessione aperta,
-// con le azioni sulle righe. Le righe arrivano in ordine da Rust.
+// La tabella di Consultazione (eventi, annotazioni e anomalie della sessione aperta) e la
+// colonna a fianco dei grafici, con le azioni sulle righe. Le righe arrivano in ordine da Rust.
 (() => {
   const { invoke } = window.__TAURI__.core;
   const $ = (id) => document.getElementById(id);
@@ -29,12 +29,26 @@
   let removing = null; // l'annotazione in attesa di conferma
   let asked = 0;
   let busy = false;
+  let drawn = null; // l'intervallo dei grafici disegnati, `{da_ms, a_ms}`
+  let chartFailed = false;
+  let editedIn = null; // l'elenco da cui è partito l'ultimo "Modifica"
 
   const rows = () => (data ? window.vista.rowsOf(data.voci, filter) : []);
   // Ciò che ritrova una riga dopo un nuovo disegno.
-  const key = (row) => (row.proposta ? `${row.proposta.segnale}-${row.proposta.inizio}` : `nota-${row.nota}`);
-  const rowButton = (row, action) => $("voci-righe").querySelector(`[data-chiave="${key(row)}"] [data-azione="${action}"]`);
-  const filterButton = () => $("voci-filtri").querySelector(`[data-filtro="${filter}"]`);
+  // Senza proposta né annotazione (ZIP, sessione interrotta) vale il posto della riga.
+  const key = (row) => {
+    if (row.proposta) return `${row.proposta.segnale}-${row.proposta.inizio}`;
+    return row.nota === null ? `riga-${data.voci.indexOf(row)}` : `nota-${row.nota}`;
+  };
+  // La tabella e la colonna hanno le stesse righe e le stesse azioni: `box` dice dove si è.
+  const sideRows = () => (data && drawn ? window.vista.inView(data.voci, drawn.da_ms, drawn.a_ms) : []);
+  const inSide = (box) => box === $("fianco-voci");
+  const listOf = (box) => (inSide(box) ? sideRows() : rows());
+  const boxOf = (e) => e.currentTarget.closest("#voci-righe, #fianco-voci");
+  const rowButton = (row, action, box = $("voci-righe")) => box.querySelector(`[data-chiave="${key(row)}"] [data-azione="${action}"]`);
+  // Dove va il focus quando in un elenco non resta una riga a cui darlo.
+  const fallback = (box) =>
+    inSide(box) ? $("fianco-titolo") : $("voci-filtri").querySelector(`[data-filtro="${filter}"]`);
 
   function message(id, content) {
     if ($(id).hidden !== !content) $(id).hidden = !content;
@@ -58,19 +72,23 @@
         return [
           button("Conferma rimozione", "", "conferma", (e) => {
             // Il secondo clic di un doppio clic su "Rimuovi" non conferma.
-            if (e.detail <= 1) remove(row);
+            if (e.detail <= 1) remove(row, boxOf(e));
           }),
-          button("Annulla", "", "annulla", () => ask(null, row)),
+          button("Annulla", "", "annulla", (e) => ask(null, row, boxOf(e))),
         ];
       }
       return [
-        button("Modifica", `Modifica annotazione delle ${row.ora}`, "modifica", () => window.areaAnnotazioni.edit(row)),
-        button("Rimuovi", `Rimuovi annotazione delle ${row.ora}`, "rimuovi", () => ask(row.nota, row)),
+        button("Modifica", `Modifica annotazione delle ${row.ora}`, "modifica", async (e) => {
+          const box = boxOf(e);
+          // Con "Continua a scrivere" resta l'elenco di prima.
+          if (await window.areaAnnotazioni.edit(row)) editedIn = box;
+        }),
+        button("Rimuovi", `Rimuovi annotazione delle ${row.ora}`, "rimuovi", (e) => ask(row.nota, row, boxOf(e))),
       ];
     }
     if (!row.proposta) return [];
     // Il secondo clic di un doppio clic non decide sulla riga che prende il posto.
-    const choose = (action) => (e) => e.detail <= 1 && decide(row, action);
+    const choose = (action) => (e) => e.detail <= 1 && decide(row, action, boxOf(e));
     if (row.origine === "Suggerita") {
       return [
         button("Conferma", `Conferma la proposta ${of}`, "confirm", choose("confirm")),
@@ -80,14 +98,25 @@
     return [button("Annulla decisione", `Annulla la decisione sulla proposta ${of}`, "undo", choose("undo"))];
   }
 
+  function timeButton(row) {
+    const time = button(row.ora, `Vai alle ${row.ora} nei grafici`, "vai", () => window.consultazione.goTo(row.ms));
+    time.className = "ora";
+    return time;
+  }
+
+  function actionBox(found) {
+    const box = document.createElement("div");
+    box.className = "azioni";
+    box.append(...found);
+    return box;
+  }
+
   function line(row) {
     const tr = document.createElement("tr");
     tr.dataset.chiave = key(row);
     const th = document.createElement("th");
     th.scope = "row";
-    const time = button(row.ora, `Vai alle ${row.ora} nei grafici`, "vai", () => window.consultazione.goTo(row.ms));
-    time.className = "ora";
-    th.append(time);
+    th.append(timeButton(row));
     tr.append(th);
     for (const cell of [row.fine ?? "-", row.voce, row.dettaglio || "-", row.origine]) {
       tr.insertCell().textContent = cell;
@@ -98,11 +127,27 @@
       last.textContent = "-";
       return tr;
     }
-    const box = document.createElement("div");
-    box.className = "azioni";
-    box.append(...found);
-    last.append(box);
+    last.append(actionBox(found));
     return tr;
+  }
+
+  function item(row) {
+    const li = document.createElement("li");
+    li.dataset.chiave = key(row);
+    const head = document.createElement("p");
+    const name = document.createElement("strong");
+    name.textContent = row.voce;
+    head.append(timeButton(row), name);
+    li.append(head);
+    if (row.dettaglio) {
+      const detailLine = document.createElement("p");
+      detailLine.className = "soft";
+      detailLine.textContent = row.dettaglio;
+      li.append(detailLine);
+    }
+    const found = actions(row);
+    if (found.length) li.append(actionBox(found));
+    return li;
   }
 
   // Di un file che non si legge non si sa quante siano le righe.
@@ -114,9 +159,40 @@
     return failed ? "Anomalie non disponibili." : "Cerco le anomalie...";
   }
 
+  // Ciò che non si legge, o non è ancora disegnato, non è "nessuna".
+  function sideEmpty(shown) {
+    if (!data) return summary();
+    if (!drawn) return chartFailed ? "Voci non disponibili." : "In caricamento";
+    if (shown.length) return "";
+    const unknown = notesLost() || data.da_decidere === null || data.incompleta;
+    return unknown ? "Voci non disponibili." : "Nessuna anomalia o annotazione in questo intervallo.";
+  }
+
+  function renderSide() {
+    const box = $("fianco-voci");
+    // Le righe si ricreano: il focus resta sullo stesso pulsante, o almeno nella colonna.
+    const focused = box.contains(document.activeElement) ? document.activeElement : null;
+    const chiave = focused?.closest("li").dataset.chiave;
+    const shown = sideRows();
+    message("fianco-vuoto", sideEmpty(shown));
+    box.replaceChildren(...shown.map(item));
+    if (!focused) return;
+    const again = box.querySelector(`[data-chiave="${chiave}"] [data-azione="${focused.dataset.azione}"]`);
+    (again ?? $("fianco-titolo")).focus({ preventScroll: true });
+  }
+
+  // I grafici sono stati ridisegnati. La colonna si rifà solo se l'intervallo è cambiato.
+  function viewChanged(chart, failed = false) {
+    if (chart?.da_ms === drawn?.da_ms && chart?.a_ms === drawn?.a_ms && failed === chartFailed) return;
+    drawn = chart ? { da_ms: chart.da_ms, a_ms: chart.a_ms } : null;
+    chartFailed = failed;
+    renderSide();
+  }
+
   function render() {
     message("voci-sommario", summary());
-    message("voci-errore", failed || data?.errore || "");
+    // Anche in cima alla colonna: la tabella sta sotto i grafici.
+    for (const id of ["voci-errore", "fianco-errore"]) message(id, failed || data?.errore || "");
     message("voci-bloccata", data?.sola_lettura ?? "");
     // Ciò che non si legge non è "nessuna anomalia".
     const some = data?.voci.some((row) => row.categoria === "anomalia");
@@ -136,6 +212,7 @@
     message("voci-vuoto", empty);
     $("voci-box").hidden = shown.length === 0;
     $("voci-righe").replaceChildren(...shown.map(line));
+    renderSide();
   }
 
   // L'ultima lettura chiesta.
@@ -169,18 +246,27 @@
   }
 
   // La riga chiede conferma; con `null` torna com'era.
-  function ask(id, row) {
+  function ask(id, row, box) {
     removing = id;
     failed = "";
     render();
-    rowButton(row, id === null ? "rimuovi" : "conferma")?.focus();
+    rowButton(row, id === null ? "rimuovi" : "conferma", box)?.focus();
   }
 
-  async function remove(row) {
+  // Oltre la fine dei grafici la colonna sale fuori dalla finestra: si riportano a video la colonna
+  // (col messaggio in cima) e poi il pulsante, che il messaggio può aver spinto oltre il fondo.
+  // Scorrere il messaggio stesso, che è `sticky`, in WebKit si ferma prima.
+  const revealError = (box, button) => {
+    if (!inSide(box)) return;
+    $("cons-fianco").scrollIntoView({ block: "nearest" });
+    button?.scrollIntoView({ block: "nearest" });
+  };
+
+  async function remove(row, box) {
     if (busy) return;
     busy = true;
     const target = detail;
-    const list = rows();
+    const list = listOf(box);
     const at = list.indexOf(row);
     try {
       const notes = await invoke("remove_session_annotation", { chiave: target.chiave, id: row.nota });
@@ -190,23 +276,25 @@
       await refresh();
       // Il focus passa all'annotazione vicina, la successiva se c'è.
       const near = [...list.slice(at + 1), ...list.slice(0, Math.max(at, 0)).reverse()].find((other) => other.nota !== null);
-      ((near && rowButton(near, "modifica")) ?? filterButton()).focus();
+      ((near && rowButton(near, "modifica", box)) ?? fallback(box)).focus();
     } catch (error) {
       if (target !== detail) return;
       failed = String(error);
       render();
-      rowButton(row, "conferma")?.focus();
+      const button = rowButton(row, "conferma", box);
+      button?.focus();
+      revealError(box, button);
     } finally {
       busy = false;
     }
   }
 
-  async function decide(row, action) {
+  async function decide(row, action, box) {
     if (busy) return;
     busy = true;
     const target = detail;
     // Dopo una decisione il focus va alla proposta da decidere che segue.
-    const near = window.vista.nextProposal(rows(), row);
+    const near = window.vista.nextProposal(listOf(box), row);
     try {
       const next = await invoke("decide_anomaly", {
         chiave: target.chiave,
@@ -218,14 +306,16 @@
       if (target !== detail) return;
       await refresh();
       const focus = action === "undo"
-        ? rowButton(row, "confirm")
-        : (near && rowButton(near, "confirm")) ?? rowButton(row, "undo");
-      (focus ?? filterButton()).focus();
+        ? rowButton(row, "confirm", box)
+        : (near && rowButton(near, "confirm", box)) ?? rowButton(row, "undo", box);
+      (focus ?? fallback(box)).focus();
     } catch (error) {
       if (target !== detail) return;
       failed = String(error);
       render();
-      rowButton(row, action)?.focus();
+      const button = rowButton(row, action, box);
+      button?.focus();
+      revealError(box, button);
     } finally {
       busy = false;
     }
@@ -246,6 +336,9 @@
     if (next === detail) return;
     detail = next;
     data = null;
+    drawn = null;
+    chartFailed = false;
+    editedIn = null;
     failed = "";
     // Il filtro resta se torna la stessa sessione, dopo un'apertura non riuscita.
     if (next && next !== last) {
@@ -261,7 +354,14 @@
 
   // Ridà il focus alla riga dell'annotazione `id`; `false` se non è a video.
   function focusNote(id) {
-    const found = $("cons-voci").open ? rowButton({ proposta: null, nota: id }, "modifica") : null;
+    const note = { proposta: null, nota: id };
+    // Chi ha modificato dalla colonna resta lì, anche con la tabella aperta.
+    // Sotto 1000 px la colonna non è a video e non può prendere il focus.
+    const found = inSide(editedIn) && $("cons-fianco").getClientRects().length
+      ? rowButton(note, "modifica", editedIn)
+      : $("cons-voci").open
+        ? rowButton(note, "modifica")
+        : null;
     found?.focus();
     return Boolean(found);
   }
@@ -275,5 +375,5 @@
   }
   $("cons-voci").hidden = true;
 
-  window.registro = { session, refresh, points, focusNote, settled };
+  window.registro = { session, refresh, viewChanged, points, focusNote, settled };
 })();

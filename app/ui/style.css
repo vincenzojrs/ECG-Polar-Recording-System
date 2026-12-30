@@ -202,6 +202,21 @@ button.ora { min-width: var(--spazio-8); padding: 0; border: 0; background: none
   #voci-filtri > button { padding: 0 9px; }
 }
 
+/* Le voci dell'intervallo a fianco dei grafici, da 1000 px in su: sotto c'è la tabella. */
+#cons-fianco { display: none; }
+@media (min-width: 1000px) {
+  .grafici-fianco { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: var(--spazio-4); align-items: start; }
+  /* L'altezza lascia libero in basso il posto di "Annota alle"; in alto, scorrendo, quello del messaggio d'errore. */
+  #cons-fianco { display: block; position: sticky; top: var(--spazio-3); max-height: calc(100vh - var(--spazio-8) - 3 * var(--spazio-3)); overflow: auto; scroll-padding-top: calc(3 * var(--spazio-9)); margin: var(--spazio-5) 0 var(--spazio-4); padding: var(--spazio-3); }
+}
+/* L'errore resta a vista anche scorrendo la colonna. */
+#fianco-errore { position: sticky; top: 0; }
+#fianco-voci { list-style: none; margin: 0; padding: 0; }
+#fianco-voci li { padding: var(--spazio-2) 0; border-top: 1px solid var(--filetto); overflow-wrap: anywhere; }
+#fianco-voci p { margin: 0 0 var(--spazio-1); }
+#fianco-voci .ora { margin-right: var(--spazio-3); }
+#fianco-voci .azioni { flex-wrap: wrap; }
+
 /* Modulo dell'annotazione, in basso e sempre in vista. */
 .zoom-riga { justify-content: space-between; }
 .chart .bozza { min-width: 2px; border: 0 solid var(--accento); border-width: 0 2px; background: color-mix(in srgb, var(--accento) 20%, transparent); }
