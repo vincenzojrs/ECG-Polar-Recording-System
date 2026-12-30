@@ -206,8 +206,8 @@ button.ora { min-width: var(--spazio-8); padding: 0; border: 0; background: none
 #cons-fianco { display: none; }
 @media (min-width: 1000px) {
   .grafici-fianco { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: var(--spazio-4); align-items: start; }
-  /* L'altezza lascia libero in basso il posto di "Annota alle". */
-  #cons-fianco { display: block; position: sticky; top: var(--spazio-3); max-height: calc(100vh - var(--spazio-8) - 3 * var(--spazio-3)); overflow: auto; scroll-padding-top: var(--spazio-9); margin: var(--spazio-5) 0 var(--spazio-4); padding: var(--spazio-3); }
+  /* L'altezza lascia libero in basso il posto di "Annota alle"; in alto, scorrendo, quello del messaggio d'errore. */
+  #cons-fianco { display: block; position: sticky; top: var(--spazio-3); max-height: calc(100vh - var(--spazio-8) - 3 * var(--spazio-3)); overflow: auto; scroll-padding-top: calc(3 * var(--spazio-9)); margin: var(--spazio-5) 0 var(--spazio-4); padding: var(--spazio-3); }
 }
 /* L'errore resta a vista anche scorrendo la colonna. */
 #fianco-errore { position: sticky; top: 0; }
