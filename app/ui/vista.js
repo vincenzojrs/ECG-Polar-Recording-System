@@ -70,11 +70,14 @@
   const rowsOf = (rows, filter) =>
     rows.filter((row) => (filter === "all" ? row.categoria !== "scartata" : row.categoria === filter));
 
-  // Le voci della colonna a fianco dei grafici: quelle su cui si agisce, da `start` a `stop`.
-  const inView = (rows, start, stop) =>
-    rows
-      .filter((row) => (row.categoria === "anomalia" || row.categoria === "annotazione") && row.ms >= start && row.ms <= stop)
+  // Le voci della colonna a fianco dei grafici: quelle su cui si agisce, con l'inizio o il
+  // cerchio (`punto`, che per l'HRV sta a metà finestra) da `start` a `stop`.
+  function inView(rows, start, stop) {
+    const shown = (ms) => ms >= start && ms <= stop;
+    return rows
+      .filter((row) => (row.categoria === "anomalia" || row.categoria === "annotazione") && (shown(row.ms) || shown(row.punto?.ms)))
       .sort((a, b) => a.ms - b.ms);
+  }
 
   // Le righe di ogni filtro dalla risposta di `session_log`; `null` dove un file non si
   // legge e quindi il numero non si sa: non è zero. Di una sessione interrotta le scartate

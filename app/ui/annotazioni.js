@@ -98,6 +98,7 @@
     show();
   }
 
+  // `true` se il modulo mostra `row`.
   async function edit(row) {
     if (locked()) return;
     // La riga già nel modulo non si ricarica: ciò che si è scritto resta.
@@ -107,6 +108,7 @@
       draft = null;
     }
     show();
+    return true;
   }
 
   // Con il modulo aperto un clic scrive l'inizio e svuota la fine, un trascinamento

@@ -217,3 +217,12 @@ test("colonna: niente voci fuori intervallo", () =>
 test("colonna: in ordine di tempo", () =>
   assert.deepEqual(istanti([riga("annotazione", 1800), riga("anomalia", 1200)]), [1200, 1800]));
 test("colonna: nessuna voce, lista vuota", () => assert.deepEqual(istanti([]), []));
+
+// Il cerchio è disegnato su `punto.ms`: per l'HRV sta a metà della finestra.
+const cerchiata = (ms, punto) => ({ categoria: "anomalia", ms, punto: { ms: punto } });
+test("colonna: tiene la voce se nell'intervallo c'è solo il suo cerchio", () =>
+  assert.deepEqual(istanti([cerchiata(900, 1000), cerchiata(950, 2000)]), [900, 950]));
+test("colonna: tiene la voce se nell'intervallo c'è solo il suo inizio", () =>
+  assert.deepEqual(istanti([cerchiata(1900, 2150)]), [1900]));
+test("colonna: esclude la voce con inizio e cerchio fuori", () =>
+  assert.deepEqual(istanti([cerchiata(500, 999), cerchiata(2001, 2150), cerchiata(900, 2100)]), []));

@@ -209,6 +209,8 @@ button.ora { min-width: var(--spazio-8); padding: 0; border: 0; background: none
   /* L'altezza lascia libero in basso il posto di "Annota alle". */
   #cons-fianco { display: block; position: sticky; top: var(--spazio-3); max-height: calc(100vh - var(--spazio-8) - 3 * var(--spazio-3)); overflow: auto; margin: var(--spazio-5) 0 var(--spazio-4); padding: var(--spazio-3); }
 }
+/* L'errore resta a vista anche scorrendo la colonna. */
+#fianco-errore { position: sticky; top: 0; }
 #fianco-voci { list-style: none; margin: 0; padding: 0; }
 #fianco-voci li { padding: var(--spazio-2) 0; border-top: 1px solid var(--filetto); overflow-wrap: anywhere; }
 #fianco-voci p { margin: 0 0 var(--spazio-1); }

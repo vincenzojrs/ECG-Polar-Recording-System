@@ -35,7 +35,11 @@
 
   const rows = () => (data ? window.vista.rowsOf(data.voci, filter) : []);
   // Ciò che ritrova una riga dopo un nuovo disegno.
-  const key = (row) => (row.proposta ? `${row.proposta.segnale}-${row.proposta.inizio}` : `nota-${row.nota}`);
+  // Senza proposta né annotazione (ZIP, sessione interrotta) vale il posto della riga.
+  const key = (row) => {
+    if (row.proposta) return `${row.proposta.segnale}-${row.proposta.inizio}`;
+    return row.nota === null ? `riga-${data.voci.indexOf(row)}` : `nota-${row.nota}`;
+  };
   // La tabella e la colonna hanno le stesse righe e le stesse azioni: `box` dice dove si è.
   const sideRows = () => (data && drawn ? window.vista.inView(data.voci, drawn.da_ms, drawn.a_ms) : []);
   const inSide = (box) => box === $("fianco-voci");
@@ -74,9 +78,10 @@
         ];
       }
       return [
-        button("Modifica", `Modifica annotazione delle ${row.ora}`, "modifica", (e) => {
-          editedIn = boxOf(e);
-          window.areaAnnotazioni.edit(row);
+        button("Modifica", `Modifica annotazione delle ${row.ora}`, "modifica", async (e) => {
+          const box = boxOf(e);
+          // Con "Continua a scrivere" resta l'elenco di prima.
+          if (await window.areaAnnotazioni.edit(row)) editedIn = box;
         }),
         button("Rimuovi", `Rimuovi annotazione delle ${row.ora}`, "rimuovi", (e) => ask(row.nota, row, boxOf(e))),
       ];
@@ -140,7 +145,8 @@
       detailLine.textContent = row.dettaglio;
       li.append(detailLine);
     }
-    li.append(actionBox(actions(row)));
+    const found = actions(row);
+    if (found.length) li.append(actionBox(found));
     return li;
   }
 
@@ -185,7 +191,8 @@
 
   function render() {
     message("voci-sommario", summary());
-    message("voci-errore", failed || data?.errore || "");
+    // Anche in cima alla colonna: la tabella sta sotto i grafici.
+    for (const id of ["voci-errore", "fianco-errore"]) message(id, failed || data?.errore || "");
     message("voci-bloccata", data?.sola_lettura ?? "");
     // Ciò che non si legge non è "nessuna anomalia".
     const some = data?.voci.some((row) => row.categoria === "anomalia");
@@ -246,13 +253,6 @@
     rowButton(row, id === null ? "rimuovi" : "conferma", box)?.focus();
   }
 
-  // L'errore sta nella tabella: agendo dalla colonna il riquadro si apre, o non si vedrebbe.
-  function actionFailed(error, box) {
-    failed = String(error);
-    if (inSide(box)) $("cons-voci").open = true;
-    render();
-  }
-
   async function remove(row, box) {
     if (busy) return;
     busy = true;
@@ -270,7 +270,8 @@
       ((near && rowButton(near, "modifica", box)) ?? fallback(box)).focus();
     } catch (error) {
       if (target !== detail) return;
-      actionFailed(error, box);
+      failed = String(error);
+      render();
       rowButton(row, "conferma", box)?.focus();
     } finally {
       busy = false;
@@ -299,7 +300,8 @@
       (focus ?? fallback(box)).focus();
     } catch (error) {
       if (target !== detail) return;
-      actionFailed(error, box);
+      failed = String(error);
+      render();
       rowButton(row, action, box)?.focus();
     } finally {
       busy = false;
@@ -341,7 +343,8 @@
   function focusNote(id) {
     const note = { proposta: null, nota: id };
     // Chi ha modificato dalla colonna resta lì, anche con la tabella aperta.
-    const found = inSide(editedIn)
+    // Sotto 1000 px la colonna non è a video e non può prendere il focus.
+    const found = inSide(editedIn) && $("cons-fianco").getClientRects().length
       ? rowButton(note, "modifica", editedIn)
       : $("cons-voci").open
         ? rowButton(note, "modifica")
