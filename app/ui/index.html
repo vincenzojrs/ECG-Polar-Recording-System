@@ -349,50 +349,7 @@
           </div>
         </details>
 
-        <details id="cons-voci" class="card strumento">
-          <summary>
-            <h2 id="voci-titolo">Eventi, annotazioni e anomalie</h2>
-            <span id="voci-sommario" class="soft"></span>
-            <svg class="freccia" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 7 9 11.5 13.5 7"></path></svg>
-          </summary>
-          <div class="strumento-corpo">
-            <p id="voci-errore" class="msg alert" role="alert" hidden></p>
-            <p id="voci-bloccata" class="msg warn" hidden></p>
-            <p id="voci-incompleta" class="msg warn" role="status" hidden></p>
-            <div id="voci-filtri" class="selettore" role="group" aria-label="Voci mostrate">
-              <button type="button" data-filtro="all" aria-pressed="true">Tutto <span></span></button>
-              <button type="button" data-filtro="evento" aria-pressed="false">Eventi <span></span></button>
-              <button type="button" data-filtro="annotazione" aria-pressed="false">Annotazioni <span></span></button>
-              <button type="button" data-filtro="anomalia" aria-pressed="false">Anomalie <span></span></button>
-              <button type="button" data-filtro="scartata" aria-pressed="false">Scartate <span></span></button>
-            </div>
-            <p id="voci-vuoto" class="soft" hidden></p>
-            <div id="voci-box" class="table-wrap" hidden>
-              <table class="tabella-voci" aria-labelledby="voci-titolo">
-                <thead>
-                  <tr>
-                    <th scope="col">Inizio</th>
-                    <th scope="col">Fine</th>
-                    <th scope="col">Voce</th>
-                    <th scope="col">Dettaglio</th>
-                    <th scope="col">Origine</th>
-                    <th scope="col">Azioni</th>
-                  </tr>
-                </thead>
-                <tbody id="voci-righe"></tbody>
-              </table>
-            </div>
-            <p class="soft">Un clic sull'ora porta i grafici ai due minuti attorno. Le anomalie sono suggerite dall'app quando un valore si allontana dalla mediana mobile della stessa notte: non sono una diagnosi.</p>
-            <ul class="regola soft">
-              <li>Battito: almeno 15 bpm dalla mediana dei 5 minuti attorno.</li>
-              <li>R-R filtrati (candidati): almeno il 25% della mediana dei 5 minuti attorno.</li>
-              <li>HRV - RMSSD (candidati): almeno il 50% della mediana della finestra di 5 minuti e di fino a 6 per lato, circa 1 ora.</li>
-            </ul>
-            <p class="soft">La mediana non attraversa interruzioni, cambi di collegamento e dati non validi. Servono almeno 10 valori (3 finestre per HRV). Battito e R-R fuori soglia a non più di 30 secondi l'uno dall'altro sono una sola proposta. Valori di partenza, non validati.</p>
-            <p class="soft">Nei grafici, cerchio vuoto: da decidere; cerchio pieno: confermata a mano. Le scartate non ricompaiono. HRV: battiti NN non verificati. Non per diagnosi.</p>
-          </div>
-        </details>
-
+        <div class="grafici-fianco">
         <div id="cons-vista-grafici">
           <section class="zoom" aria-label="Zoom dei grafici">
             <div class="zoom-riga">
@@ -534,6 +491,57 @@
             </div>
           </section>
         </div>
+
+        <section id="cons-fianco" class="card" aria-labelledby="fianco-titolo">
+          <h2 id="fianco-titolo" tabindex="-1">Nell'intervallo mostrato</h2>
+          <p id="fianco-vuoto" class="soft" hidden></p>
+          <ul id="fianco-voci" aria-labelledby="fianco-titolo"></ul>
+        </section>
+        </div>
+
+        <details id="cons-voci" class="card strumento">
+          <summary>
+            <h2 id="voci-titolo">Eventi, annotazioni e anomalie</h2>
+            <span id="voci-sommario" class="soft"></span>
+            <svg class="freccia" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 7 9 11.5 13.5 7"></path></svg>
+          </summary>
+          <div class="strumento-corpo">
+            <p id="voci-errore" class="msg alert" role="alert" hidden></p>
+            <p id="voci-bloccata" class="msg warn" hidden></p>
+            <p id="voci-incompleta" class="msg warn" role="status" hidden></p>
+            <div id="voci-filtri" class="selettore" role="group" aria-label="Voci mostrate">
+              <button type="button" data-filtro="all" aria-pressed="true">Tutto <span></span></button>
+              <button type="button" data-filtro="evento" aria-pressed="false">Eventi <span></span></button>
+              <button type="button" data-filtro="annotazione" aria-pressed="false">Annotazioni <span></span></button>
+              <button type="button" data-filtro="anomalia" aria-pressed="false">Anomalie <span></span></button>
+              <button type="button" data-filtro="scartata" aria-pressed="false">Scartate <span></span></button>
+            </div>
+            <p id="voci-vuoto" class="soft" hidden></p>
+            <div id="voci-box" class="table-wrap" hidden>
+              <table class="tabella-voci" aria-labelledby="voci-titolo">
+                <thead>
+                  <tr>
+                    <th scope="col">Inizio</th>
+                    <th scope="col">Fine</th>
+                    <th scope="col">Voce</th>
+                    <th scope="col">Dettaglio</th>
+                    <th scope="col">Origine</th>
+                    <th scope="col">Azioni</th>
+                  </tr>
+                </thead>
+                <tbody id="voci-righe"></tbody>
+              </table>
+            </div>
+            <p class="soft">Un clic sull'ora porta i grafici ai due minuti attorno. Le anomalie sono suggerite dall'app quando un valore si allontana dalla mediana mobile della stessa notte: non sono una diagnosi.</p>
+            <ul class="regola soft">
+              <li>Battito: almeno 15 bpm dalla mediana dei 5 minuti attorno.</li>
+              <li>R-R filtrati (candidati): almeno il 25% della mediana dei 5 minuti attorno.</li>
+              <li>HRV - RMSSD (candidati): almeno il 50% della mediana della finestra di 5 minuti e di fino a 6 per lato, circa 1 ora.</li>
+            </ul>
+            <p class="soft">La mediana non attraversa interruzioni, cambi di collegamento e dati non validi. Servono almeno 10 valori (3 finestre per HRV). Battito e R-R fuori soglia a non più di 30 secondi l'uno dall'altro sono una sola proposta. Valori di partenza, non validati.</p>
+            <p class="soft">Nei grafici, cerchio vuoto: da decidere; cerchio pieno: confermata a mano. Le scartate non ricompaiono. HRV: battiti NN non verificati. Non per diagnosi.</p>
+          </div>
+        </details>
 
         <div class="barra-nota">
           <button id="cons-annota-alle" type="button" class="contesto" hidden></button>

@@ -284,6 +284,7 @@
   const clockTime = (ms) => window.grafici.clock(ms, sessionState.detail.fuso);
   function drawCharts() {
     CHARTS.forEach(drawChart);
+    window.registro.viewChanged(loaded()?.chart, loaded()?.failed);
     cursor.refresh();
   }
 

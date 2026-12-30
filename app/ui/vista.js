@@ -70,6 +70,12 @@
   const rowsOf = (rows, filter) =>
     rows.filter((row) => (filter === "all" ? row.categoria !== "scartata" : row.categoria === filter));
 
+  // Le voci della colonna a fianco dei grafici: quelle su cui si agisce, da `start` a `stop`.
+  const inView = (rows, start, stop) =>
+    rows
+      .filter((row) => (row.categoria === "anomalia" || row.categoria === "annotazione") && row.ms >= start && row.ms <= stop)
+      .sort((a, b) => a.ms - b.ms);
+
   // Le righe di ogni filtro dalla risposta di `session_log`; `null` dove un file non si
   // legge e quindi il numero non si sa: non è zero. Di una sessione interrotta le scartate
   // non si cercano: mancano solo loro, non le righe di "Tutto".
@@ -166,7 +172,7 @@
   // `true` allo stop, `null` se non cambia nulla e vale la scelta dell'utente.
   const cardsOpen = (was, recording) => (was === recording ? null : !recording);
 
-  const vista = { cardsOpen, offsetSeconds, exportBlock, exportFailure, exportNotes, exportAverages, SPANS, night, go, shift, undo, whole, step, around, picked, rowsOf, counts, summary, nextProposal, meanAt, seconds, windows };
+  const vista = { cardsOpen, offsetSeconds, exportBlock, exportFailure, exportNotes, exportAverages, SPANS, night, go, shift, undo, whole, step, around, picked, rowsOf, inView, counts, summary, nextProposal, meanAt, seconds, windows };
   if (typeof module === "object") module.exports = vista;
   else window.vista = vista;
 })();
