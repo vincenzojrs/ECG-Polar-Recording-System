@@ -226,3 +226,58 @@ test("colonna: tiene la voce se nell'intervallo c'è solo il suo inizio", () =>
   assert.deepEqual(istanti([cerchiata(1900, 2150)]), [1900]));
 test("colonna: esclude la voce con inizio e cerchio fuori", () =>
   assert.deepEqual(istanti([cerchiata(500, 999), cerchiata(2001, 2150), cerchiata(900, 2100)]), []));
+
+const avviso = (titolo) => ({ titolo, testo: `testo di ${titolo}` });
+const titoli = (detail) => vista.notices(detail).map((a) => a.titolo);
+
+test("testata: giorno e ora di inizio senza secondi", () =>
+  assert.equal(vista.sessionTitle({ giorno: "15-16 gennaio 2026", inizio: "23:00:07" }), "15-16 gennaio 2026 alle 23:00"));
+test("avvisi: una sessione normale non ne ha", () =>
+  assert.deepEqual(titoli({ titolo: "Completata", testo: "", altri: [], interruzioni: 0 }), []));
+test("avvisi: lo stato del titolo e gli altri, nell'ordine", () =>
+  assert.deepEqual(
+    titoli({ titolo: "Sessione interrotta", testo: "x", altri: [avviso("File illeggibile"), avviso("Aperta da archivio ZIP")], interruzioni: 0 }),
+    ["Sessione interrotta", "File illeggibile", "Aperta da archivio ZIP"],
+  ));
+test("avvisi: i buchi contati stanno nel box Interruzioni, non negli avvisi", () => {
+  assert.deepEqual(titoli({ titolo: "Buchi nei dati", testo: "x", altri: [avviso("Perché è finita")], interruzioni: 2 }), ["Perché è finita"]);
+  // Senza conteggio il box non lo dice: l'avviso resta.
+  assert.deepEqual(titoli({ titolo: "Buchi nei dati", testo: "x", altri: [], interruzioni: null }), ["Buchi nei dati"]);
+});
+
+// Un segnetto: punta in giù, base 12 centrata su x, da y a y + 11.
+const segnetto = (x) => ({ x, y: 20 });
+const segnetti = [segnetto(100), segnetto(120)];
+test("segnetto: sopra o entro 8 px", () => {
+  assert.equal(vista.markAt(segnetti, 100, 25), segnetti[0]);
+  assert.equal(vista.markAt(segnetti, 86, 25), segnetti[0]);
+  assert.equal(vista.markAt(segnetti, 100, 39), segnetti[0]);
+  assert.equal(vista.markAt(segnetti, 100, 12), segnetti[0]);
+});
+test("segnetto: più lontano di 8 px nessuno", () => {
+  assert.equal(vista.markAt(segnetti, 85, 25), null);
+  assert.equal(vista.markAt(segnetti, 100, 40), null);
+  assert.equal(vista.markAt(segnetti, 100, 11), null);
+  assert.equal(vista.markAt([], 100, 25), null);
+  assert.equal(vista.markAt(undefined, 100, 25), null);
+});
+test("segnetto: fra due vicini vale il più vicino", () => {
+  assert.equal(vista.markAt(segnetti, 109, 25), segnetti[0]);
+  assert.equal(vista.markAt(segnetti, 111, 25), segnetti[1]);
+  // Sovrapposti: conta il centro.
+  const fitti = [segnetto(100), segnetto(104)];
+  assert.equal(vista.markAt(fitti, 103, 25), fitti[1]);
+});
+
+test("frecce nella colonna: voce accanto, ferme agli estremi", () => {
+  const voci = ["a", "b", "c"];
+  assert.equal(vista.stepRow(voci, "b", 1), "c");
+  assert.equal(vista.stepRow(voci, "b", -1), "a");
+  assert.equal(vista.stepRow(voci, "c", 1), "c");
+  assert.equal(vista.stepRow(voci, "a", -1), "a");
+});
+test("frecce nella colonna: senza una scelta a video si parte dal capo", () => {
+  assert.equal(vista.stepRow(["a", "b"], null, 1), "a");
+  assert.equal(vista.stepRow(["a", "b"], "fuori", -1), "b");
+  assert.equal(vista.stepRow([], null, 1), null);
+});

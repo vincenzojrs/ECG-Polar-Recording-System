@@ -71,7 +71,7 @@
     rows.filter((row) => (filter === "all" ? row.categoria !== "scartata" : row.categoria === filter));
 
   // Le voci della colonna a fianco dei grafici: quelle su cui si agisce, con l'inizio o il
-  // cerchio (`punto`, che per l'HRV sta a metà finestra) da `start` a `stop`.
+  // segnetto (`punto`, che per l'HRV sta a metà finestra) da `start` a `stop`.
   function inView(rows, start, stop) {
     const shown = (ms) => ms >= start && ms <= stop;
     return rows
@@ -115,6 +115,31 @@
   const seconds = (s) => [s >= 60 && `${Math.floor(s / 60)} min`, s % 60 && `${s % 60} s`].filter(Boolean).join(" ");
   // Ogni finestra HRV copre 5 minuti.
   const windows = (n) => `${n} finestre, ${n * 5} min`;
+
+  // Il titolo della testata: giorno e ora di inizio.
+  const sessionTitle = ({ giorno, inizio }) => `${giorno} alle ${inizio.slice(0, 5)}`;
+
+  // Gli avvisi sopra i box. "Completata" è lo stato senza problemi; i buchi, se contati,
+  // si leggono già nel box "Interruzioni".
+  const notices = ({ titolo, testo, altri, interruzioni }) =>
+    [{ titolo, testo }, ...altri].filter(
+      (a) => a.titolo !== "Completata" && !(a.titolo === "Buchi nei dati" && interruzioni !== null),
+    );
+
+  // Il segnetto (triangolo di 12 x 11 px: `x` al centro, `y` in cima) entro 8 px dal
+  // puntatore; fra più d'uno il più vicino, a parità di bordo quello di centro più vicino.
+  function markAt(marks, x, y) {
+    const away = (m) => Math.hypot(Math.max(Math.abs(x - m.x) - 6, 0), Math.max(m.y - y, y - m.y - 11, 0));
+    const near = (marks ?? []).filter((m) => away(m) <= 8);
+    return near.sort((a, b) => away(a) - away(b) || Math.abs(x - a.x) - Math.abs(x - b.x))[0] ?? null;
+  }
+
+  // La voce che le frecce scelgono dopo `chosen`, fra quelle a video.
+  function stepRow(keys, chosen, direction) {
+    const at = keys.indexOf(chosen);
+    if (at < 0) return keys.at(direction > 0 ? 0 : -1) ?? null;
+    return keys[Math.max(0, Math.min(keys.length - 1, at + direction))];
+  }
 
   const several = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
@@ -175,7 +200,7 @@
   // `true` allo stop, `null` se non cambia nulla e vale la scelta dell'utente.
   const cardsOpen = (was, recording) => (was === recording ? null : !recording);
 
-  const vista = { cardsOpen, offsetSeconds, exportBlock, exportFailure, exportNotes, exportAverages, SPANS, night, go, shift, undo, whole, step, around, picked, rowsOf, inView, counts, summary, nextProposal, meanAt, seconds, windows };
+  const vista = { cardsOpen, sessionTitle, notices, markAt, stepRow, offsetSeconds, exportBlock, exportFailure, exportNotes, exportAverages, SPANS, night, go, shift, undo, whole, step, around, picked, rowsOf, inView, counts, summary, nextProposal, meanAt, seconds, windows };
   if (typeof module === "object") module.exports = vista;
   else window.vista = vista;
 })();

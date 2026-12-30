@@ -32,6 +32,7 @@
   let drawn = null; // l'intervallo dei grafici disegnati, `{da_ms, a_ms}`
   let chartFailed = false;
   let editedIn = null; // l'elenco da cui è partito l'ultimo "Modifica"
+  let chosen = null; // la voce scelta nella colonna, come `key`
 
   const rows = () => (data ? window.vista.rowsOf(data.voci, filter) : []);
   // Ciò che ritrova una riga dopo un nuovo disegno.
@@ -131,14 +132,38 @@
     return tr;
   }
 
+  // La voce scelta: la sua riga si apre e il suo segnetto si evidenzia.
+  function choose(row) {
+    const next = key(row);
+    if (next === chosen) return;
+    chosen = next;
+    removing = null;
+    render();
+    window.consultazione.drawCharts();
+  }
+
+  const instant = (row) => row.punto?.ms ?? row.ms;
+  const focusRow = (chiave) =>
+    $("fianco-voci").querySelector(`[data-chiave="${chiave}"] .voce-riga`)?.focus({ preventScroll: true });
+
   function item(row) {
     const li = document.createElement("li");
     li.dataset.chiave = key(row);
-    const head = document.createElement("p");
-    const name = document.createElement("strong");
-    name.textContent = row.voce;
-    head.append(timeButton(row), name);
+    const head = button("", "", "scegli", () => {
+      choose(row);
+      // WebKit non dà il focus a un pulsante cliccato: senza, le frecce non andrebbero.
+      focusRow(key(row));
+      window.consultazione.goTo(instant(row));
+    });
+    head.className = "voce-riga";
+    for (const content of [row.ora, row.voce]) {
+      const part = document.createElement("span");
+      part.textContent = content;
+      head.append(part);
+    }
     li.append(head);
+    if (key(row) !== chosen) return li;
+    head.setAttribute("aria-current", "true");
     if (row.dettaglio) {
       const detailLine = document.createElement("p");
       detailLine.className = "soft";
@@ -148,6 +173,16 @@
     const found = actions(row);
     if (found.length) li.append(actionBox(found));
     return li;
+  }
+
+  // Da un segnetto sul grafico: la sua riga viene in vista, senza muovere la pagina.
+  function chooseMark(row) {
+    choose(row);
+    const column = $("cons-fianco");
+    const found = $("fianco-voci").querySelector(`[data-chiave="${key(row)}"]`)?.getBoundingClientRect();
+    if (!found) return;
+    const box = column.getBoundingClientRect();
+    column.scrollTop += Math.min(0, found.top - box.top) || Math.max(0, found.bottom - box.bottom);
   }
 
   // Di un file che non si legge non si sa quante siano le righe.
@@ -175,6 +210,9 @@
     const chiave = focused?.closest("li").dataset.chiave;
     const shown = sideRows();
     message("fianco-vuoto", sideEmpty(shown));
+    // Con file persi il numero non si sa.
+    const known = data && drawn && !notesLost() && data.da_decidere !== null && !data.incompleta;
+    message("fianco-titolo", known ? `Voci (${shown.length})` : "Voci");
     box.replaceChildren(...shown.map(item));
     if (!focused) return;
     const again = box.querySelector(`[data-chiave="${chiave}"] [data-azione="${focused.dataset.azione}"]`);
@@ -276,6 +314,7 @@
       await refresh();
       // Il focus passa all'annotazione vicina, la successiva se c'è.
       const near = [...list.slice(at + 1), ...list.slice(0, Math.max(at, 0)).reverse()].find((other) => other.nota !== null);
+      if (near && inSide(box)) choose(near);
       ((near && rowButton(near, "modifica", box)) ?? fallback(box)).focus();
     } catch (error) {
       if (target !== detail) return;
@@ -305,6 +344,8 @@
       window.consultazione.notesChanged(target, next.annotazioni);
       if (target !== detail) return;
       await refresh();
+      // In colonna la scelta segue la proposta da decidere.
+      if (near && action !== "undo" && inSide(box)) choose(near);
       const focus = action === "undo"
         ? rowButton(row, "confirm", box)
         : (near && rowButton(near, "confirm", box)) ?? rowButton(row, "undo", box);
@@ -321,14 +362,20 @@
     }
   }
 
-  // Le proposte da cerchiare sul grafico `name`: vuote da decidere, piene se confermate.
+  // Le proposte da segnare sopra il grafico `name`: vuote da decidere, piene se confermate.
   function points(name, chart) {
     // Quelle HRV sono calcolate sull'RMSSD degli R-R filtrati.
     if (name === "hrv" && !(chart.metric === "rmssd" && chart.filtrati)) return [];
     return (data?.voci ?? [])
       .filter((row) => row.categoria === "anomalia" && row.punto?.grafico === name)
       .filter((row) => row.punto.ms >= chart.da_ms && row.punto.ms <= chart.a_ms)
-      .map((row) => ({ ms: row.punto.ms, value: row.punto.valore, full: row.origine === "Confermata" }));
+      .map((row) => ({
+        ms: row.punto.ms,
+        full: row.origine === "Confermata",
+        selected: key(row) === chosen,
+        label: [row.voce, row.dettaglio].filter(Boolean).join(", "),
+        choose: () => chooseMark(row),
+      }));
   }
 
   // Un'altra sessione, o nessuna: si rilegge.
@@ -339,6 +386,7 @@
     drawn = null;
     chartFailed = false;
     editedIn = null;
+    chosen = null;
     failed = "";
     // Il filtro resta se torna la stessa sessione, dopo un'apertura non riuscita.
     if (next && next !== last) {
@@ -374,6 +422,20 @@
     });
   }
   $("cons-voci").hidden = true;
+  // Su e giù scorrono le voci senza cambiare l'intervallo, che cambierebbe l'elenco;
+  // il punto fissato porta il cursore dei grafici sulla voce.
+  $("fianco-voci").addEventListener("keydown", (e) => {
+    const direction = { ArrowUp: -1, ArrowDown: 1 }[e.key];
+    if (!direction || e.altKey || e.ctrlKey || e.metaKey) return;
+    e.preventDefault();
+    const shown = sideRows();
+    const next = window.vista.stepRow(shown.map(key), chosen, direction);
+    const row = shown.find((other) => key(other) === next);
+    if (!row) return;
+    choose(row);
+    window.consultazione.setPoint(instant(row));
+    $("fianco-voci").querySelector(`[data-chiave="${next}"] .voce-riga`).focus();
+  });
 
   window.registro = { session, refresh, viewChanged, points, focusNote, settled };
 })();

@@ -74,9 +74,9 @@ La copia fatta allo stop sposta tutti gli orari e non filtra gli R-R. Se la copi
 ## Prova della consultazione
 
 1. Il menu ha due voci, "Registrazione" e "Consultazione". Apri "Consultazione": compare l'elenco della cartella delle registrazioni. "Apri cartella..." e "Apri ZIP..." ne scelgono un'altra; "Mostra nella cartella" la apre nel Finder.
-2. Apri una sessione completata. Dall'alto: "Esporta" nella testata, giorno, stato, durata e ora di inizio, Sessione e Cartella, battito medio e interruzioni, "Shift", "Eventi, annotazioni e anomalie", zoom, grafici di battito, R-R, HRV ed ECG, finestre HRV. La barra laterale mostra la sessione aperta.
+2. Apri una sessione completata. Dall'alto: "Torna all'elenco"; la testata con giorno e ora di inizio, il menu "Altro" (stato, fascia, fuso orario, cartella, "Apri cartella...", "Apri ZIP...", "Mostra nella cartella") ed "Esporta"; i tre box "Durata", "Battito medio" e "Interruzioni"; "Shift"; la riga dello zoom (intervallo mostrato, durate, "Comandi" con i gesti e i tasti, "Annota"); i grafici di battito, R-R, HRV ed ECG, con a destra (finestra di almeno 1000 px) la colonna delle voci dell'intervallo; "Eventi, annotazioni e anomalie"; "Finestre HRV", chiuso all'apertura. Una sessione senza problemi non mostra avvisi; interrotta, da ZIP o con file illeggibili li mostra sotto la testata. La barra laterale mostra la sessione aperta.
 3. "Torna all'elenco" la lascia aperta: la voce "Consultazione" del menu riporta lì. "Chiudi sessione" la chiude.
-4. Apri uno ZIP di una sessione (per esempio creato dal Finder con "Comprimi"): compare "Da ZIP".
+4. Apri uno ZIP di una sessione (per esempio creato dal Finder con "Comprimi"): compare l'avviso "Aperta da archivio ZIP".
 5. Forza l'uscita durante una registrazione, riapri l'app e apri quella sessione: "Sessione interrotta", con l'ora dell'ultimo dato scritto.
 6. Durante una registrazione apri "Consultazione": in alto compaiono stato, durata, scarto e "Vai alla registrazione"; la sessione in corso non si apre.
 7. Dopo "Ferma registrazione" premi "Apri in Consultazione": si apre la sessione appena chiusa.
@@ -117,7 +117,7 @@ Le righe con un'altra `quality` non si modificano da qui e vengono riscritte ide
 ## Prova delle anomalie
 
 1. Apri una sessione completata e il riquadro "Eventi, annotazioni e anomalie": controlla la regola, i conteggi, le proposte e le righe "Rumore".
-2. Conferma una proposta e scartane un'altra: il cerchio sul grafico, se confermata, diventa pieno; la scartata passa in "Scartate". In HRV i cerchi compaiono solo con RMSSD sugli R-R filtrati.
+2. Conferma una proposta e scartane un'altra: il segnetto blu sopra il grafico, se confermata, diventa pieno; la scartata passa in "Scartate". In HRV i segnetti compaiono solo con RMSSD sugli R-R filtrati. Passando vicino a un segnetto compare la sua voce; un clic fissa il punto lì e apre la riga nella colonna. Nella colonna un clic su una riga la apre (dettaglio e pulsanti) e porta i grafici ai due minuti attorno; le frecce su e giù passano alle righe accanto senza cambiare l'intervallo.
 3. Chiudi la sessione e riaprila: le decisioni restano e le scartate non sono tra le proposte.
 4. Con "Annulla decisione" rimetti da decidere sia una confermata sia una scartata.
 5. Ripeti solo da tastiera: dopo una decisione il focus va alla proposta da decidere che segue.

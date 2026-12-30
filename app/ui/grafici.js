@@ -15,6 +15,9 @@
   const PLOT = 130;
   const AXIS = 22;
   const LINE = 16;
+  // La corsia dei segnetti, sopra il tracciato; l'ECG non ne ha.
+  const LANE = 14;
+  const MARK = 11;
 
   function text(el, value) {
     if (el.textContent !== value) el.textContent = value;
@@ -51,11 +54,12 @@
     canvas.style.height = "";
     // La linea del cursore si vede anche su un grafico senza dati.
     canvas.plotTop = 6;
+    canvas.marks = [];
     canvas.setAttribute("aria-label", message);
   }
 
   // Il grafico `name` di `chart`; con una media, l'originale resta sottile sotto di lei.
-  // `points` sono le proposte di anomalia, cerchi vuoti o pieni.
+  // `points` sono le proposte di anomalia: segnetti vuoti o pieni sopra il tracciato.
   function paint(canvas, status, name, chart, options) {
     const { failed, fuso, note = "", points = [] } = options;
     if (!chart) return placeholder(canvas, status, failed ? "Non disponibile" : "Caricamento...");
@@ -106,7 +110,9 @@
         ends[row] = left + size;
         return { label, left, row, type: mark.tipo };
       });
-    const top = ends.length * LINE + 6;
+    // La corsia c'è anche senza segnetti: il grafico non si sposta quando arrivano.
+    const lane = ends.length * LINE + 6;
+    const top = lane + (name === "ecg" ? 0 : LANE);
     canvas.plotTop = top;
     const height = top + PLOT + AXIS;
     const ratio = window.devicePixelRatio || 1;
@@ -208,13 +214,20 @@
     trace(curve, css.color, mean ? 1 : 1.2);
     if (mean) trace(mean, color("--testo"), 2.5);
 
-    g.lineWidth = 2;
-    for (const point of points) {
-      g.fillStyle = color(point.full ? "--testo" : "--superficie");
-      g.strokeStyle = color("--testo");
+    canvas.marks = points.map((point) => ({ ...point, x: x(point.ms), y: lane + 1 }));
+    g.lineWidth = 1.5;
+    for (const mark of canvas.marks) {
+      if (mark.selected) {
+        g.fillStyle = color("--accento-tenue");
+        g.fillRect(mark.x - 9, lane - 1, 18, LANE + 1);
+      }
+      g.fillStyle = g.strokeStyle = color(mark.selected ? "--accento-forte" : "--accento");
       g.beginPath();
-      g.arc(x(point.ms), y(point.value), 5, 0, 2 * Math.PI);
-      g.fill();
+      g.moveTo(mark.x - 6, mark.y);
+      g.lineTo(mark.x + 6, mark.y);
+      g.lineTo(mark.x, mark.y + MARK);
+      g.closePath();
+      if (mark.full) g.fill();
       g.stroke();
     }
 
@@ -246,9 +259,9 @@
     const source = note ? `. ${note}` : "";
     const averaged = mean ? ", originale e media mobile" : "";
     const full = points.filter((point) => point.full).length;
-    const circled = points.length ? `. Proposte: ${points.length - full} da decidere, ${full} confermate` : "";
+    const signed = points.length ? `. Proposte: ${points.length - full} da decidere, ${full} confermate` : "";
     const range = `da ${formatSessionTime(chart.da_ms, fuso)} a ${formatSessionTime(chart.a_ms, fuso)}`;
-    canvas.setAttribute("aria-label", `Grafico ${title}${averaged}, ${range}${written}${circled}${source}`);
+    canvas.setAttribute("aria-label", `Grafico ${title}${averaged}, ${range}${written}${signed}${source}`);
   }
 
   function timeAt(canvas, chart, event) {
@@ -274,6 +287,12 @@
     let drag = null;
     let got = null; // l'ultima risposta di `values`, con la domanda
     let asking = false;
+    let over = null; // il segnetto sotto il puntatore: `{name, ms}`
+
+    const markUnder = (element, event) => {
+      const box = element.getBoundingClientRect();
+      return window.vista.markAt(element.marks, event.clientX - box.left, event.clientY - box.top);
+    };
 
     const overlays = names.map((name) => {
       const add = (tag, className) => {
@@ -291,6 +310,7 @@
         line: add("div", "cursore"),
         value: add("span", "chip"),
         hour: add("span", "chip chip-ora"),
+        tip: add("span", "chip chip-segno"),
       };
     });
 
@@ -365,7 +385,7 @@
       const next = wanted();
       const at = instant();
       const noted = draft();
-      for (const { name, sketch, zoom, line, value, hour } of overlays) {
+      for (const { name, sketch, zoom, line, value, hour, tip } of overlays) {
         const element = canvas(name);
         const top = element.plotTop;
         const ready = Boolean(drawn) && typeof top === "number";
@@ -384,13 +404,21 @@
           Object.assign(zoom.style, { left: `${from}px`, width: `${to - from}px`, top: `${top}px`, height: `${PLOT}px` });
         }
 
+        // L'etichetta del segnetto sotto il puntatore prende il posto del valore.
+        const mark = ready && over?.name === name ? element.marks.find((m) => m.ms === over.ms) : null;
+        tip.hidden = !mark;
+        if (mark) {
+          text(tip, mark.label);
+          tip.style.top = `${top + 2}px`;
+          tip.style.left = `${Math.max(0, Math.min(element.clientWidth - tip.offsetWidth, mark.x - tip.offsetWidth / 2))}px`;
+        }
         line.hidden = hour.hidden = !ready || !next;
         value.hidden = line.hidden;
         if (line.hidden) continue;
         const left = x(at);
         Object.assign(line.style, { left: `${left}px`, top: `${top}px`, height: `${PLOT}px` });
         const label = written(name, next);
-        value.hidden = label === null;
+        value.hidden = label === null || Boolean(mark);
         const prefix = name === "ecg" ? "" : `${name === "hrv" ? HRV_NAMES[next.valore] : NAMES[name]} `;
         text(value, label === null ? "" : `${prefix}${label}${averaged(name, next)}`);
         text(hour, formatSessionTime(at, query().fuso));
@@ -423,6 +451,9 @@
         if (!drawn) return;
         const share = e.clientX - element.getBoundingClientRect().left - LEFT;
         hover = share >= 0 && share <= plotWidth(element) ? timeAt(element, drawn, e) : null;
+        const mark = markUnder(element, e);
+        over = mark && { name, ms: mark.ms };
+        element.style.cursor = mark ? "pointer" : "";
         // Il trascinamento parte dopo 5 px di spostamento: prima vale come clic.
         if (drag && (drag.moved || Math.abs(e.clientX - drag.x) >= 5)) {
           drag.moved = true;
@@ -436,12 +467,17 @@
         }
         refresh();
       });
-      element.addEventListener("pointerup", () => {
+      element.addEventListener("pointerup", (e) => {
         const done = drag;
         drag = null;
         if (!done || done.pan) return;
         if (pick(done.from, done.moved ? done.to : null, done.drawn.a_ms)) refresh();
-        else if (!done.moved) setPoint(done.from);
+        else if (!done.moved) {
+          // Su un segnetto il punto va al suo istante e la sua riga è la scelta.
+          const mark = markUnder(element, e);
+          setPoint(mark ? mark.ms : done.from);
+          mark?.choose();
+        }
         else setView(window.vista.go(view(), Math.min(done.from, done.to), Math.abs(done.to - done.from)));
         refresh();
       });
@@ -455,7 +491,7 @@
       });
       element.addEventListener("pointerleave", () => {
         if (drag) return;
-        hover = null;
+        hover = over = null;
         refresh();
       });
     }
@@ -464,7 +500,7 @@
       refresh,
       // Un'altra sessione, o nessuna.
       reset() {
-        hover = drag = got = null;
+        hover = drag = got = over = null;
         refresh();
       },
     };
