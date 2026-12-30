@@ -87,11 +87,13 @@
       }
       return [
         button("Modifica", `Modifica annotazione delle ${row.ora}`, "modifica", async (e) => {
+          // Il secondo clic di un doppio clic su una riga cade sui pulsanti della voce aperta.
+          if (e.detail > 1) return;
           const box = boxOf(e);
           // Con "Continua a scrivere" resta l'elenco di prima.
           if (await window.areaAnnotazioni.edit(row)) editedIn = box;
         }),
-        destructive("Rimuovi", `Rimuovi annotazione delle ${row.ora}`, "rimuovi", (e) => ask(row.nota, row, boxOf(e)), short),
+        destructive("Rimuovi", `Rimuovi annotazione delle ${row.ora}`, "rimuovi", (e) => e.detail <= 1 && ask(row.nota, row, boxOf(e)), short),
       ];
     }
     if (!row.proposta) return [];
@@ -200,6 +202,12 @@
     show(key(row));
   }
 
+  // Dopo un'azione in colonna la scelta passa alla voce vicina, e con lei il cursore.
+  function follow(row) {
+    choose(row);
+    window.consultazione.goTo(row);
+  }
+
   // Di un file che non si legge non si sa quante siano le righe.
   const notesLost = () => Boolean(detail?.annotazioni_illeggibili);
   const interrupted = () => detail?.stato === "Interrotta";
@@ -294,7 +302,7 @@
       failed = String(error);
     }
     render();
-    // I cerchi delle anomalie.
+    // Le barrette delle anomalie.
     window.consultazione.drawCharts();
   }
 
@@ -329,7 +337,7 @@
       await refresh();
       // Il focus passa all'annotazione vicina, la successiva se c'è.
       const near = [...list.slice(at + 1), ...list.slice(0, Math.max(at, 0)).reverse()].find((other) => other.nota !== null);
-      if (near && inSide(box)) choose(near);
+      if (near && inSide(box)) follow(near);
       ((near && rowButton(near, "modifica", box)) ?? fallback(box)).focus();
     } catch (error) {
       if (target !== detail) return;
@@ -360,7 +368,7 @@
       if (target !== detail) return;
       await refresh();
       // In colonna la scelta segue la proposta da decidere.
-      if (near && action !== "undo" && inSide(box)) choose(near);
+      if (near && action !== "undo" && inSide(box)) follow(near);
       const focus = action === "undo"
         ? rowButton(row, "confirm", box)
         : (near && rowButton(near, "confirm", box)) ?? rowButton(row, "undo", box);
@@ -440,6 +448,9 @@
     });
   }
   $("cons-voci").hidden = true;
+  // In WebKit premere il mouse su un pulsante toglie il focus: il secondo clic di un doppio
+  // clic lo farebbe perdere, e con lui le frecce.
+  $("fianco-voci").addEventListener("mousedown", (e) => e.detail > 1 && e.preventDefault());
   // Su e giù scorrono le voci senza cambiare l'intervallo, che cambierebbe l'elenco;
   // il punto fissato porta il cursore dei grafici sulla voce.
   $("fianco-voci").addEventListener("keydown", (e) => {

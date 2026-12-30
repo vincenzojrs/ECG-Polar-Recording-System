@@ -918,7 +918,6 @@
     formChanged,
     drawCharts,
     goTo,
-    setPoint,
     fromZip,
     averages,
     showsRmssd: () => hrvMetric === "rmssd" && hrvFiltered,
