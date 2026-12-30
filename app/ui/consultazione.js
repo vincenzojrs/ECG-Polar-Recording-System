@@ -584,9 +584,12 @@
     if (width && width !== drawnWidth) drawCharts();
     drawnWidth = width;
   }).observe($("cons-vista-grafici"));
-  // La colonna delle voci è alta quanto il riquadro del primo grafico.
+  // La colonna delle voci è alta quanto il riquadro del primo grafico e, scorrendo, sta a metà finestra.
   const firstCard = $("cons-vista-grafici").firstElementChild;
-  new ResizeObserver(() => ($("cons-fianco").style.height = `${firstCard.offsetHeight}px`)).observe(firstCard);
+  new ResizeObserver(() => {
+    const height = firstCard.offsetHeight;
+    Object.assign($("cons-fianco").style, { height: `${height}px`, top: `max(var(--spazio-3), calc(50vh - ${height / 2}px))` });
+  }).observe(firstCard);
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", drawCharts);
 
   function render() {
