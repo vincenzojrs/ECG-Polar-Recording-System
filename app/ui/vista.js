@@ -53,9 +53,16 @@
     return null;
   }
 
-  const AROUND = 120000;
-  // I due minuti attorno a `ms`.
-  const around = (state, ms) => go(state, ms - AROUND / 2, AROUND);
+  // Un clic su una voce: la durata non cambia. Se l'evento (fino a `punto.fine_ms`) si vede,
+  // il cursore va sul suo punto, tenuto nel tratto visibile; se no la vista scorre fin lì.
+  function reveal(state, { ms, punto }) {
+    const peak = punto?.ms ?? ms;
+    const from = Math.max(state.start, ms);
+    const to = Math.min(state.stop, Math.max(peak, punto?.fine_ms ?? ms));
+    if (from <= to) return { view: state, point: Math.max(from, Math.min(to, peak)) };
+    const length = state.stop - state.start;
+    return { view: go(state, peak - length / 2, length, false), point: peak };
+  }
 
   // Gli istanti scelti sul grafico per un'annotazione: secondi interi, senza superare
   // `end`, la fine della vista. `to` è nullo per un istante.
@@ -71,11 +78,13 @@
     rows.filter((row) => (filter === "all" ? row.categoria !== "scartata" : row.categoria === filter));
 
   // Le voci della colonna a fianco dei grafici: quelle su cui si agisce, con l'inizio o il
-  // cerchio (`punto`, che per l'HRV sta a metà finestra) da `start` a `stop`.
+  // punto (`punto`, che per l'HRV sta a metà finestra) da `start` a `stop`, o con la
+  // barretta che attraversa l'intervallo.
   function inView(rows, start, stop) {
     const shown = (ms) => ms >= start && ms <= stop;
     return rows
-      .filter((row) => (row.categoria === "anomalia" || row.categoria === "annotazione") && (shown(row.ms) || shown(row.punto?.ms)))
+      .filter((row) => row.categoria === "anomalia" || row.categoria === "annotazione")
+      .filter((row) => shown(row.ms) || shown(row.punto?.ms) || (row.ms < start && row.punto?.fine_ms >= start))
       .sort((a, b) => a.ms - b.ms);
   }
 
@@ -115,6 +124,35 @@
   const seconds = (s) => [s >= 60 && `${Math.floor(s / 60)} min`, s % 60 && `${s % 60} s`].filter(Boolean).join(" ");
   // Ogni finestra HRV copre 5 minuti.
   const windows = (n) => `${n} finestre, ${n * 5} min`;
+
+  // Il titolo della testata: giorno e ora di inizio.
+  const sessionTitle = ({ giorno, inizio }) => `${giorno} alle ${inizio.slice(0, 5)}`;
+
+  // Gli avvisi sopra i box. "Completata" è lo stato senza problemi; i buchi, se contati,
+  // si leggono già nel box "Interruzioni".
+  const notices = ({ titolo, testo, altri, interruzioni }) =>
+    [{ titolo, testo }, ...altri].filter(
+      (a) => a.titolo !== "Completata" && !(a.titolo === "Buchi nei dati" && interruzioni !== null),
+    );
+
+  // L'altezza delle barrette delle anomalie, come i segnaposti di EMGPAP.
+  const MARK_HIGH = 20;
+
+  // La barretta (`x` a sinistra, larga `w`, da `y` in giù) entro 8 px dal puntatore;
+  // fra più d'una la più vicina, a parità di bordo quella di centro più vicino.
+  function markAt(marks, x, y) {
+    const away = (m) => Math.hypot(Math.max(m.x - x, x - m.x - m.w, 0), Math.max(m.y - y, y - m.y - MARK_HIGH, 0));
+    const centre = (m) => Math.abs(x - m.x - m.w / 2);
+    const near = (marks ?? []).filter((m) => away(m) <= 8);
+    return near.sort((a, b) => away(a) - away(b) || centre(a) - centre(b))[0] ?? null;
+  }
+
+  // La voce che le frecce scelgono dopo `chosen`, fra quelle a video.
+  function stepRow(keys, chosen, direction) {
+    const at = keys.indexOf(chosen);
+    if (at < 0) return keys.at(direction > 0 ? 0 : -1) ?? null;
+    return keys[Math.max(0, Math.min(keys.length - 1, at + direction))];
+  }
 
   const several = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
@@ -175,7 +213,7 @@
   // `true` allo stop, `null` se non cambia nulla e vale la scelta dell'utente.
   const cardsOpen = (was, recording) => (was === recording ? null : !recording);
 
-  const vista = { cardsOpen, offsetSeconds, exportBlock, exportFailure, exportNotes, exportAverages, SPANS, night, go, shift, undo, whole, step, around, picked, rowsOf, inView, counts, summary, nextProposal, meanAt, seconds, windows };
+  const vista = { cardsOpen, sessionTitle, notices, markAt, MARK_HIGH, stepRow, offsetSeconds, exportBlock, exportFailure, exportNotes, exportAverages, SPANS, night, go, shift, undo, whole, step, reveal, picked, rowsOf, inView, counts, summary, nextProposal, meanAt, seconds, windows };
   if (typeof module === "object") module.exports = vista;
   else window.vista = vista;
 })();

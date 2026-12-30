@@ -32,6 +32,7 @@
   let drawn = null; // l'intervallo dei grafici disegnati, `{da_ms, a_ms}`
   let chartFailed = false;
   let editedIn = null; // l'elenco da cui è partito l'ultimo "Modifica"
+  let chosen = null; // la voce scelta nella colonna, come `key`
 
   const rows = () => (data ? window.vista.rowsOf(data.voci, filter) : []);
   // Ciò che ritrova una riga dopo un nuovo disegno.
@@ -65,7 +66,14 @@
     return element;
   }
 
-  function actions(row) {
+  // `short` è la colonna: "Scarta" e "Rimuovi" diventano una X con il nome intero accanto.
+  function destructive(label, name, action, onClick, short) {
+    const element = button(short ? "X" : label, name, action, onClick);
+    if (short) element.title = name;
+    return element;
+  }
+
+  function actions(row, short = false) {
     const of = `${row.voce} delle ${row.ora}`;
     if (row.nota !== null) {
       if (removing === row.nota) {
@@ -79,11 +87,13 @@
       }
       return [
         button("Modifica", `Modifica annotazione delle ${row.ora}`, "modifica", async (e) => {
+          // Il secondo clic di un doppio clic su una riga cade sui pulsanti della voce aperta.
+          if (e.detail > 1) return;
           const box = boxOf(e);
           // Con "Continua a scrivere" resta l'elenco di prima.
           if (await window.areaAnnotazioni.edit(row)) editedIn = box;
         }),
-        button("Rimuovi", `Rimuovi annotazione delle ${row.ora}`, "rimuovi", (e) => ask(row.nota, row, boxOf(e))),
+        destructive("Rimuovi", `Rimuovi annotazione delle ${row.ora}`, "rimuovi", (e) => e.detail <= 1 && ask(row.nota, row, boxOf(e)), short),
       ];
     }
     if (!row.proposta) return [];
@@ -92,14 +102,14 @@
     if (row.origine === "Suggerita") {
       return [
         button("Conferma", `Conferma la proposta ${of}`, "confirm", choose("confirm")),
-        button("Scarta", `Scarta la proposta ${of}`, "discard", choose("discard")),
+        destructive("Scarta", `Scarta la proposta ${of}`, "discard", choose("discard"), short),
       ];
     }
     return [button("Annulla decisione", `Annulla la decisione sulla proposta ${of}`, "undo", choose("undo"))];
   }
 
   function timeButton(row) {
-    const time = button(row.ora, `Vai alle ${row.ora} nei grafici`, "vai", () => window.consultazione.goTo(row.ms));
+    const time = button(row.ora, `Vai alle ${row.ora} nei grafici`, "vai", () => window.consultazione.goTo(row));
     time.className = "ora";
     return time;
   }
@@ -131,23 +141,71 @@
     return tr;
   }
 
+  // La voce scelta: la sua riga si apre e la sua barretta si contorna.
+  function choose(row) {
+    const next = key(row);
+    if (next === chosen) return;
+    chosen = next;
+    removing = null;
+    render();
+    window.consultazione.drawCharts();
+  }
+
+  // La riga scelta viene in vista nell'elenco della colonna, senza muovere la pagina.
+  function show(chiave) {
+    const list = $("fianco-voci");
+    const found = list.querySelector(`[data-chiave="${chiave}"]`)?.getBoundingClientRect();
+    if (!found) return;
+    const box = list.getBoundingClientRect();
+    list.scrollTop += Math.min(0, found.top - box.top) || Math.max(0, found.bottom - box.bottom);
+  }
+  const focusRow = (chiave) =>
+    $("fianco-voci").querySelector(`[data-chiave="${chiave}"] .voce-riga`)?.focus({ preventScroll: true });
+
   function item(row) {
     const li = document.createElement("li");
     li.dataset.chiave = key(row);
-    const head = document.createElement("p");
-    const name = document.createElement("strong");
-    name.textContent = row.voce;
-    head.append(timeButton(row), name);
+    const head = button("", "", "scegli", () => {
+      choose(row);
+      // WebKit non dà il focus a un pulsante cliccato: senza, le frecce non andrebbero.
+      focusRow(key(row));
+      show(key(row));
+      window.consultazione.goTo(row);
+    });
+    head.className = "voce-riga";
+    for (const content of [row.ora, row.voce]) {
+      const part = document.createElement("span");
+      part.textContent = content;
+      head.append(part);
+    }
     li.append(head);
+    if (key(row) !== chosen) return li;
+    head.setAttribute("aria-current", "true");
+    // Dettaglio a sinistra e pulsanti a destra, sulla stessa riga.
+    const more = document.createElement("div");
+    more.className = "voce-scelta";
     if (row.dettaglio) {
       const detailLine = document.createElement("p");
       detailLine.className = "soft";
       detailLine.textContent = row.dettaglio;
-      li.append(detailLine);
+      more.append(detailLine);
     }
-    const found = actions(row);
-    if (found.length) li.append(actionBox(found));
+    const found = actions(row, true);
+    if (found.length) more.append(actionBox(found));
+    if (more.hasChildNodes()) li.append(more);
     return li;
+  }
+
+  // Da una barretta sul grafico: la sua riga viene in vista.
+  function chooseMark(row) {
+    choose(row);
+    show(key(row));
+  }
+
+  // Dopo un'azione in colonna la scelta passa alla voce vicina, e con lei il cursore.
+  function follow(row) {
+    choose(row);
+    window.consultazione.goTo(row);
   }
 
   // Di un file che non si legge non si sa quante siano le righe.
@@ -175,6 +233,9 @@
     const chiave = focused?.closest("li").dataset.chiave;
     const shown = sideRows();
     message("fianco-vuoto", sideEmpty(shown));
+    // Con file persi il numero non si sa.
+    const known = data && drawn && !notesLost() && data.da_decidere !== null && !data.incompleta;
+    message("fianco-titolo", known ? `Voci (${shown.length})` : "Voci");
     box.replaceChildren(...shown.map(item));
     if (!focused) return;
     const again = box.querySelector(`[data-chiave="${chiave}"] [data-azione="${focused.dataset.azione}"]`);
@@ -241,7 +302,7 @@
       failed = String(error);
     }
     render();
-    // I cerchi delle anomalie.
+    // Le barrette delle anomalie.
     window.consultazione.drawCharts();
   }
 
@@ -276,6 +337,7 @@
       await refresh();
       // Il focus passa all'annotazione vicina, la successiva se c'è.
       const near = [...list.slice(at + 1), ...list.slice(0, Math.max(at, 0)).reverse()].find((other) => other.nota !== null);
+      if (near && inSide(box)) follow(near);
       ((near && rowButton(near, "modifica", box)) ?? fallback(box)).focus();
     } catch (error) {
       if (target !== detail) return;
@@ -305,6 +367,8 @@
       window.consultazione.notesChanged(target, next.annotazioni);
       if (target !== detail) return;
       await refresh();
+      // In colonna la scelta segue la proposta da decidere.
+      if (near && action !== "undo" && inSide(box)) follow(near);
       const focus = action === "undo"
         ? rowButton(row, "confirm", box)
         : (near && rowButton(near, "confirm", box)) ?? rowButton(row, "undo", box);
@@ -321,14 +385,23 @@
     }
   }
 
-  // Le proposte da cerchiare sul grafico `name`: vuote da decidere, piene se confermate.
+  // Le barrette sopra il grafico `name`: vuote da decidere, piene se confermate.
   function points(name, chart) {
     // Quelle HRV sono calcolate sull'RMSSD degli R-R filtrati.
     if (name === "hrv" && !(chart.metric === "rmssd" && chart.filtrati)) return [];
     return (data?.voci ?? [])
       .filter((row) => row.categoria === "anomalia" && row.punto?.grafico === name)
-      .filter((row) => row.punto.ms >= chart.da_ms && row.punto.ms <= chart.a_ms)
-      .map((row) => ({ ms: row.punto.ms, value: row.punto.valore, full: row.origine === "Confermata" }));
+      .filter((row) => row.ms <= chart.a_ms && (row.punto.fine_ms ?? row.ms) >= chart.da_ms)
+      .map((row) => ({
+        da_ms: row.ms,
+        a_ms: row.punto.fine_ms ?? row.ms,
+        // Dove va il cursore con un clic: il punto, tenuto nel tratto visibile.
+        ms: Math.max(chart.da_ms, Math.min(chart.a_ms, row.punto.ms)),
+        full: row.origine === "Confermata",
+        selected: key(row) === chosen,
+        label: [row.voce, row.dettaglio].filter(Boolean).join(", "),
+        choose: () => chooseMark(row),
+      }));
   }
 
   // Un'altra sessione, o nessuna: si rilegge.
@@ -339,6 +412,7 @@
     drawn = null;
     chartFailed = false;
     editedIn = null;
+    chosen = null;
     failed = "";
     // Il filtro resta se torna la stessa sessione, dopo un'apertura non riuscita.
     if (next && next !== last) {
@@ -374,6 +448,24 @@
     });
   }
   $("cons-voci").hidden = true;
+  // In WebKit premere il mouse su un pulsante toglie il focus: il secondo clic di un doppio
+  // clic lo farebbe perdere, e con lui le frecce.
+  $("fianco-voci").addEventListener("mousedown", (e) => e.detail > 1 && e.preventDefault());
+  // Su e giù scorrono le voci senza cambiare l'intervallo, che cambierebbe l'elenco;
+  // il punto fissato porta il cursore dei grafici sulla voce.
+  $("fianco-voci").addEventListener("keydown", (e) => {
+    const direction = { ArrowUp: -1, ArrowDown: 1 }[e.key];
+    if (!direction || e.altKey || e.ctrlKey || e.metaKey) return;
+    e.preventDefault();
+    const shown = sideRows();
+    const next = window.vista.stepRow(shown.map(key), chosen, direction);
+    const row = shown.find((other) => key(other) === next);
+    if (!row) return;
+    choose(row);
+    focusRow(next);
+    show(next);
+    window.consultazione.goTo(row);
+  });
 
   window.registro = { session, refresh, viewChanged, points, focusNote, settled };
 })();

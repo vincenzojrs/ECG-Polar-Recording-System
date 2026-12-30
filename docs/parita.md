@@ -76,7 +76,7 @@ In [PP-26](https://github.com/vincenzojrs/ECG-Polar-Recording-System/issues/57).
 
 1. **Copia e incolla**
    In parole semplici: nei campi di testo potrebbero non funzionare.
-   La nuova app non ha il menu Modifica di macOS (`app/src-tauri/src/main.rs`), che di norma attiva Cmd+C, Cmd+V e Cmd+A. È un sospetto dal codice, non provato. Prova: con una sessione aperta, "Annota", scrivi nel campo "Nota", copia e incolla. Prova anche a selezionare e copiare un messaggio di errore e il dettaglio di un evento, che in PolarPAP si possono copiare.
+   La nuova app non ha il menu Modifica di macOS (`app/src-tauri/src/main.rs`), che di norma attiva Cmd+C, Cmd+V e Cmd+A. È un sospetto dal codice, non provato. Prova: con una sessione aperta, fai un doppio clic su un grafico, scrivi nel campo "Nota", copia e incolla. Prova anche a selezionare e copiare un messaggio di errore e il dettaglio di un evento, che in PolarPAP si possono copiare.
 
 2. **Notte vera**
    In parole semplici: una notte registrata con la nuova app, controllata e letta da Sleep Guardian.

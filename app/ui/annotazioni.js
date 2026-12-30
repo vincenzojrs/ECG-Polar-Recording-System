@@ -82,18 +82,21 @@
   // Il focus torna alla riga modificata, o a chi ha aperto il modulo se c'è ancora.
   function giveBack(id) {
     if (id !== null && window.registro.focusNote(id)) return;
-    const back = opener?.isConnected && !opener.hidden && opener !== document.body ? opener : $("cons-annota");
+    // Senza chi l'ha aperto: "Annota alle" se c'è, se no il primo grafico.
+    const at = $("cons-annota-alle");
+    const fallback = at.hidden ? $("cons-grafico-battito").parentElement : at;
+    const back = opener?.isConnected && !opener.hidden && opener !== document.body ? opener : fallback;
     back.focus({ preventScroll: true });
   }
 
-  // "Annota" (senza istante), "Annota alle" e il doppio clic.
+  // "Annota alle" e il doppio clic.
   function open(ms) {
     if (!detail || detail.non_annotabile) return;
     // Ciò che si sta scrivendo resta.
     if (isOpen()) return $("ann-inizio").focus({ preventScroll: true });
-    const start = ms === null ? null : Math.floor(ms / 1000) * 1000;
-    fill(null, start === null ? "" : clock(start));
-    draft = start === null ? null : { from: start, to: null };
+    const start = Math.floor(ms / 1000) * 1000;
+    fill(null, clock(start));
+    draft = { from: start, to: null };
     chosen.inizio = start;
     show();
   }

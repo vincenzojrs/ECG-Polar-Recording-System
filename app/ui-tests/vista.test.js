@@ -82,11 +82,6 @@ test("le ampiezze si scrivono in secondi, minuti o finestre", () => {
   assert.equal(vista.windows(9), "9 finestre, 45 min");
 });
 
-test("un clic su un'ora porta ai due minuti attorno", () => {
-  const view = vista.around(s, s.origin + HOUR);
-  assert.deepEqual([view.start, view.stop], [s.origin + HOUR - 60000, s.origin + HOUR + 60000]);
-  assert.equal(vista.around(s, s.origin + 1000).start, s.origin);
-});
 
 test("la scelta sul grafico è di secondi interi e non esce dalla vista", () => {
   assert.deepEqual(vista.picked(2500, null, 9000), { from: 2000, to: null });
@@ -226,3 +221,79 @@ test("colonna: tiene la voce se nell'intervallo c'è solo il suo inizio", () =>
   assert.deepEqual(istanti([cerchiata(1900, 2150)]), [1900]));
 test("colonna: esclude la voce con inizio e cerchio fuori", () =>
   assert.deepEqual(istanti([cerchiata(500, 999), cerchiata(2001, 2150), cerchiata(900, 2100)]), []));
+
+test("colonna: tiene la voce la cui barretta attraversa l'intervallo", () =>
+  assert.deepEqual(istanti([{ categoria: "anomalia", ms: 500, punto: { ms: 900, fine_ms: 2500 } }]), [500]));
+
+const avviso = (titolo) => ({ titolo, testo: `testo di ${titolo}` });
+const titoli = (detail) => vista.notices(detail).map((a) => a.titolo);
+
+test("testata: giorno e ora di inizio senza secondi", () =>
+  assert.equal(vista.sessionTitle({ giorno: "15-16 gennaio 2026", inizio: "23:00:07" }), "15-16 gennaio 2026 alle 23:00"));
+test("avvisi: una sessione normale non ne ha", () =>
+  assert.deepEqual(titoli({ titolo: "Completata", testo: "", altri: [], interruzioni: 0 }), []));
+test("avvisi: lo stato del titolo e gli altri, nell'ordine", () =>
+  assert.deepEqual(
+    titoli({ titolo: "Sessione interrotta", testo: "x", altri: [avviso("File illeggibile"), avviso("Aperta da archivio ZIP")], interruzioni: 0 }),
+    ["Sessione interrotta", "File illeggibile", "Aperta da archivio ZIP"],
+  ));
+test("avvisi: i buchi contati stanno nel box Interruzioni, non negli avvisi", () => {
+  assert.deepEqual(titoli({ titolo: "Buchi nei dati", testo: "x", altri: [avviso("Perché è finita")], interruzioni: 2 }), ["Perché è finita"]);
+  // Senza conteggio il box non lo dice: l'avviso resta.
+  assert.deepEqual(titoli({ titolo: "Buchi nei dati", testo: "x", altri: [], interruzioni: null }), ["Buchi nei dati"]);
+});
+
+// Una barretta: larga `w` da `x`, alta 20 da `y`.
+const barretta = (x, w = 4) => ({ x, w, y: 20 });
+const barrette = [barretta(100), barretta(120)];
+test("barretta: sopra o entro 8 px", () => {
+  assert.equal(vista.MARK_HIGH, 20);
+  for (const [x, y] of [[102, 30], [92, 30], [102, 12], [102, 48]]) assert.equal(vista.markAt(barrette, x, y), barrette[0]);
+});
+test("barretta: più lontano di 8 px nessuna", () => {
+  for (const [x, y] of [[91, 30], [102, 11], [102, 49]]) assert.equal(vista.markAt(barrette, x, y), null);
+  assert.equal(vista.markAt([], 100, 25), null);
+  assert.equal(vista.markAt(undefined, 100, 25), null);
+});
+test("barretta: larga, si prende su tutta la larghezza", () => {
+  const larga = barretta(100, 200);
+  assert.equal(vista.markAt([larga], 250, 30), larga);
+  assert.equal(vista.markAt([larga], 309, 30), null);
+});
+test("barretta: fra due vicine vale la più vicina", () => {
+  assert.equal(vista.markAt(barrette, 111, 30), barrette[0]);
+  assert.equal(vista.markAt(barrette, 113, 30), barrette[1]);
+  // Sovrapposte: conta il centro.
+  const fitte = [barretta(100, 40), barretta(130, 4)];
+  assert.equal(vista.markAt(fitte, 131, 30), fitte[1]);
+});
+
+// La voce scelta: il cursore va sull'evento, la durata non cambia.
+const vista10 = go(s, s.origin + HOUR, 600000);
+const dentro = vista10.start + 60000;
+test("clic su una voce nella vista: stessa vista, cursore sul suo punto", () => {
+  assert.deepEqual(vista.reveal(vista10, { ms: dentro }), { view: vista10, point: dentro });
+  assert.deepEqual(vista.reveal(vista10, { ms: dentro, punto: { ms: dentro + 1000, fine_ms: dentro + 2000 } }), { view: vista10, point: dentro + 1000 });
+});
+test("clic su una voce a cavallo della vista: il cursore resta nel tratto visibile", () => {
+  const prima = { ms: vista10.start - 200000, punto: { ms: vista10.start - 50000, fine_ms: vista10.start + 100000 } };
+  assert.deepEqual(vista.reveal(vista10, prima), { view: vista10, point: vista10.start });
+});
+test("clic su una voce fuori vista: si scorre senza cambiare durata né Annulla zoom", () => {
+  const { view, point } = vista.reveal(vista10, { ms: s.origin + 3 * HOUR });
+  assert.equal(point, s.origin + 3 * HOUR);
+  assert.deepEqual([view.start, view.stop, view.history], [point - 300000, point + 300000, vista10.history]);
+});
+
+test("frecce nella colonna: voce accanto, ferme agli estremi", () => {
+  const voci = ["a", "b", "c"];
+  assert.equal(vista.stepRow(voci, "b", 1), "c");
+  assert.equal(vista.stepRow(voci, "b", -1), "a");
+  assert.equal(vista.stepRow(voci, "c", 1), "c");
+  assert.equal(vista.stepRow(voci, "a", -1), "a");
+});
+test("frecce nella colonna: senza una scelta a video si parte dal capo", () => {
+  assert.equal(vista.stepRow(["a", "b"], null, 1), "a");
+  assert.equal(vista.stepRow(["a", "b"], "fuori", -1), "b");
+  assert.equal(vista.stepRow([], null, 1), null);
+});
