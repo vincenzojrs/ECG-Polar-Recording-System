@@ -330,7 +330,10 @@
     view: ({ start, stop }) => zoom((view) => ({ ...view, start, stop })),
     point: setPoint,
     jump: (ms) => window.registro.chooseAt(ms),
+    annotate: () => annotate(),
   });
+  // Il modulo ci riporta il focus.
+  nav.annotate.id = "cons-annota";
   nav.watch(CHARTS.map((name) => chartCanvas(name).parentElement));
   const isWhole = (view) => view.start === view.origin && view.stop === view.end;
 
@@ -346,6 +349,7 @@
       point,
       marks: window.registro.instants(),
       clock: clockTime,
+      annotate: annotatable(),
     });
   }
 
@@ -436,16 +440,15 @@
     renderCharts();
   }
 
-  // Il motivo per cui non si annota, "Annota" sul punto fissato e il navigatore.
+  // Il motivo per cui non si annota, e il navigatore con "Annota".
   function renderAnnotate() {
     const blocked = loaded()?.detail.non_annotabile ?? "";
     hide($("cons-annota-bloccata"), !blocked);
     text($("cons-annota-bloccata"), blocked);
     const at = $("cons-annota");
     const focused = document.activeElement === at;
-    at.disabled = !annotatable();
-    if (focused && at.disabled) chartCanvas("battito").parentElement.focus({ preventScroll: true });
     renderNavigator();
+    if (focused && at.disabled) chartCanvas("battito").parentElement.focus({ preventScroll: true });
   }
 
   // La finestrella si è aperta, chiusa o ha cambiato tratto.
@@ -867,7 +870,6 @@
   }
   $("cons-mostra-cartella-elenco").addEventListener("click", () => reveal("reveal_sessions_folder"));
   $("cons-mostra-sessione").addEventListener("click", () => reveal("reveal_session"));
-  $("cons-annota").addEventListener("click", annotate);
   for (const id of ["cons-hrv-valore", "cons-hrv-filtrati"]) {
     $(id).addEventListener("change", () => {
       hrvMetric = $("cons-hrv-valore").value;
