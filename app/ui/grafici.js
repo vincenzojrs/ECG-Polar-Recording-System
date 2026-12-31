@@ -55,6 +55,7 @@
     // La linea del cursore si vede anche su un grafico senza dati.
     canvas.plotTop = 6;
     canvas.marks = [];
+    canvas.labels = [];
     canvas.setAttribute("aria-label", message);
   }
 
@@ -88,30 +89,24 @@
     const x = (ms) => LEFT + ((ms - chart.da_ms) / (chart.a_ms - chart.da_ms)) * plotWidth;
     const inside = (ms) => Math.max(LEFT, Math.min(LEFT + plotWidth, x(ms)));
 
-    // Ogni scritta nella prima riga in cui non ne copre un'altra.
-    // Una scritta che ne coprirebbe una uguale non si ripete: il segno resta disegnato.
-    const ends = [];
-    const written_to = new Map();
-    const labels = [...marks]
-      .sort((a, b) => a.da_ms - b.da_ms)
-      .flatMap((mark) => {
+    // Le scritte stanno su una riga sola: quelle vicine diventano un numero.
+    const count = (n) => g.measureText(String(n)).width + 14;
+    const labels = window.etichette(
+      marks.map((mark) => {
         // Una nota lunghissima si taglia prima di misurarla.
         let label = mark.testo.slice(0, 200);
         if (g.measureText(label).width > width - 4) {
           while (label && g.measureText(`${label}...`).width > width - 4) label = label.slice(0, -1);
           label += "...";
         }
-        const size = g.measureText(label).width;
-        const left = Math.max(0, Math.min(inside(mark.da_ms), width - size - 2));
-        if (written_to.get(label) + 8 > left) return [];
-        written_to.set(label, left + size);
-        let row = ends.findIndex((end) => end + 8 <= left);
-        if (row < 0) row = ends.push(0) - 1;
-        ends[row] = left + size;
-        return { label, left, row, type: mark.tipo };
-      });
-    // La corsia c'è anche senza barrette: il grafico non si sposta quando arrivano.
-    const lane = ends.length * LINE + 6;
+        return { x: inside(mark.da_ms), w: g.measureText(label).width + 2, label: { label, type: mark.tipo } };
+      }),
+      width,
+      count,
+    );
+    canvas.labels = labels;
+    // La riga c'è sempre: il grafico non cambia altezza con le scritte.
+    const lane = LINE + 6;
     const top = lane + (name === "ecg" ? 0 : LANE);
     canvas.plotTop = top;
     const height = top + PLOT + AXIS;
@@ -247,9 +242,21 @@
     }
 
     g.textAlign = "left";
-    for (const { label, left, row, type } of labels) {
-      g.fillStyle = color(type === "annotazione" ? "--accento-forte" : "--testo-secondario");
-      g.fillText(label, left, row * LINE + LINE / 2);
+    for (const { left, w, labels: inner } of labels) {
+      const noted = inner.some(({ type }) => type === "annotazione");
+      g.fillStyle = color(noted ? "--accento-forte" : "--testo-secondario");
+      if (inner.length === 1) {
+        g.fillText(inner[0].label, left, LINE / 2);
+        continue;
+      }
+      g.strokeStyle = g.fillStyle;
+      g.lineWidth = 1;
+      g.beginPath();
+      g.roundRect(left + 0.5, 0.5, w - 1, LINE, LINE / 2);
+      g.stroke();
+      g.textAlign = "center";
+      g.fillText(String(inner.length), left + w / 2, LINE / 2 + 1);
+      g.textAlign = "left";
     }
 
     const title = name === "hrv" ? METRIC_LABELS[chart.metric] : { battito: "Battito, bpm", rr: "R-R, ms", ecg: "ECG, mV" }[name];
@@ -285,6 +292,7 @@
     let got = null; // l'ultima risposta di `values`, con la domanda
     let asking = false;
     let over = null; // la barretta sotto il puntatore: `{name, ms}`
+    let grouped = null; // il numero sotto il puntatore: `{name, x}`
     let touched = null; // l'ultimo grafico cliccato
 
     const markUnder = (element, event) => {
@@ -311,6 +319,9 @@
         tip: add("span", "chip chip-segno"),
       };
     });
+
+    const groupAt = (element, x, y) =>
+      y <= LINE + 2 ? element.labels?.find((group) => group.labels.length > 1 && x >= group.left && x <= group.left + group.w) : null;
 
     // Il punto fissato vale più del mouse.
     const instant = () => point() ?? hover;
@@ -404,11 +415,14 @@
 
         // L'etichetta sta subito sotto la barretta; il valore del cursore scende sotto di lei.
         const mark = ready && over?.name === name ? element.marks.find((m) => m.ms === over.ms) : null;
-        tip.hidden = !mark;
-        if (mark) {
-          text(tip, mark.label);
-          tip.style.top = `${mark.y + HIGH + 2}px`;
-          tip.style.left = `${Math.max(0, Math.min(element.clientWidth - tip.offsetWidth, mark.x + (mark.w - tip.offsetWidth) / 2))}px`;
+        const group = ready && !mark && grouped?.name === name ? groupAt(element, grouped.x, 0) : null;
+        tip.hidden = !mark && !group;
+        tip.classList.toggle("chip-elenco", Boolean(group));
+        if (!tip.hidden) {
+          text(tip, mark ? mark.label : group.labels.map(({ label }) => label).join("\n"));
+          tip.style.top = mark ? `${mark.y + HIGH + 2}px` : `${LINE + 4}px`;
+          const centre = mark ? mark.x + mark.w / 2 : group.left + group.w / 2;
+          tip.style.left = `${Math.max(0, Math.min(element.clientWidth - tip.offsetWidth, centre - tip.offsetWidth / 2))}px`;
         }
         line.hidden = hour.hidden = !ready || !next;
         value.hidden = line.hidden;
@@ -453,6 +467,9 @@
         hover = share >= 0 && share <= plotWidth(element) ? timeAt(element, drawn, e) : null;
         const mark = markUnder(element, e);
         over = mark && { name, ms: mark.ms };
+        const box = element.getBoundingClientRect();
+        const at = e.clientX - box.left;
+        grouped = groupAt(element, at, e.clientY - box.top) ? { name, x: at } : null;
         element.style.cursor = mark ? "pointer" : "";
         // Il trascinamento parte dopo 5 px di spostamento: prima vale come clic.
         if (drag && (drag.moved || Math.abs(e.clientX - drag.x) >= 5)) {
@@ -491,7 +508,7 @@
       });
       element.addEventListener("pointerleave", () => {
         if (drag) return;
-        hover = over = null;
+        hover = over = grouped = null;
         refresh();
       });
     }
@@ -517,7 +534,7 @@
       locate,
       // Un'altra sessione, o nessuna.
       reset() {
-        hover = drag = got = over = null;
+        hover = drag = got = over = grouped = null;
         refresh();
       },
     };

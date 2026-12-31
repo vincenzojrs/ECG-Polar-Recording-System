@@ -136,6 +136,8 @@ dialog dd { margin-bottom: var(--spazio-3); }
 .chart .ingrandisci { background: var(--accento); opacity: .2; }
 .chart .chip { white-space: nowrap; padding: 0 var(--spazio-2); border: 1px solid var(--filetto); border-radius: var(--raggio-scheda); background: var(--superficie); color: var(--testo); font-size: 12px; line-height: 18px; font-variant-numeric: tabular-nums; }
 .chart .chip-ora { border-radius: var(--raggio-pillola); }
+/* Che cosa c'è dentro un numero: un testo per riga, sopra gli altri valori. */
+.chart .chip-elenco { z-index: 1; max-width: 100%; white-space: pre; overflow: hidden; text-overflow: ellipsis; box-shadow: var(--ombra-finestra); }
 .solo-lettori { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .hrv-controlli label { display: flex; flex-direction: column; gap: var(--spazio-1); font-size: 12px; color: var(--testo-secondario); min-width: 0; }
 .hrv-controlli select { width: 100%; min-width: 0; margin: 0; }
