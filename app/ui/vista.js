@@ -164,6 +164,21 @@
     return (sign === "-" ? -1 : 1) * (hours * 3600 + minutes * 60 + secs);
   }
 
+  // Il riassunto del box Shift. `typed` è il nuovo scarto scritto con il segno, vuoto se
+  // zero e `null` se non si legge; `applied` quello già scritto nella copia.
+  function shiftSummary(typed, applied) {
+    if (typed === null) return "Non disponibile";
+    if (!applied) return typed || "Nessuno scarto";
+    return `Già spostata di ${applied}${typed ? `, nuovo scarto ${typed}` : ""}`;
+  }
+
+  // La riga "Orari" della finestra Esporta.
+  function exportTimes(typed, applied) {
+    const none = applied ? "Nessun nuovo scarto nella box Shift." : "Come registrati: nessuno scarto nella box Shift.";
+    const now = typed ? `Shift di ${typed}: si applica a tutto il pacchetto.` : none;
+    return applied ? `Già spostata di ${applied}. ${now}` : now;
+  }
+
   // Perché la sessione non si esporta; vuoto se si può.
   function exportBlock(state, zip, recording) {
     if (state === "Interrotta") return "Una sessione interrotta non si esporta.";
@@ -213,7 +228,7 @@
   // `true` allo stop, `null` se non cambia nulla e vale la scelta dell'utente.
   const cardsOpen = (was, recording) => (was === recording ? null : !recording);
 
-  const vista = { cardsOpen, sessionTitle, notices, markAt, MARK_HIGH, stepRow, offsetSeconds, exportBlock, exportFailure, exportNotes, exportAverages, SPANS, night, go, shift, undo, whole, step, reveal, picked, rowsOf, inView, counts, summary, nextProposal, meanAt, seconds, windows };
+  const vista = { shiftSummary, exportTimes, cardsOpen, sessionTitle, notices, markAt, MARK_HIGH, stepRow, offsetSeconds, exportBlock, exportFailure, exportNotes, exportAverages, SPANS, night, go, shift, undo, whole, step, reveal, picked, rowsOf, inView, counts, summary, nextProposal, meanAt, seconds, windows };
   if (typeof module === "object") module.exports = vista;
   else window.vista = vista;
 })();

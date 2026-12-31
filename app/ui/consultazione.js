@@ -897,18 +897,6 @@
   $("cons-prev").addEventListener("click", () => zoom((view) => window.vista.shift(view, -1)));
   $("cons-next").addEventListener("click", () => zoom((view) => window.vista.shift(view, 1)));
   $("cons-annulla-zoom").addEventListener("click", () => zoom(window.vista.undo));
-  // "Comandi" si chiude con un clic fuori o con Esc.
-  const menus = [...document.querySelectorAll(".comandi")];
-  const closeMenus = (keep) => menus.forEach((menu) => menu !== keep && (menu.open = false));
-  document.addEventListener("click", (e) => closeMenus(menus.find((menu) => menu.contains(e.target))));
-  // Prima di `onKey`: Esc chiude il menu e non tocca il punto né la vista.
-  document.addEventListener("keydown", (e) => {
-    const open = e.key === "Escape" && menus.find((menu) => menu.open);
-    if (!open) return;
-    e.preventDefault();
-    closeMenus();
-    open.querySelector("summary").focus();
-  });
   document.addEventListener("keydown", onKey);
 
   const { clock } = window.grafici;
