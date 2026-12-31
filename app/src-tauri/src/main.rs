@@ -292,6 +292,34 @@ fn shift_offset(library: State<Library>, scarto_s: i64) -> Option<OffsetPreview>
     Some(shift_view::offset_preview(&summary, scarto_s))
 }
 
+/// Dove andrà il pacchetto della sessione aperta.
+#[tauri::command(async)]
+fn export_folder(library: State<Library>) -> Option<String> {
+    let folder = library.export_folder()?;
+    Some(folder.display().to_string())
+}
+
+/// "Cambia...": la cartella scelta si ricorda. `None` se si annulla.
+#[tauri::command(async)]
+fn choose_export_folder(
+    handle: AppHandle,
+    app: State<Arc<App>>,
+    library: State<Library>,
+) -> Result<Option<String>, String> {
+    let mut dialog = handle.dialog().file();
+    dialog = dialog.set_title("Scegli dove salvare il pacchetto");
+    if let Some(current) = library.export_folder() {
+        dialog = dialog.set_directory(current);
+    }
+    let picked = dialog.blocking_pick_folder();
+    let Some(folder) = picked.and_then(|folder| folder.into_path().ok()) else {
+        return Ok(None);
+    };
+    app.save_export_folder(&folder)?;
+    library.set_export_folder(Some(folder.clone()));
+    Ok(Some(folder.display().to_string()))
+}
+
 /// Torna il nome del file creato; la percentuale arriva su `avanzamento`.
 #[tauri::command(async)]
 fn export_package(
@@ -362,6 +390,8 @@ fn main() {
         .manage(Library::default())
         .setup(|app| {
             if let Ok(config_dir) = app.path().app_config_dir() {
+                let exports = polarpap::folder::load_export(&config_dir);
+                app.state::<Library>().set_export_folder(exports);
                 app.state::<Arc<App>>().load_folder(config_dir);
             }
             ble::run_clock(app.state::<Arc<App>>().inner().clone());
@@ -404,6 +434,8 @@ fn main() {
             session_log,
             decide_anomaly,
             shift_offset,
+            export_folder,
+            choose_export_folder,
             export_package,
             cancel_export,
             reveal_package

@@ -67,6 +67,8 @@ struct Inner {
     path: Option<PathBuf>,
     list: Vec<(u64, Summary)>,
     night: Option<Arc<Night>>,
+    /// Dove va il pacchetto ZIP, se l'utente ha scelto; se no accanto alla sessione.
+    destination: Option<PathBuf>,
     /// L'ultimo pacchetto ZIP, con la sua sessione.
     package: Option<(String, PathBuf)>,
     /// Numeri d'ordine di elenchi e aperture: vale solo l'ultimo comando.
@@ -444,7 +446,9 @@ impl Library {
                     // La confermata vale anche se la regola non la propone più.
                     match confirmed {
                         Some(at) => drop(notes.remove(at)),
-                        None => drop(proposal()?),
+                        None => {
+                            proposal()?;
+                        }
                     }
                     discarded.push((kind.into(), start_ns));
                 }
@@ -452,6 +456,22 @@ impl Library {
             Ok(())
         })?;
         Ok(view::anomalies(&night, None))
+    }
+
+    pub fn set_export_folder(&self, folder: Option<PathBuf>) {
+        self.lock().destination = folder;
+    }
+
+    /// Dove andrà il pacchetto della sessione aperta.
+    pub fn export_folder(&self) -> Option<PathBuf> {
+        let inner = self.lock();
+        inner
+            .destination
+            .clone()
+            .or_else(|| match &inner.night.as_ref()?.summary.source {
+                Source::Folder(folder) => folder.parent().map(Path::to_path_buf),
+                Source::Zip { .. } => None,
+            })
     }
 
     /// Crea il pacchetto ZIP della sessione `chiave` e ne torna il nome. `recording`:
@@ -482,7 +502,8 @@ impl Library {
             let _notes = self.1.lock().unwrap_or_else(|e| e.into_inner());
             self.current(chiave)?
         };
-        let made = package::export(&night, &options, progress, &self.3)?;
+        let chosen = self.lock().destination.clone();
+        let made = package::export_in(&night, &options, chosen.as_deref(), progress, &self.3)?;
         let name = made.file_name().unwrap_or_default().to_string_lossy();
         let name = name.into_owned();
         self.lock().package = Some((chiave.into(), made));

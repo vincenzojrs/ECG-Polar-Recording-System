@@ -96,6 +96,8 @@
       const offset = typed();
       const found = offset === null ? null : await invoke("shift_offset", { scartoS: offset });
       if (session !== detail || blocked()) return;
+      const folder = await invoke("export_folder");
+      if (session !== detail || blocked()) return;
       const notes = notesChoice(data);
       const averages = window.vista.exportAverages(window.consultazione.averages(), window.consultazione.showsRmssd());
       job = {
@@ -106,6 +108,7 @@
         averages,
         name: found?.pacchetto ?? null,
         applied: found?.gia_applicato ?? null,
+        folder: folder ?? "",
       };
       for (const [id, on, label] of [
         ["zip-note", notes.any, notes.text],
@@ -171,6 +174,10 @@
     }
     show("zip-filtro", choosing && job.filtro ? FILTER : "");
     $("zip-avanzamento").hidden = next !== "corso";
+    // La cartella si cambia anche dopo un errore, prima di "Riprova".
+    $("zip-destinazione").hidden = next === "corso";
+    $("zip-cambia").hidden = next === "riuscita";
+    text($("zip-cartella"), job.folder);
     $("zip-pacchetto-box").hidden = !job.name;
     text($("zip-pacchetto-etichetta"), next === "fallita" ? "Pacchetto non creato" : "Pacchetto");
     text($("zip-pacchetto"), job.name ?? "");
@@ -206,6 +213,22 @@
       if (own.cancelled && String(error) === CANCELLED) return close();
       to("fallita", String(error));
     }
+  }
+
+  async function changeFolder() {
+    const own = job;
+    $("zip-cambia").disabled = $("zip-conferma").disabled = true;
+    try {
+      const folder = await invoke("choose_export_folder");
+      if (folder !== null) own.folder = folder;
+      show("zip-errore", "");
+    } catch (error) {
+      show("zip-errore", String(error));
+    }
+    $("zip-cambia").disabled = false;
+    if (own !== job) return;
+    $("zip-conferma").disabled = phase === "scelta" && own.offset === null;
+    text($("zip-cartella"), own.folder);
   }
 
   function close() {
@@ -245,6 +268,7 @@
   // non conta.
   $("zip-conferma").addEventListener("click", (e) => e.detail <= 1 && confirm());
   $("zip-chiudi").addEventListener("click", (e) => e.detail <= 1 && leave());
+  $("zip-cambia").addEventListener("click", (e) => e.detail <= 1 && changeFolder());
   // Con l'esportazione in corso Esc non chiude: si annulla con il suo pulsante.
   $("finestra-esporta").addEventListener("cancel", (e) => phase === "corso" && e.preventDefault());
   // Anche chiusa con Esc il focus torna al pulsante.

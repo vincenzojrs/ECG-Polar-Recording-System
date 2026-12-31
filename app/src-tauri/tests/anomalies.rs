@@ -889,7 +889,10 @@ fn scartare_vale_anche_su_una_confermata() {
     let after = decide(&library, key, 300, Decision::Discard).unwrap();
 
     assert_eq!(rows(&after.proposte), [LOW]);
-    assert_eq!(rows(&after.scartate), [(300, "Scartata", Some("82 bpm"), Some("60 bpm"))]);
+    assert_eq!(
+        rows(&after.scartate),
+        [(300, "Scartata", Some("82 bpm"), Some("60 bpm"))]
+    );
     assert_eq!(read(&folder, "annotations.csv"), HEADER);
     assert_eq!(
         read(&folder, "anomalies.csv"),
@@ -924,7 +927,10 @@ fn high(second: i64) -> String {
 }
 
 fn low(second: i64) -> String {
-    format!("{},anomaly_hr,,\"40 bpm, mediana 60 bpm\",confirmed,1\n", at(second))
+    format!(
+        "{},anomaly_hr,,\"40 bpm, mediana 60 bpm\",confirmed,1\n",
+        at(second)
+    )
 }
 
 #[test]
@@ -959,7 +965,10 @@ fn pacchetto_con_scartata_confermata_nota_e_scarto() {
     // Confermata a mano: entra una volta sola.
     let (library, detail) = open(&folder);
     decide(&library, &detail.chiave, 500, Decision::Confirm).unwrap();
-    assert_eq!(packaged(&folder, 0).unwrap(), format!("{HEADER}{note}{}", low(500)));
+    assert_eq!(
+        packaged(&folder, 0).unwrap(),
+        format!("{HEADER}{note}{}", low(500))
+    );
 }
 
 #[test]
