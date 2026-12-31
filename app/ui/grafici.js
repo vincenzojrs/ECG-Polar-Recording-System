@@ -212,7 +212,7 @@
       }
     };
     trace(curve, css.color, mean ? 1 : 1.2);
-    if (mean) trace(mean, color("--accento-pieno"), 2.5);
+    if (mean) trace(mean, color("--accento"), 2.5);
 
     // Larghe quanto l'anomalia, almeno 4 px.
     canvas.marks = points.map((point) => {

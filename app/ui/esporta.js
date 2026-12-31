@@ -6,7 +6,7 @@
   const { invoke, Channel } = window.__TAURI__.core;
   const $ = (id) => document.getElementById(id);
   const CANCELLED = "Esportazione annullata.";
-  const NOT_COMPLETED = "Lo Shift accetta solo sessioni completate.";
+  const NOT_COMPLETED = "Lo Shift temporale accetta solo sessioni completate.";
   const SIGNALS = "ECG, battito, R-R e HRV con i valori registrati";
   const FILTER = "Escludi gli R-R che tornano indietro nel tempo";
 
@@ -126,14 +126,14 @@
     }
   }
 
-  const signals = () => `${SIGNALS}${job.offset ? ", agli orari spostati dallo Shift" : ""}.`;
+  const signals = () => `${SIGNALS}${job.offset ? ", agli orari spostati dallo Shift temporale" : ""}.`;
 
   // Ciò che il pacchetto creato contiene.
   function contents() {
     const { opzioni } = job;
     return [
       `Segnali originali: ${signals()}`,
-      job.offset && `Shift: ${signed(job.offset)}`,
+      job.offset && `Shift temporale: ${signed(job.offset)}`,
       opzioni.filtro && FILTER,
       opzioni.note && `Annotazioni e anomalie: ${job.notes.text}`,
       opzioni.medie && `Medie mobili: ${job.averages.text}`,
@@ -165,7 +165,7 @@
     const failure = next === "fallita" ? window.vista.exportFailure(reason) : null;
     show("zip-testo", failure ? failure.text : TITLES[next][1]);
     const invalid = choosing && job.offset === null;
-    show("zip-errore", invalid ? "Scarto non valido: correggilo nella box Shift prima di esportare." : reason);
+    show("zip-errore", invalid ? "Scarto non valido: correggilo nella box Shift temporale prima di esportare." : reason);
     $("zip-scelte").hidden = $("zip-orari-box").hidden = !choosing;
     if (choosing) {
       text($("zip-segnali"), `Sempre inclusi: ${signals()}`);

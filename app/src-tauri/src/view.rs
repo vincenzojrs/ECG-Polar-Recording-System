@@ -483,7 +483,7 @@ fn states(night: &Night, unreadable: &BTreeSet<&str>) -> Vec<Avviso> {
         add("Chiusa per errore di scrittura", "La registrazione si è fermata per un errore di scrittura. Si consultano i dati scritti.".into());
     }
     if summary.state == State::Interrupted {
-        add("Sessione interrotta", "La registrazione non è stata chiusa. Si consultano i dati scritti fino all'interruzione; il resto non esiste. Lo Shift non è disponibile.".into());
+        add("Sessione interrotta", "La registrazione non è stata chiusa. Si consultano i dati scritti fino all'interruzione; il resto non esiste. Lo Shift temporale non è disponibile.".into());
     }
     if !unreadable.is_empty() {
         add("File illeggibile", unreadable_text(night, unreadable));

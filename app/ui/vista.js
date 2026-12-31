@@ -164,8 +164,8 @@
 
   // La riga "Orari" della finestra Esporta.
   function exportTimes(typed, applied) {
-    const none = applied ? "Nessun nuovo scarto nella box Shift." : "Come registrati: nessuno scarto nella box Shift.";
-    const now = typed ? `Shift di ${typed}: si applica a tutto il pacchetto.` : none;
+    const none = applied ? "Nessun nuovo scarto nella box Shift temporale." : "Come registrati: nessuno scarto nella box Shift temporale.";
+    const now = typed ? `Shift temporale di ${typed}: si applica a tutto il pacchetto.` : none;
     return applied ? `Già spostata di ${applied}. ${now}` : now;
   }
 
