@@ -214,12 +214,14 @@ button.ora { min-width: var(--spazio-8); padding: 0; border: 0; background: none
 }
 #fianco-voci { flex: 1 1 0; min-height: calc(2 * var(--spazio-9)); overflow-y: auto; list-style: none; margin: 0; padding: var(--spazio-2); }
 #fianco-voci li { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--spazio-2); overflow-wrap: anywhere; }
-.voce-riga { flex: 1 1 0; display: flex; align-items: center; justify-content: space-between; gap: var(--spazio-3); min-width: 0; min-height: 32px; padding: 0 var(--spazio-3); border: 0; border-radius: var(--raggio-scheda); background: none; text-align: left; font-size: 13px; font-variant-numeric: tabular-nums; }
-.voce-riga > :last-child { text-align: right; }
+.voce-riga { flex: 1 1 0; display: flex; align-items: center; justify-content: space-between; gap: var(--spazio-2); min-width: 0; min-height: 32px; padding: 0 var(--spazio-2); border: 0; border-radius: var(--raggio-scheda); background: none; text-align: left; font-size: 13px; font-variant-numeric: tabular-nums; }
+.voce-riga > :first-child { white-space: nowrap; }
+.voce-riga > :last-child { min-width: 0; text-align: right; }
 .voce-riga[aria-current="true"], .voce-riga[aria-current="true"]:hover { background: var(--accento-tenue); color: var(--accento-forte); font-weight: 600; }
 .voce.scartata .voce-riga { text-decoration: line-through; color: var(--testo-secondario); }
 #fianco-voci .azioni { flex-direction: row; flex-wrap: wrap; justify-content: flex-end; margin-left: auto; }
-#fianco-voci .azioni button { min-width: var(--spazio-8); padding: 0 var(--spazio-2); }
+#fianco-voci .azioni { gap: var(--spazio-1); }
+#fianco-voci .azioni button { min-width: 30px; padding: 0 var(--spazio-2); }
 #fianco-voci .azioni button[aria-pressed="true"] { background: var(--accento-tenue); border-color: var(--accento-contorno); color: var(--accento-forte); }
 
 /* Modulo dell'annotazione, in basso e sempre in vista. */
@@ -260,7 +262,7 @@ label.scelta-esporta { cursor: pointer; }
 label.scelta-esporta:has(:disabled) { cursor: default; color: var(--testo-secondario); }
 .avanzamento { display: flex; align-items: center; gap: var(--spazio-3); margin: var(--spazio-4) 0; }
 .avanzamento output { min-width: 5ch; text-align: right; font-variant-numeric: tabular-nums; }
-.destinazione { display: flex; align-items: center; justify-content: space-between; gap: var(--spazio-3); }
+.destinazione { display: flex; align-items: center; justify-content: space-between; gap: var(--spazio-3); margin-bottom: var(--spazio-3); }
 .destinazione dl { min-width: 0; }
 .destinazione dd { margin: 0; }
 .destinazione button { flex: none; }
