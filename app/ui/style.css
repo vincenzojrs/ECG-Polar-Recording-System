@@ -218,13 +218,14 @@ button.ora { min-width: var(--spazio-8); padding: 0; border: 0; background: none
   #cons-fianco { display: flex; flex-direction: column; position: sticky; top: var(--spazio-3); overflow: auto; margin: 0; padding: var(--spazio-3); }
 }
 #fianco-voci { flex: 1 1 0; min-height: calc(2 * var(--spazio-9)); overflow-y: auto; list-style: none; margin: 0; padding: var(--spazio-2); }
-#fianco-voci li { overflow-wrap: anywhere; }
-.voce-riga { display: flex; align-items: center; justify-content: space-between; gap: var(--spazio-3); width: 100%; min-height: 32px; padding: 0 var(--spazio-3); border: 0; border-radius: var(--raggio-scheda); background: none; text-align: left; font-size: 13px; font-variant-numeric: tabular-nums; }
+#fianco-voci li { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--spazio-2); overflow-wrap: anywhere; }
+.voce-riga { flex: 1 1 0; display: flex; align-items: center; justify-content: space-between; gap: var(--spazio-3); min-width: 0; min-height: 32px; padding: 0 var(--spazio-3); border: 0; border-radius: var(--raggio-scheda); background: none; text-align: left; font-size: 13px; font-variant-numeric: tabular-nums; }
 .voce-riga > :last-child { text-align: right; }
 .voce-riga[aria-current="true"], .voce-riga[aria-current="true"]:hover { background: var(--accento-tenue); color: var(--accento-forte); font-weight: 600; }
-.voce-scelta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spazio-2); padding: var(--spazio-2) var(--spazio-3) var(--spazio-3); }
-.voce-scelta p { flex: 1 1 90px; min-width: 0; margin: 0; }
+.voce.scartata .voce-riga { text-decoration: line-through; color: var(--testo-secondario); }
 #fianco-voci .azioni { flex-direction: row; flex-wrap: wrap; justify-content: flex-end; margin-left: auto; }
+#fianco-voci .azioni button { min-width: var(--spazio-8); padding: 0 var(--spazio-2); }
+#fianco-voci .azioni button[aria-pressed="true"] { background: var(--accento-tenue); border-color: var(--accento-contorno); color: var(--accento-forte); }
 
 /* Modulo dell'annotazione, in basso e sempre in vista. */
 .chart .bozza { min-width: 2px; border: 0 solid var(--accento); border-width: 0 2px; background: color-mix(in srgb, var(--accento) 20%, transparent); }

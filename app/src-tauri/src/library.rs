@@ -1,7 +1,7 @@
 //! L'elenco corrente e la sessione aperta. Ha un blocco proprio, che non si tiene
 //! mai mentre si legge o si calcola, e non conosce la registrazione.
 
-use crate::anomalies::{find, Signal};
+use crate::anomalies::{find, Proposal, Signal};
 use crate::extract;
 use crate::log::{self, Registro};
 use crate::night::{note_id, Night, Note};
@@ -402,8 +402,8 @@ impl Library {
         Ok(log::table(&night, error))
     }
 
-    /// Conferma, scarta o rimette da decidere la proposta di `signal` che inizia a
-    /// `start_ns`. Ogni decisione scrive un file solo.
+    /// Conferma, scarta o rimette com'era la proposta di `signal` che inizia a
+    /// `start_ns`. Scartare una confermata a mano la toglie anche dalle annotazioni.
     pub fn decide(
         &self,
         chiave: &str,
@@ -436,25 +436,16 @@ impl Library {
                 Decision::Confirm if confirmed.is_some() => {}
                 Decision::Discard if gone.is_some() => {}
                 Decision::Confirm if gone.is_some() => return Err(decided.into()),
-                Decision::Discard if confirmed.is_some() => return Err(decided.into()),
                 Decision::Confirm => {
-                    let p = proposal()?;
-                    let unit = if signal == Signal::Hr { "bpm" } else { "ms" };
-                    let (value, median) = (p.value.round(), p.median.round());
-                    notes.push(Note {
-                        id: note_id(),
-                        start_ns,
-                        end_ns: p.end_ns,
-                        kind: kind.into(),
-                        text: format!("{value} {unit}, mediana {median} {unit}"),
-                        quality: "confirmed".into(),
-                        segment: view::segment_at(night, start_ns),
-                        row: String::new(),
-                    });
+                    notes.push(confirmed_note(night, &proposal()?));
                     notes.sort_by_key(|n| n.start_ns);
                 }
                 Decision::Discard => {
-                    proposal()?;
+                    // La confermata vale anche se la regola non la propone più.
+                    match confirmed {
+                        Some(at) => drop(notes.remove(at)),
+                        None => drop(proposal()?),
+                    }
                     discarded.push((kind.into(), start_ns));
                 }
             }
@@ -594,6 +585,22 @@ impl Library {
             Source::Folder(path) => Some(path.clone()),
             Source::Zip { archive, .. } => Some(archive.clone()),
         }
+    }
+}
+
+/// La riga di una proposta confermata, in `annotations.csv` e nel pacchetto.
+pub(crate) fn confirmed_note(night: &Night, p: &Proposal) -> Note {
+    let unit = if p.signal == Signal::Hr { "bpm" } else { "ms" };
+    let (value, median) = (p.value.round(), p.median.round());
+    Note {
+        id: note_id(),
+        start_ns: p.start_ns,
+        end_ns: p.end_ns,
+        kind: p.signal.kind().into(),
+        text: format!("{value} {unit}, mediana {median} {unit}"),
+        quality: "confirmed".into(),
+        segment: view::segment_at(night, p.start_ns),
+        row: String::new(),
     }
 }
 

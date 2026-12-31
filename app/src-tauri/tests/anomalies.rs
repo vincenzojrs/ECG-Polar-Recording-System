@@ -6,12 +6,14 @@ use common::{info, read, TempDir};
 use polarpap::anomalies::{find, Proposal, Signal};
 use polarpap::library::{Decision, Library};
 use polarpap::night::Night;
+use polarpap::package::{export, Options};
 use polarpap::session::{SessionWriter, Stream};
 use polarpap::sessions::scan;
-use polarpap::view::{Anomalia, Anomalie, Detail};
-use std::fs;
-use std::io::Write as _;
+use polarpap::view::{Anomalia, Anomalie, Averages, Detail};
+use std::fs::{self, File};
+use std::io::{Read as _, Write as _};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
 
 const SECOND: i64 = 1_000_000_000;
 const START: i64 = 1_790_000_000_000_000_000;
@@ -358,9 +360,8 @@ fn conferma_scrive_in_annotations() {
     );
     assert!(!folder.join("anomalies.csv").exists());
 
-    // Confermare di nuovo non duplica; per scartare prima si annulla.
+    // Confermare di nuovo non duplica.
     decide(&library, key, 300, Decision::Confirm).unwrap();
-    assert!(decide(&library, key, 300, Decision::Discard).is_err());
     assert!(decide(&library, key, 100, Decision::Confirm).is_err());
     assert_eq!(read(&folder, "annotations.csv"), written);
     let (library, detail) = open(&folder);
@@ -875,4 +876,97 @@ fn in_un_originale_l_inizio_vero_vale_anche_dopo_una_lunga_sospensione() {
         find(&load(&folder)),
         [proposal(Signal::Hr, at(600), None, 90.0, 60.0)]
     );
+}
+
+#[test]
+fn scartare_vale_anche_su_una_confermata() {
+    let temp = TempDir::new();
+    let folder = peaks(&temp.0);
+    let (library, detail) = open(&folder);
+    let key = &detail.chiave;
+    decide(&library, key, 300, Decision::Confirm).unwrap();
+
+    let after = decide(&library, key, 300, Decision::Discard).unwrap();
+
+    assert_eq!(rows(&after.proposte), [LOW]);
+    assert_eq!(rows(&after.scartate), [(300, "Scartata", Some("82 bpm"), Some("60 bpm"))]);
+    assert_eq!(read(&folder, "annotations.csv"), HEADER);
+    assert_eq!(
+        read(&folder, "anomalies.csv"),
+        format!("{DISCARDED}{},anomaly_hr\n", at(300))
+    );
+}
+
+/// `annotations.csv` del pacchetto creato con lo scarto `offset_s`.
+fn packaged(folder: &Path, offset_s: i64) -> Option<String> {
+    let options = Options {
+        notes: true,
+        averages: Averages::default(),
+        offset_ns: offset_s * SECOND,
+        drop_backward_rr: false,
+    };
+    let made = export(&load(folder), &options, &|_| {}, &AtomicBool::new(false)).unwrap();
+    let mut zip = zip::ZipArchive::new(File::open(made).unwrap()).unwrap();
+    let mut content = String::new();
+    zip.by_name("annotations.csv")
+        .ok()?
+        .read_to_string(&mut content)
+        .unwrap();
+    Some(content)
+}
+
+fn high(second: i64) -> String {
+    format!(
+        "{},anomaly_hr,{},\"82 bpm, mediana 60 bpm\",confirmed,1\n",
+        at(second),
+        at(second + 2) + 1
+    )
+}
+
+fn low(second: i64) -> String {
+    format!("{},anomaly_hr,,\"40 bpm, mediana 60 bpm\",confirmed,1\n", at(second))
+}
+
+#[test]
+fn pacchetto_le_proposte_intatte_sono_confermate() {
+    let temp = TempDir::new();
+    let folder = peaks(&temp.0);
+    let before = contents(&folder);
+
+    let written = packaged(&folder, 0).unwrap();
+
+    assert_eq!(written, format!("{HEADER}{}{}", high(300), low(500)));
+    assert_eq!(contents(&folder), before, "la sessione non cambia");
+}
+
+#[test]
+fn pacchetto_con_scartata_confermata_nota_e_scarto() {
+    let temp = TempDir::new();
+    let folder = peaks(&temp.0);
+    let note = format!("{},manual,,\"nota finta\",manual,1\n", at(400));
+    std::fs::write(folder.join("annotations.csv"), format!("{HEADER}{note}")).unwrap();
+    let (library, detail) = open(&folder);
+    decide(&library, &detail.chiave, 300, Decision::Discard).unwrap();
+    let before = contents(&folder);
+
+    let written = packaged(&folder, 90).unwrap();
+
+    // Con lo scarto le righe sono riscritte come nella copia, con le virgolette solo se servono.
+    let moved = format!("{},manual,,nota finta,manual,1\n", at(490));
+    assert_eq!(written, format!("{HEADER}{moved}{}", low(590)));
+    assert_eq!(contents(&folder), before, "la sessione non cambia");
+
+    // Confermata a mano: entra una volta sola.
+    let (library, detail) = open(&folder);
+    decide(&library, &detail.chiave, 500, Decision::Confirm).unwrap();
+    assert_eq!(packaged(&folder, 0).unwrap(), format!("{HEADER}{note}{}", low(500)));
+}
+
+#[test]
+fn pacchetto_senza_sapere_le_scartate_non_aggiunge_proposte() {
+    let temp = TempDir::new();
+    let folder = peaks(&temp.0);
+    std::fs::write(folder.join("anomalies.csv"), "rovinato\n").unwrap();
+
+    assert_eq!(packaged(&folder, 0), None);
 }

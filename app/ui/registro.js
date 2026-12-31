@@ -66,9 +66,9 @@
     return element;
   }
 
-  // `short` è la colonna: "Scarta" e "Rimuovi" diventano una X con il nome intero accanto.
+  // `short` è la colonna: "Rimuovi" diventa una X con il nome intero accanto.
   function destructive(label, name, action, onClick, short) {
-    const element = button(short ? "X" : label, name, action, onClick);
+    const element = button(short ? "\u2715" : label, name, action, onClick);
     if (short) element.title = name;
     return element;
   }
@@ -85,6 +85,9 @@
           button("Annulla", "", "annulla", (e) => ask(null, row, boxOf(e))),
         ];
       }
+      const removal = destructive("Rimuovi", `Rimuovi annotazione delle ${row.ora}`, "rimuovi", (e) => e.detail <= 1 && ask(row.nota, row, boxOf(e)), short);
+      // La modifica resta nella tabella.
+      if (short) return [removal];
       return [
         button("Modifica", `Modifica annotazione delle ${row.ora}`, "modifica", async (e) => {
           // Il secondo clic di un doppio clic su una riga cade sui pulsanti della voce aperta.
@@ -93,20 +96,28 @@
           // Con "Continua a scrivere" resta l'elenco di prima.
           if (await window.areaAnnotazioni.edit(row)) editedIn = box;
         }),
-        destructive("Rimuovi", `Rimuovi annotazione delle ${row.ora}`, "rimuovi", (e) => e.detail <= 1 && ask(row.nota, row, boxOf(e)), short),
+        removal,
       ];
     }
     if (!row.proposta) return [];
     // Il secondo clic di un doppio clic non decide sulla riga che prende il posto.
     const choose = (action) => (e) => e.detail <= 1 && decide(row, action, boxOf(e));
-    if (row.origine === "Suggerita") {
-      return [
-        button("Conferma", `Conferma la proposta ${of}`, "confirm", choose("confirm")),
-        destructive("Scarta", `Scarta la proposta ${of}`, "discard", choose("discard"), short),
-      ];
+    const gone = row.categoria === "scartata";
+    if (short) {
+      // La spunta è già accesa: serve solo a recuperare una scartata.
+      const keep = button("\u2713", gone ? `Recupera l'anomalia ${of}` : `Anomalia confermata, ${of}`, "undo", (e) => gone && choose("undo")(e));
+      const drop = button("\u2715", `Scarta l'anomalia ${of}`, "discard", (e) => !gone && choose("discard")(e));
+      keep.setAttribute("aria-pressed", String(!gone));
+      drop.setAttribute("aria-pressed", String(gone));
+      return [keep, drop];
     }
-    return [button("Annulla decisione", `Annulla la decisione sulla proposta ${of}`, "undo", choose("undo"))];
+    return gone
+      ? [button("Recupera", `Recupera l'anomalia ${of}`, "undo", choose("undo"))]
+      : [button("Scarta", `Scarta l'anomalia ${of}`, "discard", choose("discard"))];
   }
+
+  // Le proposte non scartate valgono come confermate.
+  const shownOrigin = (row) => (row.origine === "Suggerita" ? "Confermata" : row.origine);
 
   function timeButton(row) {
     const time = button(row.ora, `Vai alle ${row.ora} nei grafici`, "vai", () => window.consultazione.goTo(row));
@@ -128,7 +139,7 @@
     th.scope = "row";
     th.append(timeButton(row));
     tr.append(th);
-    for (const cell of [row.fine ?? "-", row.voce, row.dettaglio || "-", row.origine]) {
+    for (const cell of [row.fine ?? "-", row.voce, row.dettaglio || "-", shownOrigin(row)]) {
       tr.insertCell().textContent = cell;
     }
     const last = tr.insertCell();
@@ -141,7 +152,7 @@
     return tr;
   }
 
-  // La voce scelta: la sua riga si apre e la sua barretta si contorna.
+  // La voce scelta: la sua riga si evidenzia e la sua barretta si contorna.
   function choose(row) {
     const next = key(row);
     if (next === chosen) return;
@@ -162,9 +173,11 @@
   const focusRow = (chiave) =>
     $("fianco-voci").querySelector(`[data-chiave="${chiave}"] .voce-riga`)?.focus({ preventScroll: true });
 
+  // Una riga della colonna: ora, nome e i suoi comandi. Niente dettaglio a comparsa.
   function item(row) {
     const li = document.createElement("li");
     li.dataset.chiave = key(row);
+    li.className = row.categoria === "scartata" ? "voce scartata" : "voce";
     const head = button("", "", "scegli", () => {
       choose(row);
       // WebKit non dà il focus a un pulsante cliccato: senza, le frecce non andrebbero.
@@ -179,20 +192,9 @@
       head.append(part);
     }
     li.append(head);
-    if (key(row) !== chosen) return li;
-    head.setAttribute("aria-current", "true");
-    // Dettaglio a sinistra e pulsanti a destra, sulla stessa riga.
-    const more = document.createElement("div");
-    more.className = "voce-scelta";
-    if (row.dettaglio) {
-      const detailLine = document.createElement("p");
-      detailLine.className = "soft";
-      detailLine.textContent = row.dettaglio;
-      more.append(detailLine);
-    }
+    if (key(row) === chosen) head.setAttribute("aria-current", "true");
     const found = actions(row, true);
-    if (found.length) more.append(actionBox(found));
-    if (more.hasChildNodes()) li.append(more);
+    if (found.length) li.append(actionBox(found));
     return li;
   }
 
@@ -235,7 +237,8 @@
     message("fianco-vuoto", sideEmpty(shown));
     // Con file persi il numero non si sa.
     const known = data && drawn && !notesLost() && data.da_decidere !== null && !data.incompleta;
-    message("fianco-titolo", known ? `Voci (${shown.length})` : "Voci");
+    const kept = shown.filter((row) => row.categoria !== "scartata").length;
+    message("fianco-titolo", known ? `Voci (${kept})` : "Voci");
     box.replaceChildren(...shown.map(item));
     if (!focused) return;
     const again = box.querySelector(`[data-chiave="${chiave}"] [data-azione="${focused.dataset.azione}"]`);
@@ -355,7 +358,7 @@
     if (busy) return;
     busy = true;
     const target = detail;
-    // Dopo una decisione il focus va alla proposta da decidere che segue.
+    // Dalla tabella la riga scartata sparisce: il focus va all'anomalia che segue.
     const near = window.vista.nextProposal(listOf(box), row);
     try {
       const next = await invoke("decide_anomaly", {
@@ -367,11 +370,8 @@
       window.consultazione.notesChanged(target, next.annotazioni);
       if (target !== detail) return;
       await refresh();
-      // In colonna la scelta segue la proposta da decidere.
-      if (near && action !== "undo" && inSide(box)) follow(near);
-      const focus = action === "undo"
-        ? rowButton(row, "confirm", box)
-        : (near && rowButton(near, "confirm", box)) ?? rowButton(row, "undo", box);
+      // In colonna la riga resta al suo posto.
+      const focus = rowButton(row, action, box) ?? (near && rowButton(near, "discard", box));
       (focus ?? fallback(box)).focus();
     } catch (error) {
       if (target !== detail) return;
@@ -385,7 +385,7 @@
     }
   }
 
-  // Le barrette sopra il grafico `name`: vuote da decidere, piene se confermate.
+  // Le barrette sopra il grafico `name`.
   function points(name, chart) {
     // Quelle HRV sono calcolate sull'RMSSD degli R-R filtrati.
     if (name === "hrv" && !(chart.metric === "rmssd" && chart.filtrati)) return [];
@@ -397,7 +397,6 @@
         a_ms: row.punto.fine_ms ?? row.ms,
         // Dove va il cursore con un clic: il punto, tenuto nel tratto visibile.
         ms: Math.max(chart.da_ms, Math.min(chart.a_ms, row.punto.ms)),
-        full: row.origine === "Confermata",
         selected: key(row) === chosen,
         label: [row.voce, row.dettaglio].filter(Boolean).join(", "),
         choose: () => chooseMark(row),
