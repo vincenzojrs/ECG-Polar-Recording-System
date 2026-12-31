@@ -59,7 +59,7 @@
   }
 
   // Il grafico `name` di `chart`; con una media, l'originale resta sottile sotto di lei.
-  // `points` sono le proposte di anomalia: barrette vuote o piene sopra il tracciato.
+  // `points` sono le anomalie non scartate: barrette sopra il tracciato.
   function paint(canvas, status, name, chart, options) {
     const { failed, fuso, note = "", points = [] } = options;
     if (!chart) return placeholder(canvas, status, failed ? "Non disponibile" : "Caricamento...");
@@ -221,10 +221,7 @@
     });
     g.lineWidth = 1;
     g.fillStyle = g.strokeStyle = color("--accento-pieno");
-    for (const { x: left, y: at, w, full } of canvas.marks) {
-      if (full) g.fillRect(left, at, w, HIGH);
-      else g.strokeRect(left + 0.5, at + 0.5, w - 1, HIGH - 1);
-    }
+    for (const { x: left, y: at, w } of canvas.marks) g.fillRect(left, at, w, HIGH);
     // La voce scelta è contornata, sopra le barrette vicine.
     g.lineWidth = 2;
     g.strokeStyle = color("--testo");
@@ -259,8 +256,7 @@
     const written = marks.length ? `. Segni: ${[...new Set(marks.map((m) => m.testo))].join(", ")}` : "";
     const source = note ? `. ${note}` : "";
     const averaged = mean ? ", originale e media mobile" : "";
-    const full = points.filter((point) => point.full).length;
-    const signed = points.length ? `. Proposte: ${points.length - full} da decidere, ${full} confermate` : "";
+    const signed = points.length ? `. Anomalie: ${points.length}` : "";
     const range = `da ${formatSessionTime(chart.da_ms, fuso)} a ${formatSessionTime(chart.a_ms, fuso)}`;
     canvas.setAttribute("aria-label", `Grafico ${title}${averaged}, ${range}${written}${signed}${source}`);
   }

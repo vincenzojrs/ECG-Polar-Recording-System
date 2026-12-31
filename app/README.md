@@ -1,6 +1,6 @@
 # PolarPAP 2.0 (in sviluppo)
 
-App Tauri che collega un Polar H10, mostra ECG, battito, contatto e batteria e registra negli stessi file di PolarPAP (`schema_version` 1). In Consultazione rilegge le sessioni registrate, da cartella o da archivio ZIP, senza modificare i campioni: mostra le medie mobili, permette di annotare e di confermare o scartare le anomalie proposte, imposta lo scarto dell'orologio del PAP (Shift) ed esporta un pacchetto ZIP per Sleep Guardian. PolarPAP (cartella principale della repository) resta in uso finché questa app non raggiunge la parità. Non è per diagnosi.
+App Tauri che collega un Polar H10, mostra ECG, battito, contatto e batteria e registra negli stessi file di PolarPAP (`schema_version` 1). In Consultazione rilegge le sessioni registrate, da cartella o da archivio ZIP, senza modificare i campioni: mostra le medie mobili, permette di annotare e di scartare o recuperare le anomalie proposte, imposta lo scarto dell'orologio del PAP (Shift) ed esporta un pacchetto ZIP per Sleep Guardian. PolarPAP (cartella principale della repository) resta in uso finché questa app non raggiunge la parità. Non è per diagnosi.
 
 La versione Windows si compila nei controlli automatici ma **non è provata**.
 
@@ -112,16 +112,14 @@ Le annotazioni stanno in `annotations.csv`, nella cartella della sessione (`star
 | `type` | `manual` | Nota (anche le annotazioni di "Segna adesso") |
 | `quality` | `manual` | Si può modificare e rimuovere |
 
-Le righe con un'altra `quality` non si modificano da qui e vengono riscritte identiche, anche con un tipo sconosciuto. Le anomalie confermate si annullano con "Annulla decisione".
+Le righe con un'altra `quality` non si modificano da qui e vengono riscritte identiche, anche con un tipo sconosciuto. Le anomalie confermate si tolgono con "Scarta".
 
 ## Prova delle anomalie
 
-1. Apri una sessione completata e il riquadro "Eventi, annotazioni e anomalie": controlla la regola, i conteggi, le proposte e le righe "Rumore".
-2. Conferma una proposta e scartane un'altra: la barretta blu sopra il grafico, larga quanto l'anomalia, se confermata diventa piena; la scartata passa in "Scartate". In HRV le barrette compaiono solo con RMSSD sugli R-R filtrati. Passando su una barretta compare subito sotto la sua voce; un clic fissa il punto lì e apre la riga nella colonna. Nella colonna un clic su una riga la apre (dettaglio a sinistra, pulsanti a destra; "X" scarta o rimuove, la rimozione chiede conferma) e porta il cursore sull'evento senza cambiare la durata; la barretta della voce scelta è contornata; le frecce su e giù passano alle righe accanto.
-3. Chiudi la sessione e riaprila: le decisioni restano e le scartate non sono tra le proposte.
-4. Con "Annulla decisione" rimetti da decidere sia una confermata sia una scartata.
-5. Ripeti solo da tastiera: dopo una decisione il focus va alla proposta da decidere che segue.
-6. Con uno ZIP proposte e rumore si vedono senza pulsanti; con una sessione interrotta le proposte non si cercano.
+1. Apri una sessione completata e il riquadro "Eventi, annotazioni e anomalie": controlla la regola, i conteggi, le anomalie e le righe "Rumore". Ogni anomalia non scartata ha origine "Confermata".
+2. A destra dei grafici (finestra di almeno 1000 px) ogni riga ha ora, nome, spunta (già accesa) e X. Con la X la riga resta barrata, sparisce la barretta blu e l'anomalia passa in "Scartate"; la spunta la recupera. Le note a mano hanno solo la X, con conferma. In tabella i pulsanti sono "Scarta" e "Recupera". Un clic sull'ora porta il cursore sull'evento senza cambiare la durata; le frecce su e giù passano alle righe accanto.
+3. Chiudi la sessione e riaprila: le scartate restano scartate.
+4. Con uno ZIP le anomalie si vedono senza pulsanti; con una sessione interrotta le proposte non si cercano.
 
 ### La regola
 
@@ -139,15 +137,15 @@ Le decisioni si scrivono solo per sessioni da cartella completate o chiuse per e
 
 | Riga | `type` | `end_unix_ns` | `value` | `quality` |
 |---|---|---|---|---|
-| Anomalia confermata | `anomaly_hr`, `anomaly_rr`, `anomaly_rmssd` | esclusa; vuota per un solo valore; per l'HRV la fine della finestra | es. `72 bpm, mediana 60 bpm` | `confirmed` |
+| Anomalia confermata a mano (versioni precedenti) o nel pacchetto | `anomaly_hr`, `anomaly_rr`, `anomaly_rmssd` | esclusa; vuota per un solo valore; per l'HRV la fine della finestra | es. `72 bpm, mediana 60 bpm` | `confirmed` |
 | Rumore | `noise` | fine del tratto | vuoto | `automatic` |
 
-Le scartate stanno a parte, in `anomalies.csv` (`start_unix_ns,type`), che nasce al primo scarto. Una proposta si riconosce da tipo e istante di inizio. Il rumore si scrive quando si apre la sessione, dagli eventi `invalid_data_start` con `reason=noise` (non contatto assente, dati mancanti o segnale piatto). Inizio e fine sono quelli veri, `since_unix_ns` degli eventi di inizio e di fine (in una copia con scarto, più lo scarto); se manca, per esempio alla chiusura della sessione, o, in una copia con scarto, precede l'evento di oltre 20 s, vale l'ora dell'evento. Per le anomalie tutti i tratti non validi, di qualunque motivo, usano questi orari: lì non si propone nulla e la mediana si interrompe. In `annotations.csv` finisce solo il rumore. `schema_version` resta 1.
+Le scartate stanno a parte, in `anomalies.csv` (`start_unix_ns,type`), che nasce al primo scarto; scartare una confermata toglie la sua riga da `annotations.csv`. Una proposta si riconosce da tipo e istante di inizio. Il rumore si scrive quando si apre la sessione, dagli eventi `invalid_data_start` con `reason=noise` (non contatto assente, dati mancanti o segnale piatto). Inizio e fine sono quelli veri, `since_unix_ns` degli eventi di inizio e di fine (in una copia con scarto, più lo scarto); se manca, per esempio alla chiusura della sessione, o, in una copia con scarto, precede l'evento di oltre 20 s, vale l'ora dell'evento. Per le anomalie tutti i tratti non validi, di qualunque motivo, usano questi orari: lì non si propone nulla e la mediana si interrompe. In `annotations.csv` finisce solo il rumore. `schema_version` resta 1.
 
 ## Prova di Shift ed Esporta
 
 1. In una sessione completata apri "Shift": lo scarto è zero. Scrivi verso, ore, minuti e secondi: cambia la colonna "Con lo scarto" di "Inizio" e "Fine", accanto a "Originale", con data e ora. Con "-" e uno scarto che passa la mezzanotte cambia anche il giorno. Un valore vuoto, negativo, con decimali, o minuti e secondi oltre 59 danno "Scarto non valido". Lo Shift non crea nulla: vale quando si esporta. Aprendo un'altra sessione riparte da zero.
-2. Accendi almeno una media e premi "Esporta": controlla le voci "Segnali originali" (sempre inclusi), "Annotazioni e anomalie" (con quante anomalie restano fuori) e "Medie mobili", la riga "Orari" e il nome `AAAA-MM-GG_hhmmss_export.zip`.
+2. Accendi almeno una media e premi "Esporta": controlla le voci "Segnali originali" (sempre inclusi), "Annotazioni e anomalie" (con quante ne entrano, e un avviso se una parte dei dati non si legge) e "Medie mobili", la riga "Orari" e il nome `AAAA-MM-GG_hhmmss_export.zip`.
 3. "Esporta": compare la percentuale, poi "Esportazione riuscita". "Mostra nella cartella" mostra il file, accanto alla cartella della sessione. La sessione resta com'era.
 4. Esporta di nuovo: il primo file resta e il secondo prende `-2`.
 5. Estrai il pacchetto e, dalla cartella principale, `python3 Tests/validate_session.py <cartella estratta>` non deve dare errori. Senza scarto e senza filtro i CSV sono identici a quelli della sessione.
@@ -156,7 +154,7 @@ Le scartate stanno a parte, in `anomalies.csv` (`start_unix_ns,type`), che nasce
 8. Con uno ZIP, una sessione interrotta, una chiusa per errore di scrittura e durante una registrazione "Esporta" è spento, con il motivo accanto. Con una copia già spostata "Shift" avvisa "Scarto già applicato".
 9. Apri uno ZIP di una sessione completata: nel riquadro "Aperta da archivio ZIP" premi "Estrai in una cartella..." e annulla la scelta: non succede nulla. Ripeti e scegli una cartella: nasce lì la cartella della sessione (se il nome è preso, con `-2`), resta aperta la stessa sessione, ora annotabile ed esportabile; l'elenco resta quello dello ZIP e l'archivio non cambia. Durante una registrazione il pulsante è spento, con il motivo accanto, e si riattiva allo stop.
 
-Il pacchetto contiene `session.json`, i file `NNN_*.csv` e, se scelto, `annotations.csv` intero (rumore compreso); `anomalies.csv` resta fuori. Le medie stanno nel campo facoltativo `moving_averages` di `session.json`, come impostazioni e non come curve; la media HRV entra solo con RMSSD sugli R-R filtrati a video. `schema_version` resta 1.
+Il pacchetto contiene `session.json`, i file `NNN_*.csv` e, se scelto, `annotations.csv`: le note salvate (rumore compreso) più le proposte non scartate, come `confirmed` e con lo stesso scarto; `anomalies.csv` resta fuori. I file della sessione non cambiano. Se `anomalies.csv` non si legge non si aggiunge nessuna proposta. Le medie stanno nel campo facoltativo `moving_averages` di `session.json`, come impostazioni e non come curve; la media HRV entra solo con RMSSD sugli R-R filtrati a video. `schema_version` resta 1.
 
 ## Limiti
 
@@ -172,9 +170,10 @@ Solo di questa app:
 - Un'uscita forzata durante un'esportazione può lasciare un file nascosto `.PolarPAP-export-<codice>.tmp`. La sessione non cambia.
 - Il testo scritto nel modulo di un'annotazione e non salvato si perde uscendo dall'app, senza domande.
 - Le soglie delle anomalie non sono validate: vanno provate su notti vere.
+- Le anomalie mai guardate entrano nel pacchetto come confermate: Sleep Guardian non le distingue da quelle controllate.
 - Le notti registrate con PolarPAP (app Swift) non hanno rumore segnato.
 - Se al rumore segue senza pausa un contatto assente o dati mancanti, tutto il tratto resta segnato come rumore.
-- Se mancano dati di battito, R-R o HRV, o si sono persi eventi, il conteggio delle anomalie da decidere non è disponibile: le proposte possono mancare. Le confermate, lette da `annotations.csv`, restano contate. Con eventi persi non si sa nemmeno quanto rumore c'è.
+- Se mancano dati di battito, R-R o HRV, o si sono persi eventi, il conteggio delle anomalie non è disponibile: le proposte possono mancare. Le confermate, lette da `annotations.csv`, restano contate. Con eventi persi non si sa nemmeno quanto rumore c'è.
 - In una copia di una copia con scarto, per il rumore non ancora scritto valgono le ore degli eventi, circa 5 s dopo il tratto reale: lo scarto della prima copia non si sa più. Se quello scarto è sotto i 20 s, gli orari possono risultare sbagliati di altrettanto.
 - I grafici mostrano i tratti non validi alle ore degli eventi: differiscono di circa 5 s da quelli usati per il rumore e le anomalie.
 - Il tratto "Dati non validi" è scritto quando l'app se ne accorge, circa 5 s dopo l'inizio reale: quei secondi entrano nella media mobile. Anche la fine è scritta circa 5 s dopo, quindi circa 5 s di segnale buono ne restano esclusi.

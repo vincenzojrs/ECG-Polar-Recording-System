@@ -115,8 +115,18 @@ fn con_scarto_i_csv_sono_identici_alla_copia_shifted() {
             copy.keys().collect::<Vec<_>>()
         );
         for name in copy.keys().filter(|n| n.ends_with(".csv")) {
+            let mut expected = copy[name].clone();
+            // La proposta di battito della sessione di riferimento entra come confermata.
+            if name == "annotations.csv" {
+                let proposal = format!(
+                    "{},anomaly_hr,{},\"118 bpm, mediana 60 bpm\",confirmed,3\n",
+                    1_790_000_051_177_456_789 + offset,
+                    1_790_000_057_552_456_790 + offset
+                );
+                expected.extend(proposal.into_bytes());
+            }
             assert!(
-                package[name] == copy[name],
+                package[name] == expected,
                 "{name}, {offset}, {filter}: byte diversi"
             );
         }

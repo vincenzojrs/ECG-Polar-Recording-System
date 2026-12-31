@@ -77,13 +77,13 @@
   const rowsOf = (rows, filter) =>
     rows.filter((row) => (filter === "all" ? row.categoria !== "scartata" : row.categoria === filter));
 
-  // Le voci della colonna a fianco dei grafici: quelle su cui si agisce, con l'inizio o il
+  // Le voci della colonna a fianco dei grafici: quelle su cui si agisce, scartate comprese, con l'inizio o il
   // punto (`punto`, che per l'HRV sta a metà finestra) da `start` a `stop`, o con la
   // barretta che attraversa l'intervallo.
   function inView(rows, start, stop) {
     const shown = (ms) => ms >= start && ms <= stop;
     return rows
-      .filter((row) => row.categoria === "anomalia" || row.categoria === "annotazione")
+      .filter((row) => row.categoria !== "evento")
       .filter((row) => shown(row.ms) || shown(row.punto?.ms) || (row.ms < start && row.punto?.fine_ms >= start))
       .sort((a, b) => a.ms - b.ms);
   }
@@ -108,15 +108,13 @@
     // Il totale manca solo se non si leggono i file che danno le righe.
     const known = !(data.eventi_persi || notesLost || (data.scartate_perse && !interrupted));
     const rows = known ? several(rowsOf(data.voci, "all").length, "voce", "voci") : "Voci: non disponibile";
-    if (data.da_decidere === null) return `${rows}, anomalie da confermare: non disponibile`;
-    const waiting = data.voci.filter((row) => row.origine === "Suggerita").length;
-    return waiting ? `${rows}, ${several(waiting, "anomalia", "anomalie")} da confermare` : rows;
+    return data.da_decidere === null ? `${rows}, anomalie: non disponibile` : rows;
   }
 
-  // La proposta da decidere dopo `row`, o la più vicina prima.
+  // L'anomalia non scartata dopo `row`, o la più vicina prima.
   function nextProposal(rows, row) {
     const at = rows.indexOf(row);
-    const waiting = (other) => other.origine === "Suggerita" && other.proposta !== null;
+    const waiting = (other) => other.categoria === "anomalia" && other.proposta !== null;
     return rows.slice(at + 1).find(waiting) ?? rows.slice(0, Math.max(at, 0)).reverse().find(waiting);
   }
 
@@ -198,19 +196,16 @@
   }
 
   // La voce "Annotazioni e anomalie", dalla risposta di `session_log` (`null` se non si è
-  // letta) e dalle righe di annotations.csv, che entra intero.
+  // letta) e dalle righe di annotations.csv. Le proposte non scartate entrano come confermate.
   function exportNotes(data, annotations) {
-    const any = annotations.length > 0;
-    const unknown = "Anomalie ancora da decidere: non disponibile.";
-    if (!data) return { any, text: `annotations.csv intero. ${unknown}` };
+    const lost = "Una parte dei dati non si può leggere: nel pacchetto possono mancare delle proposte.";
+    if (!data) return { any: annotations.length > 0, text: `annotations.csv. ${lost}` };
     const notes = rowsOf(data.voci, "annotazione").length;
-    const confirmed = data.voci.filter((row) => row.origine === "Confermata").length;
-    const waiting = data.da_decidere;
+    const anomalies = rowsOf(data.voci, "anomalia").length;
     const noise = annotations.some((note) => note.codice === "noise") ? ", rumore compreso" : "";
-    let text = `${several(notes, "annotazione", "annotazioni")}, ${several(confirmed, "anomalia confermata", "anomalie confermate")}${noise}.`;
-    if (waiting === null) text += ` ${unknown}`;
-    else if (waiting) text += ` ${several(waiting, "anomalia ancora da decidere resta", "anomalie ancora da decidere restano")} fuori.`;
-    return { any, text };
+    let text = `${several(notes, "annotazione", "annotazioni")}, ${several(anomalies, "anomalia", "anomalie")}${noise}.`;
+    if (data.incompleta || data.scartate_perse) text += ` ${lost}`;
+    return { any: annotations.length + anomalies > 0, text };
   }
 
   // Le medie accese che entrano nel pacchetto. Sleep Guardian mostra solo l'RMSSD sugli R-R
