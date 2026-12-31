@@ -53,7 +53,7 @@ Prima di iniziare chiudi PolarPAP e le altre app che usano la fascia. Indossa la
 4. "Mostra nella cartella" apre il Finder sulla cartella, sull'originale e sulla copia.
 5. In registrazione stacca la fascia: il conteggio sale. Rimettila per meno di un minuto: "Segnale buono, conteggio non ancora azzerato". Oltre il minuto il conteggio sparisce.
 
-La cartella predefinita si salva in `preferenze.json`, nella cartella di configurazione dell'app.
+La cartella predefinita delle registrazioni e quella di esportazione si salvano in `preferenze.json`, nella cartella di configurazione dell'app.
 
 ## Prova dello scarto
 
@@ -146,8 +146,8 @@ Le scartate stanno a parte, in `anomalies.csv` (`start_unix_ns,type`), che nasce
 ## Prova di Shift ed Esporta
 
 1. In una sessione completata apri "Shift": lo scarto è zero. Scrivi verso, ore, minuti e secondi: cambia la colonna "Con lo scarto" di "Inizio" e "Fine", accanto a "Originale", con data e ora. Con "-" e uno scarto che passa la mezzanotte cambia anche il giorno. Un valore vuoto, negativo, con decimali, o minuti e secondi oltre 59 danno "Scarto non valido". Lo Shift non crea nulla: vale quando si esporta. Aprendo un'altra sessione riparte da zero.
-2. Accendi almeno una media e premi "Esporta": controlla le voci "Segnali originali" (sempre inclusi), "Annotazioni e anomalie" (con quante ne entrano, e un avviso se una parte dei dati non si legge) e "Medie mobili", la riga "Orari" e il nome `AAAA-MM-GG_hhmmss_export.zip`.
-3. "Esporta": compare la percentuale, poi "Esportazione riuscita". "Mostra nella cartella" mostra il file, accanto alla cartella della sessione. La sessione resta com'era.
+2. Accendi almeno una media e premi "Esporta": controlla le voci "Segnali originali" (sempre inclusi), "Annotazioni e anomalie" (con quante ne entrano, e un avviso se una parte dei dati non si legge) e "Medie mobili", la riga "Orari", "Salva in" con "Cambia..." e il nome `AAAA-MM-GG_hhmmss_export.zip`.
+3. "Esporta": compare la percentuale, poi "Esportazione riuscita". "Mostra nella cartella" mostra il file, in "Salva in": all'inizio la cartella che contiene la sessione; con "Cambia..." un'altra (non dentro la sessione), ricordata alla riapertura. La sessione resta com'era.
 4. Esporta di nuovo: il primo file resta e il secondo prende `-2`.
 5. Estrai il pacchetto e, dalla cartella principale, `python3 Tests/validate_session.py <cartella estratta>` non deve dare errori. Senza scarto e senza filtro i CSV sono identici a quelli della sessione.
 6. Ripeti con uno scarto e con "Escludi gli R-R che tornano indietro nel tempo": orari spostati e campi `time_shift_*` in `session.json`. Importa il file in Sleep Guardian.

@@ -43,6 +43,17 @@ pub fn export(
     progress: &dyn Fn(u8),
     cancel: &AtomicBool,
 ) -> Result<PathBuf, String> {
+    export_in(night, options, None, progress, cancel)
+}
+
+/// Come [`export`], nella cartella `destination`.
+pub fn export_in(
+    night: &Night,
+    options: &Options,
+    destination: Option<&Path>,
+    progress: &dyn Fn(u8),
+    cancel: &AtomicBool,
+) -> Result<PathBuf, String> {
     match night.summary.state {
         State::Completed => {}
         State::Interrupted => return Err("Una sessione interrotta non si esporta.".into()),
@@ -69,7 +80,14 @@ pub fn export(
     if !unchanged(night, folder, options.notes) {
         return Err(CHANGED.into());
     }
-    let parent = folder.parent().ok_or(CHANGED)?;
+    let parent = match destination {
+        Some(chosen) => chosen,
+        None => folder.parent().ok_or(CHANGED)?,
+    };
+    // Dentro la sessione il pacchetto ne cambierebbe i file.
+    if parent.starts_with(folder) {
+        return Err("Scegli una cartella di destinazione fuori dalla sessione.".into());
+    }
     let temporary = parent.join(format!(".PolarPAP-export-{}.tmp", uuid::Uuid::new_v4()));
     let made = write(night, folder, &temporary, options, progress, cancel)
         .and_then(|base| {
@@ -118,7 +136,9 @@ fn with_proposals(night: &Night) -> Option<String> {
         return None;
     }
     let row = |n: &night::Note| match n.row.as_str() {
-        "" => annotation_row(n.start_ns, &n.kind, n.end_ns, &n.text, &n.quality, &n.segment),
+        "" => annotation_row(
+            n.start_ns, &n.kind, n.end_ns, &n.text, &n.quality, &n.segment,
+        ),
         row => row.into(),
     };
     let added: Vec<_> = find(night)

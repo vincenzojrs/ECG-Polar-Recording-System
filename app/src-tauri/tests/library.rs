@@ -641,3 +641,48 @@ fn annullata_o_interrotta_dalla_chiusura_non_lascia_file() {
         assert_eq!(entries(&temp.0), before);
     });
 }
+
+#[test]
+fn il_pacchetto_va_nella_cartella_scelta() {
+    let temp = TempDir::new();
+    let (library, key) = open_one(&temp.0);
+    // All'inizio si propone accanto alla sessione.
+    assert_eq!(library.export_folder(), Some(temp.0.clone()));
+    let other = TempDir::new();
+    library.set_export_folder(Some(other.0.clone()));
+    assert_eq!(library.export_folder(), Some(other.0.clone()));
+    let before = entries(&temp.0);
+    let seen = std::cell::RefCell::new(Vec::new());
+
+    let made = library
+        .export_package(&key, request(), false, &|_| {
+            seen.borrow_mut().extend(entries(&other.0))
+        })
+        .unwrap();
+
+    // Anche il file provvisorio nasce nella destinazione, che può essere un altro disco.
+    assert!(
+        seen.borrow().iter().any(|n| n.ends_with(".tmp")),
+        "{seen:?}"
+    );
+    assert_eq!(entries(&other.0), std::slice::from_ref(&made));
+    assert_eq!(library.package_path(&key), Some(other.0.join(&made)));
+    assert_eq!(entries(&temp.0), before);
+}
+
+#[test]
+fn il_pacchetto_non_entra_nella_cartella_della_sessione() {
+    let temp = TempDir::new();
+    let (library, key) = open_one(&temp.0);
+    let folder = PathBuf::from(&key);
+    let before = entries(&folder);
+    library.set_export_folder(Some(folder.clone()));
+
+    let refused = library.export_package(&key, request(), false, &|_| {});
+
+    assert_eq!(
+        refused,
+        Err("Scegli una cartella di destinazione fuori dalla sessione.".into())
+    );
+    assert_eq!(entries(&folder), before);
+}

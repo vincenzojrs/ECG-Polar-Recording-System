@@ -260,6 +260,10 @@ label.scelta-esporta { cursor: pointer; }
 label.scelta-esporta:has(:disabled) { cursor: default; color: var(--testo-secondario); }
 .avanzamento { display: flex; align-items: center; gap: var(--spazio-3); margin: var(--spazio-4) 0; }
 .avanzamento output { min-width: 5ch; text-align: right; font-variant-numeric: tabular-nums; }
+.destinazione { display: flex; align-items: center; justify-content: space-between; gap: var(--spazio-3); }
+.destinazione dl { min-width: 0; }
+.destinazione dd { margin: 0; }
+.destinazione button { flex: none; }
 .azioni-finestra { justify-content: flex-end; margin-top: var(--spazio-4); }
 .applicate { margin: 0; padding-left: 20px; }
 progress { width: 100%; accent-color: var(--accento); }
