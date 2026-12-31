@@ -66,10 +66,11 @@
     return element;
   }
 
-  // `short` è la colonna: "Rimuovi" diventa una X con il nome intero accanto.
-  function destructive(label, name, action, onClick, short) {
-    const element = button(short ? "\u2715" : label, name, action, onClick);
-    if (short) element.title = name;
+  // In colonna il comando è un segno, con il nome intero accanto.
+  const PENCIL = "\u270E\uFE0E";
+  function icon(sign, name, action, onClick) {
+    const element = button(sign, name, action, onClick);
+    element.title = name;
     return element;
   }
 
@@ -85,31 +86,42 @@
           button("Annulla", "", "annulla", (e) => ask(null, row, boxOf(e))),
         ];
       }
-      const removal = destructive("Rimuovi", `Rimuovi annotazione delle ${row.ora}`, "rimuovi", (e) => e.detail <= 1 && ask(row.nota, row, boxOf(e)), short);
-      // La modifica resta nella tabella.
-      if (short) return [removal];
-      return [
-        button("Modifica", `Modifica annotazione delle ${row.ora}`, "modifica", async (e) => {
-          // Il secondo clic di un doppio clic su una riga cade sui pulsanti della voce aperta.
-          if (e.detail > 1) return;
-          const box = boxOf(e);
-          // Con "Continua a scrivere" resta l'elenco di prima.
-          if (await window.areaAnnotazioni.edit(row)) editedIn = box;
-        }),
-        removal,
-      ];
+      const away = `Rimuovi annotazione delle ${row.ora}`;
+      const confirm = (e) => e.detail <= 1 && ask(row.nota, row, boxOf(e));
+      const removal = short ? icon("\u2715", away, "rimuovi", confirm) : button("Rimuovi", away, "rimuovi", confirm);
+      const name = `Modifica annotazione delle ${row.ora}`;
+      const change = async (e) => {
+        // Il secondo clic di un doppio clic su una riga cade sui pulsanti della voce aperta.
+        if (e.detail > 1) return;
+        const box = boxOf(e);
+        // La finestrella sta accanto alla voce sui grafici.
+        if (short) follow(row);
+        // Con "Continua a scrivere" resta l'elenco di prima.
+        if (await window.areaAnnotazioni.edit(row)) editedIn = box;
+      };
+      return [short ? icon(PENCIL, name, "modifica", change) : button("Modifica", name, "modifica", change), removal];
     }
     if (!row.proposta) return [];
     // Il secondo clic di un doppio clic non decide sulla riga che prende il posto.
     const choose = (action) => (e) => e.detail <= 1 && decide(row, action, boxOf(e));
     const gone = row.categoria === "scartata";
     if (short) {
-      // La spunta è già accesa: serve solo a recuperare una scartata.
-      const keep = button("\u2713", gone ? `Recupera l'anomalia ${of}` : `Anomalia confermata, ${of}`, "undo", (e) => gone && choose("undo")(e));
-      const drop = button("\u2715", `Scarta l'anomalia ${of}`, "discard", (e) => !gone && choose("discard")(e));
-      keep.setAttribute("aria-pressed", String(!gone));
+      const drop = icon("\u2715", `Scarta l'anomalia ${of}`, "discard", (e) => !gone && choose("discard")(e));
       drop.setAttribute("aria-pressed", String(gone));
-      return [keep, drop];
+      if (gone) return [icon("\u21BA", `Recupera l'anomalia ${of}`, "undo", choose("undo")), drop];
+      // Dove non si annota resta solo lo scarto.
+      if (detail.non_annotabile) return [drop];
+      const note = icon(PENCIL, `Annota l'anomalia ${of}`, "annota", (e) => {
+        if (e.detail > 1) return;
+        const box = boxOf(e);
+        follow(row);
+        window.areaAnnotazioni.propose(row.ms, row.punto?.fine_ms ?? null, () => {
+          const again = rowButton(row, "annota", box);
+          again?.focus();
+          return Boolean(again);
+        });
+      });
+      return [note, drop];
     }
     return gone
       ? [button("Recupera", `Recupera l'anomalia ${of}`, "undo", choose("undo"))]
@@ -370,8 +382,9 @@
       window.consultazione.notesChanged(target, next.annotazioni);
       if (target !== detail) return;
       await refresh();
-      // In colonna la riga resta al suo posto.
-      const focus = rowButton(row, action, box) ?? (near && rowButton(near, "discard", box));
+      // In colonna la riga resta al suo posto, e dopo "Recupera" resta la X.
+      const focus =
+        rowButton(row, action, box) ?? (inSide(box) ? rowButton(row, "discard", box) : near && rowButton(near, "discard", box));
       (focus ?? fallback(box)).focus();
     } catch (error) {
       if (target !== detail) return;

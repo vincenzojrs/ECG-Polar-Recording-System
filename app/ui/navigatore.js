@@ -51,7 +51,7 @@
   const reveal = (night, view, ms) => (shown(view, ms) ? view : centred(night, ms, view.stop - view.start));
 
   // Il pannello dentro `root`. `on` sono le richieste all'app: `view(vista)`,
-  // `point(ms)`, `jump(ms)` (facoltativa, dopo vista e punto) e `annotate()`.
+  // `point(ms)` e `jump(ms)` (facoltativa, dopo vista e punto).
   function create(root, on) {
     const element = (tag, className, parent, content = "") => {
       const el = document.createElement(tag);
@@ -60,8 +60,8 @@
       parent.append(el);
       return el;
     };
-    const button = (content, name, parent, onClick, className = "") => {
-      const el = element("button", className, parent, content);
+    const button = (content, name, parent, onClick) => {
+      const el = element("button", "", parent, content);
       el.type = "button";
       if (name) el.setAttribute("aria-label", name);
       el.addEventListener("click", onClick);
@@ -83,7 +83,7 @@
     root.classList.add("navigatore", "navigatore-nascosto");
     root.setAttribute("role", "group");
     root.setAttribute("aria-label", "Navigatore dei grafici");
-    // Una riga: strumenti, miniatura, e a destra "Annota alle" con l'intervallo.
+    // Una riga: strumenti, miniatura e, a destra, l'intervallo.
     const tools = element("div", "navigatore-strumenti", root);
     const whole = button("Notte intera", "", tools, () => change(fit(state.night, state.night.origin, Infinity)));
     const closer = button("+", "Dimezza il tratto mostrato", tools, () => change(zoom(state.night, state.view, 0.5, state.point)));
@@ -103,10 +103,7 @@
       on.point(ms);
       on.jump?.(ms);
     };
-    const side = element("div", "navigatore-lato", root);
-    const annotate = button("", "", side, () => on.annotate(), "navigatore-annota");
-    annotate.hidden = true;
-    const range = element("span", "navigatore-intervallo", side);
+    const range = element("span", "navigatore-intervallo", root);
 
     function change(view) {
       if (view.start !== state.view.start || view.stop !== state.view.stop) on.view(view);
@@ -166,16 +163,13 @@
       root.classList.toggle("navigatore-nascosto", !state || !seen);
     }
 
-    // `next`: `{night, curve, ticks, view, point, marks, clock, annotate}`, o `null`
+    // `next`: `{night, curve, ticks, view, point, marks, clock}`, o `null`
     // finché la notte non c'è. `curve` è `{tratti: [[[ms, min, max]]], basso, alto}`,
     // `ticks` `[{ms, testo}]`, `clock(ms)` l'ora da scrivere.
     function update(value) {
       state = value;
       visibility();
-      if (!state) {
-        annotate.hidden = true;
-        return;
-      }
+      if (!state) return;
       const { night, view, point, marks, clock } = state;
       const total = night.end - night.origin || 1;
       const from = clock(view.start);
@@ -189,8 +183,6 @@
         el.setAttribute("aria-valuenow", String(Math.round((at - night.origin) / 1000)));
         el.setAttribute("aria-valuetext", text);
       }
-      annotate.hidden = !state.annotate;
-      if (state.annotate) annotate.textContent = `Annota alle ${clock(point)}`;
       const all = view.start <= night.origin && view.stop >= night.end;
       const focused = document.activeElement;
       whole.disabled = wider.disabled = all;
@@ -233,7 +225,6 @@
 
     return {
       update,
-      annotate,
       // Il pannello si vede solo quando almeno uno di `elements` è a schermo.
       watch(elements) {
         const visible = new Set();

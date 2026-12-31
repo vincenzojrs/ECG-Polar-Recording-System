@@ -286,6 +286,7 @@
     window.registro.viewChanged(loaded()?.chart, loaded()?.failed);
     renderNavigator();
     cursor.refresh();
+    window.areaAnnotazioni.place();
   }
 
   const cursor = window.grafici.interactive({
@@ -303,6 +304,8 @@
     draft: () => window.areaAnnotazioni.draft(),
     open: (ms) => window.areaAnnotazioni.open(ms),
   });
+  const annotatable = () => (loaded()?.point ?? null) !== null && !loaded().detail.non_annotabile;
+  const annotate = () => annotatable() && window.areaAnnotazioni.open(loaded().point);
 
   function renderCharts() {
     const state = loaded();
@@ -327,10 +330,7 @@
     view: ({ start, stop }) => zoom((view) => ({ ...view, start, stop })),
     point: setPoint,
     jump: (ms) => window.registro.chooseAt(ms),
-    annotate: () => window.areaAnnotazioni.open(loaded().point),
   });
-  // Lo stesso identificativo di sempre: il modulo ci riporta il focus.
-  nav.annotate.id = "cons-annota-alle";
   nav.watch(CHARTS.map((name) => chartCanvas(name).parentElement));
   const isWhole = (view) => view.start === view.origin && view.stop === view.end;
 
@@ -346,7 +346,6 @@
       point,
       marks: window.registro.instants(),
       clock: clockTime,
-      annotate: point !== null && !state.detail.non_annotabile && !window.areaAnnotazioni.isOpen(),
     });
   }
 
@@ -437,21 +436,23 @@
     renderCharts();
   }
 
-  // Il motivo per cui non si annota, e il navigatore con "Annota alle".
+  // Il motivo per cui non si annota, "Annota" sul punto fissato e il navigatore.
   function renderAnnotate() {
     const blocked = loaded()?.detail.non_annotabile ?? "";
     hide($("cons-annota-bloccata"), !blocked);
     text($("cons-annota-bloccata"), blocked);
-    const at = $("cons-annota-alle");
+    const at = $("cons-annota");
     const focused = document.activeElement === at;
+    at.disabled = !annotatable();
+    if (focused && at.disabled) chartCanvas("battito").parentElement.focus({ preventScroll: true });
     renderNavigator();
-    if (focused && at.hidden && !window.areaAnnotazioni.isOpen()) chartCanvas("battito").parentElement.focus({ preventScroll: true });
   }
 
-  // Il modulo si è aperto, chiuso o ha cambiato tratto.
+  // La finestrella si è aperta, chiusa o ha cambiato tratto.
   function formChanged() {
     renderAnnotate();
     cursor.refresh();
+    window.areaAnnotazioni.place();
   }
 
   // Un clic su una voce: il cursore va sull'evento e la durata resta quella.
@@ -550,6 +551,9 @@
     if (e.key === "Escape") {
       if (point !== null) setPoint(null);
       else zoom(window.vista.whole);
+    } else if (e.key.toLowerCase() === "a" && !e.shiftKey) {
+      if (!annotatable()) return;
+      annotate();
     } else if (e.key === "Enter" && e.target.classList?.contains("chart")) {
       // Come il clic.
       if (!window.areaAnnotazioni.pick(center, null, view.stop)) setPoint(center);
@@ -863,7 +867,7 @@
   }
   $("cons-mostra-cartella-elenco").addEventListener("click", () => reveal("reveal_sessions_folder"));
   $("cons-mostra-sessione").addEventListener("click", () => reveal("reveal_session"));
-  $("cons-annota-alle").addEventListener("click", () => window.areaAnnotazioni.open(loaded().point));
+  $("cons-annota").addEventListener("click", annotate);
   for (const id of ["cons-hrv-valore", "cons-hrv-filtrati"]) {
     $(id).addEventListener("change", () => {
       hrvMetric = $("cons-hrv-valore").value;
@@ -890,6 +894,7 @@
     tick,
     notesChanged,
     formChanged,
+    locate: cursor.locate,
     drawCharts,
     goTo,
     fromZip,
