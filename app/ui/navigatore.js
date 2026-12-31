@@ -7,8 +7,8 @@
 (() => {
   const SHORTEST = 10000;
   // Altezze della striscia e delle ore sotto, come in navigatore.css.
-  const STRIP = 34;
-  const HOURS = 16;
+  const STRIP = 36;
+  const HOURS = 14;
 
   // Il tratto lungo `length` da `start`: almeno 10 secondi e sempre dentro la notte.
   function fit({ origin, end }, start, length) {
@@ -83,15 +83,14 @@
     root.classList.add("navigatore", "navigatore-nascosto");
     root.setAttribute("role", "group");
     root.setAttribute("aria-label", "Navigatore dei grafici");
-    const top = element("div", "navigatore-testa", root);
-    const annotate = button("", "", top, () => on.annotate(), "navigatore-annota");
-    annotate.hidden = true;
-    const range = element("span", "navigatore-intervallo", top);
-    const bottom = element("div", "navigatore-riga", root);
-    const whole = button("Notte intera", "", bottom, () => change(fit(state.night, state.night.origin, Infinity)));
-    const closer = button("+", "Dimezza il tratto mostrato", bottom, () => change(zoom(state.night, state.view, 0.5, state.point)));
-    const wider = button("-", "Raddoppia il tratto mostrato", bottom, () => change(zoom(state.night, state.view, 2, state.point)));
-    const track = element("div", "navigatore-striscia", bottom);
+    // Una riga: strumenti, miniatura, e a destra "Annota alle" con l'intervallo.
+    const tools = element("div", "navigatore-strumenti", root);
+    const whole = button("Notte intera", "", tools, () => change(fit(state.night, state.night.origin, Infinity)));
+    const closer = button("+", "Dimezza il tratto mostrato", tools, () => change(zoom(state.night, state.view, 0.5, state.point)));
+    const wider = button("-", "Raddoppia il tratto mostrato", tools, () => change(zoom(state.night, state.view, 2, state.point)));
+    const previous = button("<", "Voce precedente", tools, () => step(-1));
+    const next = button(">", "Voce successiva", tools, () => step(1));
+    const track = element("div", "navigatore-striscia", root);
     const canvas = element("canvas", "", track);
     canvas.setAttribute("aria-hidden", "true");
     const box = handle("finestra", "Tratto mostrato", track, "navigatore-finestra");
@@ -104,8 +103,10 @@
       on.point(ms);
       on.jump?.(ms);
     };
-    const previous = button("<", "Voce precedente", bottom, () => step(-1));
-    const next = button(">", "Voce successiva", bottom, () => step(1));
+    const side = element("div", "navigatore-lato", root);
+    const annotate = button("", "", side, () => on.annotate(), "navigatore-annota");
+    annotate.hidden = true;
+    const range = element("span", "navigatore-intervallo", side);
 
     function change(view) {
       if (view.start !== state.view.start || view.stop !== state.view.stop) on.view(view);
