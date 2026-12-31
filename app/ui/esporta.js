@@ -58,16 +58,18 @@
     if (why) return text($("sh-sommario"), "Non disponibile");
     const offset = typed();
     $("sh-errore").hidden = offset !== null;
-    text($("sh-sommario"), offset === null ? "Non disponibile" : offset ? signed(offset) : "Nessuno scarto");
+    const written = offset === null ? null : offset ? signed(offset) : "";
     if (offset === null) {
       value("sh-inizio", null);
       value("sh-fine", null);
+      text($("sh-sommario"), window.vista.shiftSummary(null, null));
       // La somma di prima non vale per uno scarto che non si legge.
       $("sh-somma").hidden = true;
       return;
     }
     const found = await invoke("shift_offset", { scartoS: offset });
     if (order !== asked || !found) return;
+    text($("sh-sommario"), window.vista.shiftSummary(written, found.gia_applicato));
     value("sh-inizio-originale", found.inizio);
     value("sh-fine-originale", found.fine);
     value("sh-inizio", found.nuovo_inizio);
@@ -103,6 +105,7 @@
         notes,
         averages,
         name: found?.pacchetto ?? null,
+        applied: found?.gia_applicato ?? null,
       };
       for (const [id, on, label] of [
         ["zip-note", notes.any, notes.text],
@@ -164,9 +167,7 @@
     if (choosing) {
       text($("zip-segnali"), `Sempre inclusi: ${signals()}`);
       $("zip-orari-box").hidden = invalid;
-      text($("zip-orari"), job.offset
-        ? `Shift di ${signed(job.offset)}: si applica a tutto il pacchetto.`
-        : "Come registrati: nessuno scarto nella box Shift.");
+      text($("zip-orari"), window.vista.exportTimes(job.offset ? signed(job.offset) : "", job.applied));
     }
     show("zip-filtro", choosing && job.filtro ? FILTER : "");
     $("zip-avanzamento").hidden = next !== "corso";

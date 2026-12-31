@@ -23,7 +23,7 @@ h2 { font-size: 16px; line-height: 20px; font-weight: 600; margin: 0 0 var(--spa
 h3 { font-size: 14px; line-height: 20px; font-weight: 600; margin: 0; }
 p { margin: var(--spazio-1) 0; }
 dl, dd { margin: 0; }
-dt { color: var(--testo-secondario); font-size: 12px; }
+dt { color: var(--testo-secondario); font-size: 13px; }
 button, select, input { min-height: var(--spazio-8); font: inherit; color: var(--testo); background: var(--superficie); border: 1px solid var(--bordo-comando); border-radius: var(--raggio-pillola); padding: 0 var(--spazio-4); }
 button { cursor: pointer; }
 button:hover { background: var(--superficie-quieta); }
@@ -96,7 +96,7 @@ tbody td, tbody th[scope="row"] { font-weight: 400; }
 .tabella-hrv :is(th, td) { padding-left: var(--spazio-1); padding-right: var(--spazio-1); font-size: 12px; }
 .row { display: flex; flex-wrap: wrap; gap: var(--spazio-2) var(--spazio-4); align-items: center; }
 .big { font-size: 24px; line-height: 30px; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
-.soft { color: var(--testo-secondario); font-size: 12px; font-variant-numeric: tabular-nums; }
+.soft { color: var(--testo-secondario); font-size: 13px; font-variant-numeric: tabular-nums; }
 .chart { position: relative; }
 /* Il tracciato legge questi due colori: la curva da color, la griglia da border-color. */
 canvas { display: block; width: 100%; height: 180px; color: var(--dato-rosa); border: 0 solid var(--filetto); }
@@ -114,16 +114,10 @@ dialog dd { margin-bottom: var(--spazio-3); }
 .cons-header h1, .testata-notte h1 { margin-bottom: 0; }
 .testata-notte { margin: var(--spazio-3) 0 var(--spazio-4); }
 .testata-riga { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--spazio-3) var(--spazio-5); }
-.testata-info { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spazio-2) var(--spazio-5); margin-top: var(--spazio-3); font-size: 12px; }
+.testata-info { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spazio-2) var(--spazio-5); margin-top: var(--spazio-3); font-size: 13px; }
 .testata-info > div { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--spazio-2); min-width: 0; }
-.testata-info button { font-size: 12px; }
+.testata-info button { font-size: 13px; }
 .testata-notte > p { margin: var(--spazio-2) 0 0; }
-/* "Comandi": il contenuto copre la pagina senza spostarla. */
-.comandi { position: relative; }
-.comandi > summary { display: flex; align-items: center; min-height: var(--spazio-8); padding: 0 var(--spazio-4); background: var(--superficie); border: 1px solid var(--bordo-comando); border-radius: var(--raggio-pillola); cursor: pointer; list-style: none; }
-.comandi > summary::-webkit-details-marker { display: none; }
-.comandi > summary:hover { background: var(--superficie-quieta); }
-.comandi > div { position: absolute; top: calc(100% + var(--spazio-1)); right: 0; z-index: 3; width: min(420px, 70vw); margin: 0; box-shadow: var(--ombra-finestra); }
 #cons-avvisi > * { margin: 0 0 var(--spazio-4); }
 .box-sintetici { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--spazio-4); margin-bottom: var(--spazio-4); }
 .box-sintetici > .box { margin: 0; }
@@ -247,7 +241,12 @@ button.ora { min-width: var(--spazio-8); padding: 0; border: 0; background: none
 .modulo-campi .row { flex-wrap: nowrap; gap: var(--spazio-2); }
 @media (max-width: 1000px) { .modulo-campi { grid-template-columns: repeat(3, minmax(0, 1fr)); } .modulo-campi .larga { grid-column: span 2; } }
 
-/* Riquadro Shift */
+/* Riquadro Shift, con le misure di EMGPAP. */
+#cons-shift { padding: var(--spazio-6); }
+#cons-shift > summary { padding: 0; }
+#cons-shift > summary h2 { font-size: 18px; line-height: 24px; }
+#cons-shift > .strumento-corpo { padding: var(--spazio-3) 0 0; }
+@media (max-width: 1000px) { #cons-shift { padding: var(--spazio-4); } }
 .shift-campi { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--spazio-2); }
 .shift-campi label { display: flex; flex-direction: column; gap: var(--spazio-1); }
 .shift-campi select, .shift-campi input { width: 100%; min-width: 0; margin: 0; }
