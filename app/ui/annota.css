@@ -15,8 +15,8 @@
 .annota button:enabled:hover { background: var(--superficie-quieta); }
 .annota button:disabled { background: var(--filetto); border-color: var(--filetto); color: var(--testo-secondario); cursor: default; }
 .annota button[aria-pressed="true"] { background: var(--accento-tenue); border-color: var(--accento-contorno); color: var(--accento-forte); font-weight: 600; }
-.annota kbd { font: inherit; font-size: 11px; line-height: 16px; min-width: 16px; padding: 0 var(--spazio-1); text-align: center; border: 1px solid currentColor; border-radius: 4px; opacity: .75; }
-.annota-scelte { display: flex; flex-wrap: wrap; gap: var(--spazio-2); margin-top: var(--spazio-3); }
+.annota-scelte { display: flex; gap: var(--spazio-2); margin-top: var(--spazio-3); }
+.annota .annota-scelte button { flex: 1 1 auto; min-width: 0; padding: 0 var(--spazio-2); }
 .annota-errore { margin-top: var(--spazio-3); padding: var(--spazio-3) var(--spazio-4); background: var(--errore-fondo); border: 2px solid var(--errore-bordo); border-radius: var(--raggio-scheda); }
 .annota-errore strong { display: block; }
 .annota-errore p { margin: 0; }

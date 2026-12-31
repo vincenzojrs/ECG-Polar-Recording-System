@@ -37,7 +37,7 @@
   }
 
   // La finestrella, dentro `root`. `options`:
-  // - `choices`: le scelte rapide, numerate. `{label, tipo}` sceglie il tipo, che resta
+  // - `choices`: le scelte rapide, su una riga. `{label, tipo}` sceglie il tipo, che resta
   //   evidenziato; senza `tipo` la parola va nel testo;
   // - `placeholder`: il suggerimento della nota;
   // - `submit(values)`: "Salva" o Invio;
@@ -53,10 +53,9 @@
       parent.append(el);
       return el;
     };
-    const button = (content, key, parent, type = "button") => {
+    const button = (content, parent, type = "button") => {
       const el = element("button", "", parent, content);
       el.type = type;
-      if (key) element("kbd", "", el, key).setAttribute("aria-hidden", "true");
       return el;
     };
 
@@ -100,11 +99,9 @@
     let at = null; // dove sta, `{x, y}`
     const group = element("div", "annota-scelte", form);
     group.setAttribute("role", "group");
-    group.setAttribute("aria-label", "Scelte rapide, tasti da 1 in poi");
-    const choices = (options.choices ?? []).map((choice, i) => {
-      const el = button("", "", group);
-      element("kbd", "", el, String(i + 1)).setAttribute("aria-hidden", "true");
-      el.append(choice.label);
+    group.setAttribute("aria-label", "Scelte rapide");
+    const choices = (options.choices ?? []).map((choice) => {
+      const el = button(choice.label, group);
       // Il cursore di scrittura resta nella nota.
       el.addEventListener("mousedown", (e) => e.preventDefault());
       el.addEventListener("click", () => choose(choice));
@@ -118,11 +115,9 @@
     const message = element("p", "", alert);
 
     const actions = element("div", "annota-azioni", form);
-    const cancel = button("Annulla", "Esc", actions);
-    const save = button("", "", actions, "submit");
+    const cancel = button("Annulla", actions);
+    const save = button("Salva", actions, "submit");
     save.className = "annota-salva";
-    const saveText = element("span", "", save, "Salva");
-    element("kbd", "", save, "\u21B5").setAttribute("aria-hidden", "true");
 
     const values = () => ({
       inizio: start.value,
@@ -187,18 +182,10 @@
     });
     // In cattura: Esc chiude la finestrella prima che l'app faccia altro.
     document.addEventListener("keydown", (e) => {
-      if (form.hidden || !form.getClientRects().length || document.querySelector("dialog[open]")) return;
+      if (e.key !== "Escape" || form.hidden || !form.getClientRects().length || document.querySelector("dialog[open]")) return;
       if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.isComposing) return;
-      if (e.key === "Escape") {
-        e.preventDefault();
-        options.cancel(true);
-        return;
-      }
-      const typing = e.target.closest?.("textarea, select, input:not([type='radio'])");
-      const choice = typing ? null : options.choices?.[Number(e.key) - 1];
-      if (!choice) return;
       e.preventDefault();
-      choose(choice);
+      options.cancel(true);
     }, true);
 
     return {
@@ -245,7 +232,7 @@
         alert.hidden = !content;
         failure.hidden = !failed;
         message.textContent = content;
-        saveText.textContent = failed ? "Riprova" : "Salva";
+        save.textContent = failed ? "Riprova" : "Salva";
       },
       // Chiede quale delle due volte, per l'ora che si ripete.
       twice(on) {
