@@ -151,12 +151,12 @@ dialog dd { margin-bottom: var(--spazio-3); }
 /* L'avviso di ciò che succede in Registrazione sta sopra le altre aree. */
 main:has(> #area-registrazione:not([hidden])) > .avviso-reg { display: none; }
 
-/* L'originale sottile e grigio sotto la media, scura e spessa. */
+/* L'originale sottile e grigio sotto la media, blu e spessa. */
 .legenda { display: flex; flex-wrap: wrap; gap: var(--spazio-2) var(--spazio-5); }
 .legenda > span { display: flex; align-items: center; gap: var(--spazio-2); }
 .tratto { width: 24px; }
 .tratto.originale { border-top: 1px solid var(--accento-medio); }
-.tratto.media { border-top: 3px solid var(--testo); }
+.tratto.media { border-top: 3px solid var(--accento-pieno); }
 
 /* Consultazione: ogni segnale ha la sua media mobile, accanto al grafico. */
 .segnale-testa { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--spazio-4); margin-bottom: var(--spazio-2); }

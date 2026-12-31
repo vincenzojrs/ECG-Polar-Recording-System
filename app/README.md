@@ -87,7 +87,7 @@ La copia fatta allo stop sposta tutti gli orari e non filtra gli R-R. Se la copi
 
 ## Prova della media mobile
 
-1. In un riquadro di battito, R-R o HRV accendi "Media mobile": la media spessa compare sopra l'originale sottile; compaiono cursore "Ampiezza" e legenda, senza spostare nulla. L'ECG non ha il comando.
+1. In un riquadro di battito, R-R o HRV accendi "Media mobile": la media blu e spessa compare sopra l'originale sottile e grigio; compaiono cursore "Ampiezza" e legenda, senza spostare nulla. L'ECG non ha il comando.
 2. Cambia l'ampiezza: per battito e R-R da 10 secondi a 5 minuti, a passi di 10 secondi; per l'HRV 3, 5, 7 o 9 finestre (15-45 minuti). Cambiano la media e l'etichetta, non l'originale.
 3. Ingrandisci un tratto: ai bordi la media è quella della notte intera. Passando col mouse compare anche il valore medio.
 4. Su una sessione con interruzioni o dati non validi la media non li attraversa.
