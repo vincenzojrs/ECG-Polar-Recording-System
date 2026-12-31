@@ -400,7 +400,7 @@ fn interrotta_durata_non_disponibile() {
     );
     assert_eq!(
         detail.testo,
-        "La registrazione non è stata chiusa. Si consultano i dati scritti fino all'interruzione; il resto non esiste. Lo Shift non è disponibile."
+        "La registrazione non è stata chiusa. Si consultano i dati scritti fino all'interruzione; il resto non esiste. Lo Shift temporale non è disponibile."
     );
     assert_eq!(
         detail.ultimo_dato.as_deref(),

@@ -144,7 +144,6 @@ dialog dd { margin-bottom: var(--spazio-3); }
 #cons-hrv-nota { margin-top: var(--spazio-2); }
 /* Alla larghezza minima la tabella HRV, di otto colonne, sta nel riquadro senza scorrere. */
 @media (max-width: 1000px) {
-  #cons-hrv-scheda .strumento-corpo { padding-left: var(--spazio-3); padding-right: var(--spazio-3); }
   .tabella-hrv :is(th, td) { padding-left: 3px; padding-right: 3px; font-size: 12px; }
 }
 
@@ -156,7 +155,7 @@ main:has(> #area-registrazione:not([hidden])) > .avviso-reg { display: none; }
 .legenda > span { display: flex; align-items: center; gap: var(--spazio-2); }
 .tratto { width: 24px; }
 .tratto.originale { border-top: 1px solid var(--accento-medio); }
-.tratto.media { border-top: 3px solid var(--accento-pieno); }
+.tratto.media { border-top: 3px solid var(--accento); }
 
 /* Consultazione: ogni segnale ha la sua media mobile, accanto al grafico. */
 .segnale-testa { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--spazio-4); margin-bottom: var(--spazio-2); }
@@ -213,15 +212,18 @@ button.ora { min-width: var(--spazio-8); padding: 0; border: 0; background: none
   #cons-fianco { display: flex; flex-direction: column; position: sticky; top: var(--spazio-3); overflow: auto; margin: 0; padding: var(--spazio-3); }
 }
 #fianco-voci { flex: 1 1 0; min-height: calc(2 * var(--spazio-9)); overflow-y: auto; list-style: none; margin: 0; padding: var(--spazio-2); }
-#fianco-voci li { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--spazio-2); overflow-wrap: anywhere; }
+#fianco-voci li + li { margin-top: var(--spazio-2); }
+#fianco-voci li { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--spazio-3); overflow-wrap: anywhere; }
 .voce-riga { flex: 1 1 0; display: flex; align-items: center; justify-content: space-between; gap: var(--spazio-2); min-width: 0; min-height: 32px; padding: 0 var(--spazio-2); border: 0; border-radius: var(--raggio-scheda); background: none; text-align: left; font-size: 13px; font-variant-numeric: tabular-nums; }
 .voce-riga > :first-child { white-space: nowrap; }
 .voce-riga > :last-child { min-width: 0; text-align: right; }
 .voce-riga[aria-current="true"], .voce-riga[aria-current="true"]:hover { background: var(--accento-tenue); color: var(--accento-forte); font-weight: 600; }
 .voce.scartata .voce-riga { text-decoration: line-through; color: var(--testo-secondario); }
 #fianco-voci .azioni { flex-direction: row; flex-wrap: wrap; justify-content: flex-end; margin-left: auto; }
-#fianco-voci .azioni { gap: var(--spazio-1); }
-#fianco-voci .azioni button { min-width: 30px; padding: 0 var(--spazio-2); }
+#fianco-voci .azioni { gap: var(--spazio-2); }
+#fianco-voci .azioni button { padding: 0 var(--spazio-2); }
+/* Tondi da 24 px in una riga di 32: non toccano l'evidenziazione. */
+#fianco-voci .azioni button:is([data-azione="undo"], [data-azione="discard"], [data-azione="rimuovi"]) { width: 24px; min-width: 24px; height: 24px; min-height: 24px; padding: 0; border-radius: 50%; font-size: 12px; line-height: 1; }
 #fianco-voci .azioni button[aria-pressed="true"] { background: var(--accento-tenue); border-color: var(--accento-contorno); color: var(--accento-forte); }
 
 /* Modulo dell'annotazione, in basso e sempre in vista. */
@@ -241,15 +243,12 @@ html { scroll-padding-bottom: 190px; }
 .modulo-campi .row { flex-wrap: nowrap; gap: var(--spazio-2); }
 @media (max-width: 1000px) { .modulo-campi { grid-template-columns: repeat(3, minmax(0, 1fr)); } .modulo-campi .larga { grid-column: span 2; } }
 
-/* Riquadro Shift, con le misure di EMGPAP. */
-#cons-shift { padding: var(--spazio-6); }
-#cons-shift > summary { padding: 0; }
-#cons-shift > summary h2 { font-size: 18px; line-height: 24px; }
-#cons-shift > .strumento-corpo { padding: var(--spazio-3) 0 0; }
-@media (max-width: 1000px) { #cons-shift { padding: var(--spazio-4); } }
-.shift-campi { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--spazio-2); }
-.shift-campi label { display: flex; flex-direction: column; gap: var(--spazio-1); }
-.shift-campi select, .shift-campi input { width: 100%; min-width: 0; margin: 0; }
+/* I riquadri richiudibili di Consultazione, con le misure di EMGPAP: Shift temporale, voci e finestre HRV. */
+#cons-dettaglio > details.strumento { padding: var(--spazio-6); }
+#cons-dettaglio > details.strumento > summary { padding: 0; }
+#cons-dettaglio > details.strumento > summary h2 { font-size: 18px; line-height: 24px; }
+#cons-dettaglio > details.strumento > .strumento-corpo { padding: var(--spazio-3) 0 0; }
+@media (max-width: 1000px) { #cons-dettaglio > details.strumento { padding: var(--spazio-4); } }
 
 /* Esporta: una finestra sola per le scelte, l'avanzamento e l'esito. */
 #finestra-esporta { width: min(560px, calc(100vw - var(--spazio-7))); box-shadow: var(--ombra-finestra); }

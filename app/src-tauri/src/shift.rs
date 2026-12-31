@@ -485,7 +485,7 @@ impl Copies {
 /// Il testo a video di una copia fallita.
 fn message(error: &io::Error) -> String {
     if error.kind() == io::ErrorKind::StorageFull {
-        "Spazio su disco insufficiente per la copia: liberalo, poi esporta la sessione con lo Shift, in Consultazione.".into()
+        "Spazio su disco insufficiente per la copia: liberalo, poi esporta la sessione con lo Shift temporale, in Consultazione.".into()
     } else {
         error.to_string()
     }
@@ -504,7 +504,7 @@ mod tests {
         let full = io::Error::from(io::ErrorKind::StorageFull);
         assert_eq!(
             message(&full),
-            "Spazio su disco insufficiente per la copia: liberalo, poi esporta la sessione con lo Shift, in Consultazione."
+            "Spazio su disco insufficiente per la copia: liberalo, poi esporta la sessione con lo Shift temporale, in Consultazione."
         );
         assert_eq!(message(&invalid("altro motivo")), "altro motivo");
     }

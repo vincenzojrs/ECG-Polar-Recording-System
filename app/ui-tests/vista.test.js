@@ -287,8 +287,8 @@ test("copia già spostata: lo dicono il box Shift e la finestra Esporta", () => 
   assert.equal(vista.shiftSummary(null, "-30 s"), "Non disponibile");
   assert.equal(vista.shiftSummary("", "-30 s"), "Già spostata di -30 s");
   assert.equal(vista.shiftSummary("+2 min", "-30 s"), "Già spostata di -30 s, nuovo scarto +2 min");
-  assert.equal(vista.exportTimes("", null), "Come registrati: nessuno scarto nella box Shift.");
-  assert.equal(vista.exportTimes("+2 min", null), "Shift di +2 min: si applica a tutto il pacchetto.");
-  assert.equal(vista.exportTimes("", "-30 s"), "Già spostata di -30 s. Nessun nuovo scarto nella box Shift.");
-  assert.equal(vista.exportTimes("+2 min", "-30 s"), "Già spostata di -30 s. Shift di +2 min: si applica a tutto il pacchetto.");
+  assert.equal(vista.exportTimes("", null), "Come registrati: nessuno scarto nella box Shift temporale.");
+  assert.equal(vista.exportTimes("+2 min", null), "Shift temporale di +2 min: si applica a tutto il pacchetto.");
+  assert.equal(vista.exportTimes("", "-30 s"), "Già spostata di -30 s. Nessun nuovo scarto nella box Shift temporale.");
+  assert.equal(vista.exportTimes("+2 min", "-30 s"), "Già spostata di -30 s. Shift temporale di +2 min: si applica a tutto il pacchetto.");
 });
