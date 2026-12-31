@@ -226,12 +226,12 @@ button.ora { min-width: var(--spazio-8); padding: 0; border: 0; background: none
 
 /* Modulo dell'annotazione, in basso e sempre in vista. */
 .chart .bozza { min-width: 2px; border: 0 solid var(--accento); border-width: 0 2px; background: color-mix(in srgb, var(--accento) 20%, transparent); }
-/* In sovraimpressione in basso: esito, modulo e sopra al fondo il navigatore. Lascia passare i clic ai lati. */
-.barra-nota { pointer-events: none; position: sticky; bottom: var(--spazio-3); z-index: 2; display: flex; flex-wrap: wrap; justify-content: center; gap: var(--spazio-2); }
+/* Sollevata di 96 px, col navigatore in fondo; il margine evita che a fine pagina copra l'ultimo riquadro. Lascia passare i clic ai lati. */
+.barra-nota { pointer-events: none; position: sticky; bottom: calc(2 * var(--spazio-9)); margin-bottom: calc(2 * var(--spazio-9) - var(--spazio-7)); z-index: 2; display: flex; flex-wrap: wrap; justify-content: center; gap: var(--spazio-2); }
 .barra-nota > * { pointer-events: auto; }
 .barra-nota > .navigatore-nascosto { pointer-events: none; }
 /* Ciò che prende il focus non finisce sotto il navigatore. */
-html { scroll-padding-bottom: 140px; }
+html { scroll-padding-bottom: 190px; }
 .chip-esito { display: flex; align-items: center; min-height: var(--spazio-8); margin: 0; padding: 0 var(--spazio-4); background: var(--superficie); border: 1px solid var(--bordo-scheda); border-radius: var(--raggio-pillola); box-shadow: var(--ombra-finestra); }
 .chip-esito:empty { display: none; }
 .modulo-nota { flex: 1 1 100%; margin: 0; border: 2px solid var(--accento); box-shadow: var(--ombra-finestra); }
