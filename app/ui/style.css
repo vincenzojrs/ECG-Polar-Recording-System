@@ -75,8 +75,9 @@ button:disabled, select:disabled, input:disabled, fieldset:disabled select, fiel
 .due { display: grid; gap: var(--spazio-4); grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr)); margin-bottom: var(--spazio-4); }
 .due > .card { margin: 0; min-width: 0; }
 .dati { display: flex; flex-wrap: wrap; gap: var(--spazio-3) var(--spazio-5); margin-bottom: var(--spazio-3); }
-.valori { display: flex; justify-content: space-between; gap: var(--spazio-4); }
-.valori dl + dl { text-align: right; }
+/* Una testata: etichetta sopra, valore sotto, l'eventuale dettaglio ancora sotto. */
+.valori dl + dl { margin-top: var(--spazio-2); }
+.box.valori dl + dl { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--spazio-2); font-size: 13px; }
 .forte, .dati dd { font-weight: 600; font-variant-numeric: tabular-nums; }
 .dati .big { font-size: 14px; line-height: 20px; letter-spacing: 0; }
 .titolo-grafico { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--spazio-1) var(--spazio-4); margin-bottom: var(--spazio-2); }
@@ -114,8 +115,8 @@ dialog dd { margin-bottom: var(--spazio-3); }
 .cons-header h1, .testata-notte h1 { margin-bottom: 0; }
 .testata-notte { margin: var(--spazio-3) 0 var(--spazio-4); }
 .testata-riga { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--spazio-3) var(--spazio-5); }
-.testata-info { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spazio-2) var(--spazio-5); margin-top: var(--spazio-3); font-size: 13px; }
-.testata-info > div { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--spazio-2); min-width: 0; }
+.testata-info { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--spazio-2) var(--spazio-5); margin-top: var(--spazio-3); font-size: 13px; }
+.testata-info > div { display: flex; flex-direction: column; align-items: flex-start; gap: var(--spazio-1); min-width: 0; }
 .testata-info button { font-size: 13px; }
 .testata-notte > p { margin: var(--spazio-2) 0 0; }
 #cons-avvisi > * { margin: 0 0 var(--spazio-4); }
@@ -168,7 +169,7 @@ main:has(> #area-registrazione:not([hidden])) > .avviso-reg { display: none; }
 .segnale-comandi .media-comandi { margin-left: 0; }
 .media-comandi { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spazio-2) var(--spazio-4); min-height: var(--spazio-8); margin-left: auto; }
 .media-ampiezza { display: inline-flex; align-items: center; gap: var(--spazio-2); min-height: var(--spazio-8); }
-.media-ampiezza input[type="range"] { width: 170px; margin: 0; padding: 0; border: 0; background: none; accent-color: var(--accento); cursor: pointer; }
+.media-ampiezza input[type="range"] { width: 110px; margin: 0; padding: 0; border: 0; background: none; accent-color: var(--accento); cursor: pointer; }
 .media-ampiezza output { width: 5.6em; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .media-comandi[aria-label$="HRV"] output { width: 9.2em; }
 .media-attiva { display: inline-flex; align-items: center; gap: var(--spazio-2); min-height: var(--spazio-8); cursor: pointer; }

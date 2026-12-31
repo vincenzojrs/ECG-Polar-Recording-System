@@ -81,7 +81,7 @@ La copia fatta allo stop sposta tutti gli orari e non filtra gli R-R. Se la copi
 6. Durante una registrazione apri "Consultazione": in alto compaiono stato, durata, scarto e "Vai alla registrazione"; la sessione in corso non si apre.
 7. Dopo "Ferma registrazione" premi "Apri in Consultazione": si apre la sessione appena chiusa.
 8. Nei grafici muovi il mouse (linea, valori e ora), trascina per ingrandire (sotto i 10 secondi si allarga a 10), con Maiusc per spostarti, e fai un clic per fissare il punto. Poi da tastiera, con il fuoco su un grafico, Invio, frecce, Maiusc e frecce ed Esc. Fino a 30 secondi sopra l'ECG compare "Campioni originali, 130 al secondo", oltre "Panoramica ridotta".
-9. Nel navigatore trascina il riquadro blu e i suoi bordi (minimo 10 secondi), fai un clic fuori per centrare lì la vista, usa "Notte intera", "+" e "-" (attorno al punto fissato, se si vede), "<" e ">" (voce precedente e successiva di tutta la notte, saltando le scartate, senza cambiare lo zoom). Riquadro e bordi rispondono anche alle frecce. Il navigatore si vede solo quando almeno un grafico è a schermo.
+9. Nel navigatore trascina il riquadro blu e i suoi bordi (minimo 10 secondi), fai un clic fuori per centrare lì la vista, usa "Notte intera", "+" e "-" (attorno al punto fissato, se si vede), "<" e ">" (voce precedente e successiva di tutta la notte, saltando le scartate, senza cambiare lo zoom). Riquadro e bordi rispondono anche alle frecce. A destra c'è l'intervallo mostrato. Il navigatore si vede solo quando almeno un grafico è a schermo. Le scritte sopra i grafici stanno su una riga: quelle vicine diventano un numero, che al passaggio del mouse dice cosa contiene e ingrandendo si separa.
 10. Nel riquadro HRV cambia "Valore" e "Calcolata su": l'intervallo mostrato resta quello.
 11. Ripeti l'apertura con una notte intera e controlla che i grafici compaiano entro 2 secondi e che l'intervallo di 30 secondi compaia entro mezzo secondo.
 
@@ -96,12 +96,12 @@ La media è centrata. Per battito e R-R è la media semplice dei punti entro met
 
 ## Prova delle annotazioni
 
-1. Apri una sessione completata. Fissa un punto e premi "Annota alle", nel navigatore, oppure fai un doppio clic su un grafico: si apre il modulo.
-2. Con il modulo aperto un clic sul grafico scrive "Inizio", un trascinamento "Inizio" e "Fine". Scrivi una nota e salva, con il pulsante o con Invio. Creane una anche scrivendo le ore a mano, senza fine. Compare subito nella tabella e sui grafici.
-3. In "Eventi, annotazioni e anomalie" un clic sull'ora fissa il cursore sull'evento senza cambiare la durata; se è fuori vista i grafici scorrono fin lì. Con "Modifica" cambia solo la nota: le ore restano quelle. Con "Rimuovi" e "Conferma rimozione" togline una.
+1. Apri una sessione completata. Fissa un punto e premi "+ Annota", sopra il grafico del battito (spento senza un punto) o il tasto A, oppure fai un doppio clic su un grafico: accanto al cursore, a sinistra se c'è spazio, si apre la finestrella.
+2. Con la finestrella aperta un clic sul grafico scrive "Inizio", un trascinamento "Inizio" e "Fine". Scegli il tipo con 1, 2 o 3 (fuori dai campi) o con un clic, scrivi una nota e salva, con "Salva" o con Invio. Esc la chiude, chiedendo conferma se hai scritto qualcosa, e il punto resta fissato; "Annulla" la chiude subito. Creane una anche scrivendo le ore a mano, senza fine. Compare subito nella tabella e sui grafici.
+3. In "Eventi, annotazioni e anomalie" un clic sull'ora fissa il cursore sull'evento senza cambiare la durata; se è fuori vista i grafici scorrono fin lì. Con "Modifica" (nella colonna, la matita) cambia solo la nota: le ore restano quelle. Con "Rimuovi" e "Conferma rimozione" togline una.
 4. Prova i filtri Tutto, Eventi, Annotazioni, Anomalie e Scartate.
 5. Chiudi la sessione e riaprila: l'elenco è quello di prima.
-6. Con del testo nel modulo premi "Chiudi sessione", oppure apri un'altra sessione: l'app chiede conferma.
+6. Con del testo nella finestrella premi "Chiudi sessione", oppure apri un'altra sessione: l'app chiede conferma.
 7. Con uno ZIP e con una sessione interrotta non si annota: il motivo è nel riquadro del titolo.
 
 Le annotazioni stanno in `annotations.csv`, nella cartella della sessione (`start_unix_ns,type,end_unix_ns,value,quality,segment`). `end_unix_ns` vuoto vuol dire un istante; in un intervallo la fine è esclusa. `value` è la nota, `segment` il collegamento dell'ultimo dato registrato fino all'inizio.
@@ -118,7 +118,7 @@ Le righe con un'altra `quality` non si modificano da qui e vengono riscritte ide
 ## Prova delle anomalie
 
 1. Apri una sessione completata e il riquadro "Eventi, annotazioni e anomalie": controlla la regola, i conteggi, le anomalie e le righe "Rumore". Ogni anomalia non scartata ha origine "Confermata".
-2. A destra dei grafici (finestra di almeno 1000 px) ogni riga ha ora, nome, spunta (già accesa) e X. Con la X la riga resta barrata, sparisce la barretta blu e l'anomalia passa in "Scartate"; la spunta la recupera. Le note a mano hanno solo la X, con conferma. In tabella i pulsanti sono "Scarta" e "Recupera". Un clic sull'ora porta il cursore sull'evento senza cambiare la durata; le frecce su e giù passano alle righe accanto.
+2. A destra dei grafici (finestra di almeno 1000 px) ogni riga ha ora, nome, matita e X. La matita di un'anomalia apre una nuova annotazione con i suoi orari, e l'anomalia resta com'è; quella di una nota la modifica. Con la X la riga resta barrata, sparisce la barretta blu, l'anomalia passa in "Scartate" e al posto della matita compare la freccia che la recupera. Sulle note a mano la X chiede conferma. In tabella i pulsanti sono "Scarta" e "Recupera". Un clic sull'ora porta il cursore sull'evento senza cambiare la durata; le frecce su e giù passano alle righe accanto.
 3. Chiudi la sessione e riaprila: le scartate restano scartate.
 4. Con uno ZIP le anomalie si vedono senza pulsanti; con una sessione interrotta le proposte non si cercano.
 
@@ -169,7 +169,7 @@ Uguali a PolarPAP:
 Solo di questa app:
 
 - Un'uscita forzata durante un'esportazione può lasciare un file nascosto `.PolarPAP-export-<codice>.tmp`. La sessione non cambia.
-- Il testo scritto nel modulo di un'annotazione e non salvato si perde uscendo dall'app, senza domande.
+- Il testo scritto nella finestrella di un'annotazione e non salvato si perde uscendo dall'app, senza domande.
 - Le soglie delle anomalie non sono validate: vanno provate su notti vere.
 - Le anomalie mai guardate entrano nel pacchetto come confermate: Sleep Guardian non le distingue da quelle controllate.
 - Le notti registrate con PolarPAP (app Swift) non hanno rumore segnato.
