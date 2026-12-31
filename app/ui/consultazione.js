@@ -284,6 +284,7 @@
   function drawCharts() {
     CHARTS.forEach(drawChart);
     window.registro.viewChanged(loaded()?.chart, loaded()?.failed);
+    renderNavigator();
     cursor.refresh();
   }
 
@@ -321,35 +322,32 @@
     renderHrvTable(chart);
   }
 
-  const durations = () => [...$("cons-durate").children];
+  // Il navigatore in basso: la notte in piccolo, lo zoom e le voci.
+  const nav = window.navigatore($("cons-navigatore"), {
+    view: ({ start, stop }) => zoom((view) => ({ ...view, start, stop })),
+    point: setPoint,
+    jump: (ms) => window.registro.chooseAt(ms),
+    annotate: () => window.areaAnnotazioni.open(loaded().point),
+  });
+  // Lo stesso identificativo di sempre: il modulo ci riporta il focus.
+  nav.annotate.id = "cons-annota-alle";
+  nav.watch(CHARTS.map((name) => chartCanvas(name).parentElement));
   const isWhole = (view) => view.start === view.origin && view.stop === view.end;
-  // La durata scelta, o "Notte intera": è lì che va il focus di un comando che sparisce.
-  const chosenDuration = () =>
-    durations().find((button) => button.getAttribute("aria-pressed") === "true") ?? durations()[0];
 
-  // Il riquadro Zoom: si attiva quando è arrivata la notte intera.
-  function renderZoom() {
-    const view = loaded()?.view;
-    const focused = document.activeElement;
-    const whole = !view || isWhole(view);
-    durations().forEach((button, i) => {
-      const span = window.vista.SPANS[i];
-      button.disabled = !view;
-      const pressed = view && (whole ? span === "all" : view.stop - view.start === span);
-      button.setAttribute("aria-pressed", String(Boolean(pressed)));
+  function renderNavigator() {
+    const state = loaded();
+    if (!state?.view || !state.overview) return nav.update(null);
+    const { view, point } = state;
+    nav.update({
+      night: view,
+      curve: state.overview.battito,
+      ticks: state.overview.tacche,
+      view,
+      point,
+      marks: window.registro.instants(),
+      clock: clockTime,
+      annotate: point !== null && !state.detail.non_annotabile && !window.areaAnnotazioni.isOpen(),
     });
-    $("cons-zoom-comandi").hidden = whole;
-    if (!whole) {
-      text($("cons-intervallo-mostrato"), `Dalle ${clockTime(view.start)} alle ${clockTime(view.stop)}`);
-      $("cons-prev").disabled = view.start <= view.origin;
-      $("cons-next").disabled = view.stop >= view.end;
-      $("cons-annulla-zoom").disabled = !view.history.length;
-    }
-    // Un pulsante che sparisce o si spegne lascia il focus a quello accanto.
-    if ($("cons-zoom-comandi").contains(focused) && (whole || focused.disabled)) {
-      const other = [$("cons-prev"), $("cons-next")].find((button) => !button.disabled);
-      (!whole && other ? other : chosenDuration()).focus();
-    }
   }
 
   function zoomError(message) {
@@ -371,7 +369,6 @@
       $("cons-durata").className = "forte";
       $("cons-avvisi").replaceChildren();
 
-      renderZoom();
       zoomError("");
 
       for (const id of ["stato", "fascia", "fuso"]) text($(`cons-info-${id}`), "In caricamento");
@@ -436,22 +433,18 @@
     text($("cons-in-totale"), d.in_totale ?? "");
 
     renderAnnotate();
-    renderZoom();
     if (!sessionState.chart) zoomError("");
     renderCharts();
   }
 
-  // Il motivo per cui non si annota, e "Annota alle" sul punto fissato.
+  // Il motivo per cui non si annota, e il navigatore con "Annota alle".
   function renderAnnotate() {
-    const state = loaded();
-    const blocked = state?.detail.non_annotabile ?? "";
+    const blocked = loaded()?.detail.non_annotabile ?? "";
     hide($("cons-annota-bloccata"), !blocked);
     text($("cons-annota-bloccata"), blocked);
-    const point = state?.point ?? null;
     const at = $("cons-annota-alle");
     const focused = document.activeElement === at;
-    hide(at, point === null || Boolean(blocked) || window.areaAnnotazioni.isOpen());
-    if (point !== null) text(at, `Annota alle ${clockTime(point)}`);
+    renderNavigator();
     if (focused && at.hidden && !window.areaAnnotazioni.isOpen()) chartCanvas("battito").parentElement.focus({ preventScroll: true });
   }
 
@@ -502,7 +495,8 @@
         state.failed = false;
         state.view ??= window.vista.night(chart.da_ms, chart.a_ms);
         state.shown = view ?? state.view;
-        renderZoom();
+        // La miniatura è la prima risposta a notte intera.
+        if (all) state.overview = chart;
         renderCharts();
       } catch (err) {
         // Un'altra sessione si sta aprendo: se si torna a questa, si richiede.
@@ -514,7 +508,7 @@
           showError(err);
         } else {
           state.view = state.shown;
-          renderZoom();
+          renderNavigator();
           zoomError(String(err));
         }
       }
@@ -526,7 +520,7 @@
     const state = loaded();
     if (!state?.view || view === state.view) return;
     state.view = view;
-    renderZoom();
+    renderNavigator();
     loadChart();
   }
 
@@ -889,14 +883,6 @@
     renderAverage(name);
   }
 
-  durations().forEach((button, i) => {
-    button.addEventListener("click", () =>
-      zoom((view) => window.vista.go(view, view.start, window.vista.SPANS[i])),
-    );
-  });
-  $("cons-prev").addEventListener("click", () => zoom((view) => window.vista.shift(view, -1)));
-  $("cons-next").addEventListener("click", () => zoom((view) => window.vista.shift(view, 1)));
-  $("cons-annulla-zoom").addEventListener("click", () => zoom(window.vista.undo));
   document.addEventListener("keydown", onKey);
 
   const { clock } = window.grafici;

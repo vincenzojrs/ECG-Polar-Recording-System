@@ -458,7 +458,7 @@
           if (drag.pan) {
             const length = drag.start.stop - drag.start.start;
             const start = drag.start.start - ((e.clientX - drag.x) / plotWidth(element)) * length;
-            setView(window.vista.go(view(), start, length, false));
+            setView(window.vista.go(view(), start, length));
           } else {
             drag.to = timeAt(element, drag.drawn, e);
           }

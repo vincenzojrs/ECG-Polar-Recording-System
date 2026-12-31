@@ -2,31 +2,23 @@
 
 // La vista dei grafici: quale tratto della notte si guarda. Tempi in millisecondi, senza DOM.
 (() => {
-  const SPANS = ["all", 3600000, 600000, 300000, 120000, 30000, 10000];
   const SHORTEST = 10000;
 
-  const night = (origin, end) => ({ origin, end, start: origin, stop: end, history: [] });
+  const night = (origin, end) => ({ origin, end, start: origin, stop: end });
 
   // La vista di `span` (o "all") da `start`, dentro la notte. Se non cambia nulla è la stessa.
-  function go(state, start, span, remember = true) {
+  function go(state, start, span) {
     const total = state.end - state.origin;
     const length = span === "all" ? total : Math.min(total, Math.max(SHORTEST, Math.round(span)));
     const from = Math.max(state.origin, Math.min(state.end - length, Math.round(start)));
     if (from === state.start && from + length === state.stop) return state;
-    const history = remember ? [...state.history, [state.start, state.stop]].slice(-50) : state.history;
-    return { ...state, start: from, stop: from + length, history };
+    return { ...state, start: from, stop: from + length };
   }
 
-  // Spostarsi non è uno zoom: "Annulla zoom" non lo ripercorre.
+  // Spostarsi con le frecce: l'80% del tratto.
   function shift(state, direction) {
     const length = state.stop - state.start;
-    return go(state, state.start + direction * 0.8 * length, length, false);
-  }
-
-  function undo(state) {
-    if (!state.history.length) return state;
-    const [start, stop] = state.history.at(-1);
-    return { ...state, start, stop, history: state.history.slice(0, -1) };
+    return go(state, state.start + direction * 0.8 * length, length);
   }
 
   const whole = (state) => go(state, state.origin, "all");
@@ -61,7 +53,7 @@
     const to = Math.min(state.stop, Math.max(peak, punto?.fine_ms ?? ms));
     if (from <= to) return { view: state, point: Math.max(from, Math.min(to, peak)) };
     const length = state.stop - state.start;
-    return { view: go(state, peak - length / 2, length, false), point: peak };
+    return { view: go(state, peak - length / 2, length), point: peak };
   }
 
   // Gli istanti scelti sul grafico per un'annotazione: secondi interi, senza superare
@@ -223,7 +215,7 @@
   // `true` allo stop, `null` se non cambia nulla e vale la scelta dell'utente.
   const cardsOpen = (was, recording) => (was === recording ? null : !recording);
 
-  const vista = { shiftSummary, exportTimes, cardsOpen, sessionTitle, notices, markAt, MARK_HIGH, stepRow, offsetSeconds, exportBlock, exportFailure, exportNotes, exportAverages, SPANS, night, go, shift, undo, whole, step, reveal, picked, rowsOf, inView, counts, summary, nextProposal, meanAt, seconds, windows };
+  const vista = { shiftSummary, exportTimes, cardsOpen, sessionTitle, notices, markAt, MARK_HIGH, stepRow, offsetSeconds, exportBlock, exportFailure, exportNotes, exportAverages, night, go, shift, whole, step, reveal, picked, rowsOf, inView, counts, summary, nextProposal, meanAt, seconds, windows };
   if (typeof module === "object") module.exports = vista;
   else window.vista = vista;
 })();
