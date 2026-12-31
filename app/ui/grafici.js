@@ -14,10 +14,8 @@
   const RIGHT = 30;
   const PLOT = 130;
   const AXIS = 22;
-  const LINE = 16;
-  // La corsia delle barrette, sopra il tracciato; l'ECG non ne ha.
-  const HIGH = window.vista.MARK_HIGH;
-  const LANE = HIGH + 6;
+  // Sopra il tracciato lo schema di etichette.js, uguale in EMGPAP: trattini, poi scritte.
+  const { BAR_TOP, BAR_HIGH: HIGH, PLOT_TOP, FONT_SIZE } = window.etichette;
 
   function text(el, value) {
     if (el.textContent !== value) el.textContent = value;
@@ -83,14 +81,13 @@
     const css = getComputedStyle(canvas);
     const color = (token) => css.getPropertyValue(token).trim();
     const g = canvas.getContext("2d");
-    const font = `12px ${css.fontFamily}`;
+    const font = `${FONT_SIZE}px ${css.fontFamily}`;
     g.font = font;
     const plotWidth = width - LEFT - RIGHT;
     const x = (ms) => LEFT + ((ms - chart.da_ms) / (chart.a_ms - chart.da_ms)) * plotWidth;
     const inside = (ms) => Math.max(LEFT, Math.min(LEFT + plotWidth, x(ms)));
 
     // Le scritte stanno su una riga sola: quelle vicine diventano un numero.
-    const count = (n) => g.measureText(String(n)).width + 14;
     const labels = window.etichette(
       marks.map((mark) => {
         // Una nota lunghissima si taglia prima di misurarla.
@@ -102,12 +99,11 @@
         return { x: inside(mark.da_ms), w: g.measureText(label).width + 2, label: { label, type: mark.tipo } };
       }),
       width,
-      count,
+      window.etichette.countWidth(g),
     );
     canvas.labels = labels;
-    // La riga c'è sempre: il grafico non cambia altezza con le scritte.
-    const lane = LINE + 6;
-    const top = lane + (name === "ecg" ? 0 : LANE);
+    // Le due righe ci sono sempre: il grafico non cambia altezza.
+    const top = PLOT_TOP;
     canvas.plotTop = top;
     const height = top + PLOT + AXIS;
     const ratio = window.devicePixelRatio || 1;
@@ -212,7 +208,7 @@
     // Larghe quanto l'anomalia, almeno 4 px.
     canvas.marks = points.map((point) => {
       const left = Math.min(inside(point.da_ms), LEFT + plotWidth - 4);
-      return { ...point, x: left, w: Math.max(4, inside(point.a_ms) - left), y: lane + 2 };
+      return { ...point, x: left, w: Math.max(4, inside(point.a_ms) - left), y: BAR_TOP };
     });
     g.lineWidth = 1;
     g.fillStyle = g.strokeStyle = color("--accento-pieno");
@@ -241,23 +237,8 @@
       }
     }
 
-    g.textAlign = "left";
-    for (const { left, w, labels: inner } of labels) {
-      const noted = inner.some(({ type }) => type === "annotazione");
-      g.fillStyle = color(noted ? "--accento-forte" : "--testo-secondario");
-      if (inner.length === 1) {
-        g.fillText(inner[0].label, left, LINE / 2);
-        continue;
-      }
-      g.strokeStyle = g.fillStyle;
-      g.lineWidth = 1;
-      g.beginPath();
-      g.roundRect(left + 0.5, 0.5, w - 1, LINE, LINE / 2);
-      g.stroke();
-      g.textAlign = "center";
-      g.fillText(String(inner.length), left + w / 2, LINE / 2 + 1);
-      g.textAlign = "left";
-    }
+    window.etichette.draw(g, labels, (group) =>
+      color(group.labels.some(({ type }) => type === "annotazione") ? "--accento-forte" : "--testo-secondario"));
 
     const title = name === "hrv" ? METRIC_LABELS[chart.metric] : { battito: "Battito, bpm", rr: "R-R, ms", ecg: "ECG, mV" }[name];
     const written = marks.length ? `. Segni: ${[...new Set(marks.map((m) => m.testo))].join(", ")}` : "";
@@ -292,7 +273,7 @@
     let got = null; // l'ultima risposta di `values`, con la domanda
     let asking = false;
     let over = null; // la barretta sotto il puntatore: `{name, ms}`
-    let grouped = null; // il numero sotto il puntatore: `{name, x}`
+    let grouped = null; // il puntatore, per il numero di un gruppo: `{name, x, y}`
     let touched = null; // l'ultimo grafico cliccato
 
     const markUnder = (element, event) => {
@@ -314,14 +295,12 @@
         sketch: add("div", "bozza"),
         zoom: add("div", "ingrandisci"),
         line: add("div", "cursore"),
+        list: add("span", "chip-elenco"),
         value: add("span", "chip"),
         hour: add("span", "chip chip-ora"),
         tip: add("span", "chip chip-segno"),
       };
     });
-
-    const groupAt = (element, x, y) =>
-      y <= LINE + 2 ? element.labels?.find((group) => group.labels.length > 1 && x >= group.left && x <= group.left + group.w) : null;
 
     // Il punto fissato vale più del mouse.
     const instant = () => point() ?? hover;
@@ -394,7 +373,7 @@
       const next = wanted();
       const at = instant();
       const noted = draft();
-      for (const { name, sketch, zoom, line, value, hour, tip } of overlays) {
+      for (const { name, sketch, zoom, line, value, hour, tip, list } of overlays) {
         const element = canvas(name);
         const top = element.plotTop;
         const ready = Boolean(drawn) && typeof top === "number";
@@ -415,14 +394,18 @@
 
         // L'etichetta sta subito sotto la barretta; il valore del cursore scende sotto di lei.
         const mark = ready && over?.name === name ? element.marks.find((m) => m.ms === over.ms) : null;
-        const group = ready && !mark && grouped?.name === name ? groupAt(element, grouped.x, 0) : null;
-        tip.hidden = !mark && !group;
-        tip.classList.toggle("chip-elenco", Boolean(group));
-        if (!tip.hidden) {
-          text(tip, mark ? mark.label : group.labels.map(({ label }) => label).join("\n"));
-          tip.style.top = mark ? `${mark.y + HIGH + 2}px` : `${LINE + 4}px`;
-          const centre = mark ? mark.x + mark.w / 2 : group.left + group.w / 2;
-          tip.style.left = `${Math.max(0, Math.min(element.clientWidth - tip.offsetWidth, centre - tip.offsetWidth / 2))}px`;
+        tip.hidden = !mark;
+        if (mark) {
+          text(tip, mark.label);
+          tip.style.top = `${mark.y + HIGH + 2}px`;
+          tip.style.left = `${Math.max(0, Math.min(element.clientWidth - tip.offsetWidth, mark.x + (mark.w - tip.offsetWidth) / 2))}px`;
+        }
+        const group = ready && grouped?.name === name ? window.etichette.at(element.labels, grouped.x, grouped.y) : null;
+        list.hidden = !group;
+        if (group) {
+          text(list, window.etichette.list(group));
+          list.style.top = `${PLOT_TOP}px`;
+          list.style.left = `${Math.max(0, Math.min(element.clientWidth - list.offsetWidth, group.left + (group.w - list.offsetWidth) / 2))}px`;
         }
         line.hidden = hour.hidden = !ready || !next;
         value.hidden = line.hidden;
@@ -468,8 +451,7 @@
         const mark = markUnder(element, e);
         over = mark && { name, ms: mark.ms };
         const box = element.getBoundingClientRect();
-        const at = e.clientX - box.left;
-        grouped = groupAt(element, at, e.clientY - box.top) ? { name, x: at } : null;
+        grouped = { name, x: e.clientX - box.left, y: e.clientY - box.top };
         element.style.cursor = mark ? "pointer" : "";
         // Il trascinamento parte dopo 5 px di spostamento: prima vale come clic.
         if (drag && (drag.moved || Math.abs(e.clientX - drag.x) >= 5)) {

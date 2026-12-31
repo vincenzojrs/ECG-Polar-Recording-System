@@ -31,3 +31,21 @@ test("al bordo destro restano dentro il grafico", () => {
   const found = etichette([item(500, "a"), item(590, "b")], 600, count);
   assert.deepEqual(found.map((g) => g.labels), [["a", "b"]]);
 });
+
+test("lo schema: prima la riga dei trattini, sotto quella delle scritte, poi il riquadro", () => {
+  assert.equal(etichette.BAR_TOP + etichette.BAR_HIGH <= etichette.MARKS, true);
+  assert.equal(etichette.PLOT_TOP, etichette.MARKS + etichette.NAMES);
+});
+
+test("il numero sotto il puntatore si cerca solo nella riga delle scritte", () => {
+  const groups = etichette([item(100, "a"), item(110, "b")], 600, count);
+  const y = etichette.MARKS + 8;
+  assert.equal(etichette.at(groups, 105, y), groups[0]);
+  assert.equal(etichette.at(groups, 105, etichette.MARKS - 4), null);
+  assert.equal(etichette.at(groups, 300, y), null);
+  assert.equal(etichette.at(etichette([item(100, "a")], 600, count), 105, y), null);
+});
+
+test("il trattino disegnato è alto quanto quello che il puntatore cerca", () => {
+  assert.equal(etichette.BAR_HIGH, require("../ui/vista.js").MARK_HIGH);
+});
