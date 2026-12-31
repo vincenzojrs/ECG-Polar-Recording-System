@@ -285,6 +285,7 @@
     let got = null; // l'ultima risposta di `values`, con la domanda
     let asking = false;
     let over = null; // la barretta sotto il puntatore: `{name, ms}`
+    let touched = null; // l'ultimo grafico cliccato
 
     const markUnder = (element, event) => {
       const box = element.getBoundingClientRect();
@@ -442,6 +443,7 @@
         if (e.button !== 0 || !drawn || !view()) return;
         element.setPointerCapture(e.pointerId);
         const from = timeAt(element, drawn, e);
+        touched = element;
         drag = { x: e.clientX, drawn, start: view(), pan: e.shiftKey, from, to: from, moved: false };
       });
       element.addEventListener("pointermove", (e) => {
@@ -494,8 +496,25 @@
       });
     }
 
+    // Dove stanno a schermo gli istanti `from` e `to`, sul grafico cliccato se si vede,
+    // altrimenti sul primo a schermo: `{left, right, top}`.
+    function locate(from, to) {
+      const drawn = chart();
+      if (!drawn) return null;
+      const seen = (element) => {
+        const box = element.getBoundingClientRect();
+        return box.width > 0 && box.bottom > 0 && box.top < window.innerHeight;
+      };
+      const element = [touched, ...names.map(canvas)].find((other) => other && seen(other)) ?? canvas(names[0]);
+      const box = element.getBoundingClientRect();
+      const x = (ms) =>
+        box.left + LEFT + Math.max(0, Math.min(1, (ms - drawn.da_ms) / (drawn.a_ms - drawn.da_ms))) * plotWidth(element);
+      return { left: x(from), right: x(to ?? from), top: box.top + (element.plotTop ?? 0) };
+    }
+
     return {
       refresh,
+      locate,
       // Un'altra sessione, o nessuna.
       reset() {
         hover = drag = got = over = null;
