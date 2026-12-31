@@ -403,6 +403,15 @@
       }));
   }
 
+  // Le voci di tutta la notte per il navigatore, senza le scartate: l'istante di ognuna.
+  const marked = () => (data?.voci ?? []).filter((row) => row.categoria === "anomalia" || row.categoria === "annotazione");
+  const instantOf = (row) => row.punto?.ms ?? row.ms;
+  const instants = () => marked().map(instantOf);
+  function chooseAt(ms) {
+    const row = marked().find((other) => instantOf(other) === ms);
+    if (row) chooseMark(row);
+  }
+
   // Un'altra sessione, o nessuna: si rilegge.
   function session(next) {
     if (next === detail) return;
@@ -466,5 +475,5 @@
     window.consultazione.goTo(row);
   });
 
-  window.registro = { session, refresh, viewChanged, points, focusNote, settled };
+  window.registro = { session, refresh, viewChanged, points, instants, chooseAt, focusNote, settled };
 })();

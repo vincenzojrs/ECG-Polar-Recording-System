@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <title>PolarPAP 2.0</title>
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="navigatore.css">
 </head>
 <body>
   <aside>
@@ -320,29 +321,8 @@
           </div>
         </details>
 
-        <section class="zoom" aria-label="Zoom dei grafici">
-          <div class="zoom-riga">
-            <div id="cons-zoom-comandi" class="zoom-comandi" hidden>
-              <span id="cons-intervallo-mostrato"></span>
-              <button id="cons-prev" type="button" aria-label="Indietro nel tempo">Indietro</button>
-              <button id="cons-next" type="button" aria-label="Avanti nel tempo">Avanti</button>
-              <button id="cons-annulla-zoom" type="button">Annulla zoom</button>
-            </div>
-            <div class="row zoom-scelte">
-              <div id="cons-durate" class="selettore" role="group" aria-label="Durata">
-                <button type="button" aria-pressed="false" disabled>Notte intera</button>
-                <button type="button" aria-pressed="false" disabled>1 ora</button>
-                <button type="button" aria-pressed="false" disabled>10 min</button>
-                <button type="button" aria-pressed="false" disabled>5 min</button>
-                <button type="button" aria-pressed="false" disabled>2 min</button>
-                <button type="button" aria-pressed="false" disabled>30 s</button>
-                <button type="button" aria-pressed="false" disabled>10 s</button>
-              </div>
-            </div>
-          </div>
-          <p id="cons-errore-zoom" class="msg alert" role="alert" hidden></p>
-          <p id="cons-punto" class="solo-lettori" role="status"></p>
-        </section>
+        <p id="cons-errore-zoom" class="msg alert" role="alert" hidden></p>
+        <p id="cons-punto" class="solo-lettori" role="status"></p>
 
         <div class="grafici-fianco">
           <div id="cons-vista-grafici">
@@ -513,7 +493,6 @@
         </details>
 
         <div class="barra-nota">
-          <button id="cons-annota-alle" type="button" class="contesto" hidden></button>
           <p id="ann-esito" class="chip-esito" role="status"></p>
           <form id="ann-form" class="card modulo-nota" aria-labelledby="ann-titolo-modulo" novalidate hidden>
             <h2 id="ann-titolo-modulo">Nuova annotazione</h2>
@@ -538,6 +517,7 @@
               <p id="ann-errore-testo"></p>
             </div>
           </form>
+          <div id="cons-navigatore"></div>
         </div>
       </div>
     </section>
@@ -592,6 +572,7 @@
   </dialog>
   <script src="vista.js"></script>
   <script src="grafici.js"></script>
+  <script src="navigatore.js"></script>
   <script src="consultazione.js"></script>
   <script src="registro.js"></script>
   <script src="annotazioni.js"></script>
