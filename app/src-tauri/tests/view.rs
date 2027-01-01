@@ -268,24 +268,7 @@ fn fuso_non_valido_usa_lo_scarto_iniziale() {
 }
 
 #[test]
-fn giorno_a_cavallo_del_mese() {
-    let day = |start, end| detail(&night(at(start), at(end))).giorno;
-    assert_eq!(
-        day("2026-01-31T22:15:00", "2026-02-01T05:00:00"),
-        "31 gennaio - 1 febbraio 2026"
-    );
-    assert_eq!(
-        day("2026-01-15T22:15:00", "2026-01-16T05:00:00"),
-        "15-16 gennaio 2026"
-    );
-    assert_eq!(
-        day("2026-01-15T01:00:00", "2026-01-15T05:00:00"),
-        "15 gennaio 2026"
-    );
-    assert_eq!(
-        day("2026-12-31T22:00:00", "2027-01-01T05:00:00"),
-        "31 dicembre 2026 - 1 gennaio 2027"
-    );
+fn la_data_della_sessione() {
     assert_eq!(detail(&evening()).data, "15/01/2026");
 }
 

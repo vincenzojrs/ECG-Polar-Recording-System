@@ -345,7 +345,7 @@ fn se_la_scrittura_fallisce_file_ed_elenco_restano_com_erano() {
             .remove_annotation(&detail.chiave, list[0].id)
             .err()
             .as_deref(),
-        Some("Non riesco a scrivere annotations.csv: la nota non è stata rimossa. Controlla spazio e permessi, poi riprova.")
+        Some("Non riesco a scrivere annotations.csv: la nota non è stata eliminata. Controlla spazio e permessi, poi riprova.")
     );
     assert_eq!(contents(&folder), before);
 

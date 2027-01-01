@@ -57,7 +57,9 @@ pub fn create_copy(
     progress: &dyn Fn(u64, u64),
 ) -> io::Result<Created> {
     if offset_ns == 0 && !drop_backward_rr {
-        return Err(invalid("Scarto zero: non c'è niente da copiare."));
+        return Err(invalid(
+            "Shift temporale a zero: non c'è niente da copiare.",
+        ));
     }
     let metadata: Value = serde_json::from_slice(&fs::read(source.join("session.json"))?)?;
     if metadata["status"] != "completed" {
@@ -100,9 +102,9 @@ pub(crate) fn target(metadata: &Value, offset_ns: i64) -> io::Result<(i64, Times
         .ok_or_else(|| invalid("session.json senza inizio valido."))?;
     let target = start
         .checked_add(offset_ns)
-        .ok_or_else(|| invalid("Scarto fuori dai limiti."))?;
+        .ok_or_else(|| invalid("Shift temporale fuori dai limiti."))?;
     let target_time = Timestamp::from_nanosecond(target.into())
-        .map_err(|_| invalid("Scarto fuori dai limiti."))?;
+        .map_err(|_| invalid("Shift temporale fuori dai limiti."))?;
     Ok((start, target_time))
 }
 
