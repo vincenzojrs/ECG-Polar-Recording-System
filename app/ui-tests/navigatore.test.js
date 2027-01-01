@@ -103,3 +103,17 @@ test("l'ordine è Annota, Notte intera, +, -, <, >, miniatura", () => {
     : el.className === "navigatore-striscia" ? ["miniatura"] : el.children.flatMap(names));
   assert.deepEqual(names(root), ["Annota", "Notte intera", "piu", "meno", "sinistra", "destra", "miniatura"]);
 });
+
+test("i tasti avanti e indietro parlano di avvenimenti", () => {
+  const node = finto();
+  global.document = { createElement: node };
+  global.ResizeObserver = class { observe() {} };
+  const root = node("div");
+  nav(root, {});
+  delete global.document;
+  delete global.ResizeObserver;
+  const nomi = (el) => [el.attrs["aria-label"], ...el.children.flatMap(nomi)];
+  const tutti = nomi(root);
+  assert.ok(tutti.includes("Avvenimento precedente"));
+  assert.ok(tutti.includes("Avvenimento successivo"));
+});

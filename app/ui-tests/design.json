@@ -1,0 +1,25 @@
+{
+  "origine": "329310ecddd6b48ad83674ce1c0646c98f521f04",
+  "file": {
+    "ui-tests/annota.test.js": "de7933b1d568bb7f07331f86850b37e5ec4227ad91330bde93f12ff899ddc642",
+    "ui-tests/avvenimenti.test.js": "0cc5046b00bf44a1a7cdbccba6b02d959472b9d8d2ca79413be79dc715c9616b",
+    "ui-tests/design.test.js": "c19a3a5b659270b62f9f9cbd65fa47a467e3714db40588cc0c8f44018e35c189",
+    "ui-tests/etichette.test.js": "cbb511fe8b8526a53cadc5c86cfc1750e220f40500a6659f1cb619c26fe19b54",
+    "ui-tests/gesti.test.js": "80b8d092f15ec42f8c293d2c1539fb1dc9f8cde21f6854657d9b79fe51a6e210",
+    "ui-tests/navigatore.test.js": "6b3ddd90f1c49bd58b0d9210b75fdc4a0446ee99d3e57c430d2e96b9222de259",
+    "ui/annota.css": "927860945f8b132b0fcb5e8d9a0b4f5a78c5c478bbe62dea7e62c35ce3426225",
+    "ui/annota.js": "36e170a2eefdbced26379ff1dfaae2a2555193a7741809828e68632a92287505",
+    "ui/avvenimenti.css": "0bfec6bf021d5bfd824a757e55bbffeadf416b60fbb398505ac344da4fa762cd",
+    "ui/avvenimenti.js": "2ff9577f7877fdb26f67c352f3a3f45803bf8297db05b73c7f2da21441797fca",
+    "ui/componenti.css": "430f6908e197b7bacd0adc03aa60695f812b2d34875eeea4d1886637f4716bea",
+    "ui/etichette.css": "f4fb8cd37421f6bca74f8111c589208c2043a26ff048613669ac41c378181fc3",
+    "ui/etichette.js": "c3b99522a348a5dbb48f7bda128c4e20742afef3c84d4ea68f94e510412fb13a",
+    "ui/fonts/OFL.txt": "995c7199cab65954f545996326755daee7b63cc6b42b06c13da1f9502ab08a99",
+    "ui/fonts/PlusJakartaSans-extra.woff2": "8881b5850a1f87eef5d44dce1a88bc046a8d81ddb5c796ef2b9230d820ac4007",
+    "ui/fonts/PlusJakartaSans.woff2": "a272675cd86a9534a0a89cc0186d5007fd77096a12ac43e273856d71640491bd",
+    "ui/gesti.js": "a09cfa22cabd7142f9e5bfc887225c448f099894f10668f767f928c3bdeb85c8",
+    "ui/navigatore.css": "89fb19d6dba6daf87dd4dbb802fb1ea59b15802bc2c842987428893eb1473f1e",
+    "ui/navigatore.js": "501243eb2e468ea6286573a3c610aacfaf184250c1bfe5138015c67dd838366a",
+    "ui/tokens.css": "a24843e378887c33839a140b41a917422b6bd5629fa674cb3cb62321b331b639"
+  }
+}

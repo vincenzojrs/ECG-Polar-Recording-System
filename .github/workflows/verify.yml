@@ -28,6 +28,8 @@ jobs:
       - run: cargo test --locked
         working-directory: app/src-tauri
         timeout-minutes: 20
+      - run: node --test app/ui-tests/*.test.js
+        timeout-minutes: 5
 
   windows-build:
     name: compilazione Windows (non provata)

@@ -1,4 +1,4 @@
-/* Grigi e azzurro: colori, spazi, raggi e ombre, comuni a SleepGuardian e PolarPAP. L'originale è app/tokens.css di SleepGuardian; PolarPAP ne ha una copia uguale. I valori scuri compaiono due volte (tema del dispositivo e data-theme): vanno cambiati insieme. */
+/* Grigi e azzurro: colori, spazi, raggi e ombre, comuni a Sleep Guardian, PolarPAP ed EMGPAP. L'originale è app/tokens.css di Sleep Guardian; le altre app ne hanno copie uguali, fatte con tools/design.js. I valori scuri compaiono due volte (tema del dispositivo e data-theme): vanno cambiati insieme. */
 @font-face { font-family: 'Plus Jakarta Sans'; font-weight: 200 800; font-display: swap; src: url(fonts/PlusJakartaSans.woff2) format('woff2'); }
 @font-face { font-family: 'Plus Jakarta Sans'; font-weight: 200 800; font-display: swap; src: url(fonts/PlusJakartaSans-extra.woff2) format('woff2'); unicode-range: U+2082, U+2190-2193, U+2264-2265; }
 :root {
@@ -41,6 +41,7 @@
   --spazio-7: 22px; /* Tra le sezioni di una pagina. */
   --spazio-8: 36px; /* Sopra il titolo della pagina. È anche l'altezza minima di ogni comando: 44px su schermo stretto o al tocco. */
   --spazio-9: 48px; /* In fondo alla pagina. */
+  --comando-compatto: 28px; /* Pulsanti nelle righe fitte di tabelle ed elenchi, mai per un'azione principale. 44px su schermo stretto o al tocco. */
   --larghezza-pagina: 1296px; /* Larghezza massima del contenuto, centrato. */
   --raggio-pillola: 9999px; /* Pulsanti, selettori, etichette, badge. */
   --raggio-scheda: 12px; /* Schede, finestre, menu, campi, avvisi. */
@@ -49,7 +50,7 @@
   --ombra-azione: none; /* Nessuna: l'azione principale si riconosce dal colore pieno. */
 }
 /* Con il dito o su schermo stretto i comandi restano alti 44px. */
-@media (max-width: 640px), (pointer: coarse) { :root { --spazio-8: 44px; } }
+@media (max-width: 640px), (pointer: coarse) { :root { --spazio-8: 44px; --comando-compatto: 44px; } }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="chiaro"]) {
   color-scheme: dark;
   --fondo: #161616;

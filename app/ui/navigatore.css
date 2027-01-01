@@ -1,4 +1,12 @@
-/* Il navigatore dei grafici (navigatore.js). Comune a PolarPAP ed EMGPAP: blocco autonomo, con i soli token di tokens.css. */
+/* Il navigatore dei grafici (navigatore.js). Blocco autonomo, con i soli token di tokens.css. Comune a Sleep Guardian, PolarPAP ed EMGPAP. L'originale è in Sleep Guardian, docs/design/comuni: le copie non si modificano. */
+/* Lo spazio che il navigatore occupa in basso: lo legge anche avvenimenti.css. */
+:root { --navigatore-ingombro: 147px; }
+/* Ciò che prende il focus non finisce sotto il navigatore. */
+html { scroll-padding-bottom: var(--navigatore-ingombro); }
+/* Il contenitore adesivo del navigatore. Lascia passare i clic ai lati. */
+.navigatore-posto { position: sticky; bottom: var(--spazio-9); z-index: 4; display: flex; flex-wrap: wrap; justify-content: center; gap: var(--spazio-2); pointer-events: none; }
+.navigatore-posto > * { pointer-events: auto; }
+.navigatore-posto > .navigatore-nascosto { pointer-events: none; }
 .navigatore { flex: 1 1 100%; min-width: 0; display: flex; align-items: center; gap: var(--spazio-3); padding: var(--spazio-3) var(--spazio-4); background: var(--superficie); border: 1px solid var(--bordo-comando); border-radius: var(--raggio-scheda); box-shadow: var(--ombra-finestra); color: var(--testo); font-variant-numeric: tabular-nums; }
 /* Nascosto tiene il suo posto: la pagina non salta. */
 .navigatore-nascosto { visibility: hidden; }
@@ -8,13 +16,13 @@
 .navigatore .navigatore-simbolo { display: grid; place-items: center; width: var(--spazio-8); padding: 0; }
 .navigatore-strumenti { flex: none; display: flex; align-items: center; gap: var(--spazio-1); }
 /* Sopra la striscia lo stesso spazio delle ore sotto: la striscia resta al centro della riga. */
-.navigatore-striscia { position: relative; flex: 1 1 0; min-width: 0; margin: 14px var(--spazio-3) 0; cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; }
-.navigatore-striscia canvas { display: block; width: 100%; height: 50px; border: 0; }
+.navigatore-striscia { position: relative; flex: 1 1 0; min-width: 0; margin: 16px var(--spazio-3) 0; cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; }
+.navigatore-striscia canvas { display: block; width: 100%; height: 52px; border: 0; }
 /* Stesso peso da spento: la larghezza non cambia quando si accende. */
-.navigatore .navigatore-annota { font-weight: 600; font-size: 15px; min-width: 120px; min-height: 40px; }
+.navigatore .navigatore-annota { font-weight: 600; font-size: 14px; min-width: 120px; min-height: var(--spazio-8); }
 .navigatore .navigatore-annota:enabled { background: var(--accento-tenue); border-color: var(--accento-contorno); color: var(--accento-forte); }
 .navigatore-finestra { position: absolute; top: 0; height: 36px; min-width: 4px; box-sizing: border-box; border: 2px solid var(--accento); background: color-mix(in srgb, var(--accento) 18%, transparent); cursor: grab; }
-.navigatore-bordo { position: absolute; top: -2px; bottom: -2px; width: 9px; background: var(--accento); border-radius: 3px; cursor: ew-resize; }
+.navigatore-bordo { position: absolute; top: -2px; bottom: -2px; width: 9px; background: var(--accento); border-radius: var(--raggio-pillola); cursor: ew-resize; }
 /* Fuori dal riquadro: anche stretto si lascia afferrare. */
 .navigatore-inizio { right: 100%; }
 .navigatore-fine { left: 100%; }
