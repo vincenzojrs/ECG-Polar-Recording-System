@@ -251,6 +251,7 @@ function noteRow({ id, ora_ms }) {
   const key = `reg:${id}`;
   input.addEventListener("input", () => {
     delete input.dataset.dropped;
+    unremoved.delete(id);
     attese.ripristina(key);
   });
 
@@ -279,6 +280,8 @@ function noteRow({ id, ora_ms }) {
         // fallita, che fermerebbe il prossimo "Avvia".
         if (!String(error).startsWith("Si annota solo durante la registrazione")) throw error;
         noteKept(CLOSED_FIRST, id);
+        // L'elenco può essere già sparito, e con lui l'ora della nota.
+        keptNotes.set(id, at);
         return;
       }
       drop();
@@ -302,6 +305,8 @@ function noteRow({ id, ora_ms }) {
     remove.hidden = waiting !== null;
     if (waiting !== null) {
       undo = window.avvenimenti.ripristino(waiting, `Ripristina la nota delle ${at}`, () => {
+        // La nota si tiene: l'eliminazione fallita prima non si ripete allo stop.
+        unremoved.delete(id);
         if (attese.ripristina(key)) remove.focus({ preventScroll: true });
       });
       row.append(undo);

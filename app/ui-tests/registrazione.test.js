@@ -230,3 +230,53 @@ test("l'errore delle note sta sotto l'elenco: comparendo non sposta \"Elimina\""
   const p = await pagina(registratore().motore);
   assert.equal(p.$("elenco-annotazioni").nextElementSibling, p.$("errore-annotazione"));
 });
+
+// Dopo un'eliminazione fallita la nota si tiene: allo stop non si dice più che non è stata eliminata.
+async function tenuta(tieni) {
+  const { motore } = registratore({ ...discoPieno, rename_annotation: () => null });
+  const p = await pagina(motore);
+  await p.premi(elimina(p));
+  await p.avanti(5000);
+  await tieni(p);
+  await p.premi(p.$("stop"));
+  await p.avanti(600);
+  assert.ok(p.chiamate.includes("stop_recording"));
+  assert.ok(p.$("nota-rimasta").hidden, p.$("nota-rimasta").textContent);
+  await p.premi(p.$("nav-consultazione"));
+  await p.avanti(200);
+  assert.ok(p.$("avviso-registrazione").hidden, p.visibile("avviso-reg-errore"));
+}
+
+test("nota tenuta riscrivendo il nome: allo stop nessun avviso di eliminazione", () => tenuta(async (p) => {
+  const campo = p.$("elenco-annotazioni").querySelector("input");
+  campo.value = "tengo";
+  campo.emetti("input");
+  campo.emetti("blur");
+  await p.avanti(600);
+}));
+
+test("nota tenuta con \"Elimina\" e poi \"Ripristina\": allo stop nessun avviso di eliminazione", () => tenuta(async (p) => {
+  await p.premi(elimina(p));
+  await p.premi(p.$("elenco-annotazioni").querySelector('[data-azione="ripristina"]'));
+}));
+
+// Il nome riscritto non si salva: la nota si tiene lo stesso, e ciò che manca è il nome.
+test("nota tenuta con un nome che non si salva: il secondo \"Ferma\" dice il nome, non l'eliminazione", async () => {
+  const guasti = { ...discoPieno, rename_annotation: () => { throw `Nota non salvata. ${DISCO}`; } };
+  const p = await pagina(registratore(guasti).motore);
+  await p.premi(elimina(p));
+  await p.avanti(5000);
+  const campo = p.$("elenco-annotazioni").querySelector("input");
+  campo.value = "tengo";
+  campo.emetti("input");
+  await p.premi(p.$("stop"));
+  await p.avanti(600);
+  await p.premi(p.$("stop"));
+  await p.avanti(600);
+  assert.ok(p.chiamate.includes("stop_recording"));
+  await p.premi(p.$("nav-consultazione"));
+  await p.avanti(200);
+  const avviso = p.visibile("avviso-reg-errore");
+  assert.match(avviso, /^Nome non salvato per la nota delle .*"tengo"\.$/);
+  assert.ok(p.$("nota-rimasta").hidden);
+});

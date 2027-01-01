@@ -519,13 +519,14 @@ test("Esporta non riuscita: motivo e rassicurazione nello stesso riquadro, \"Rip
 
 // Una registrazione con la nota delle 00:00:01, che poi si rilegge in Consultazione.
 test("l'avviso della nota rimasta va via quando la si elimina in Consultazione", async () => {
-  for (const scadenza of [false, true]) {
+  // La cartella dell'originale: anche con i separatori di Windows.
+  for (const [scadenza, originale] of [[false, "/dati/prova/prova"], [true, "/dati/prova/prova"], [false, "C:\\dati\\prova"]]) {
     let attiva = true;
     // Due note alla stessa ora: finché ne resta una, l'avviso resta.
     const p = await aperta([nota(1), nota(2), { ...nota(3), ora: "00:00:01" }], {
       snapshot: () => istantanea({
         attiva,
-        originale: attiva ? null : "/dati/prova/prova",
+        originale: attiva ? null : originale,
         annotazioni: attiva ? [{ id: 9, ora_ms: new Date(2030, 0, 1, 0, 0, 1).getTime(), nome: "" }] : [],
       }),
       remove_annotation: () => { throw "Nota non salvata. disco pieno"; },
@@ -555,4 +556,65 @@ test("l'avviso della nota rimasta va via quando la si elimina in Consultazione",
     assert.ok(p.$("nota-rimasta").hidden);
     assert.ok(p.$("avviso-registrazione").hidden, p.visibile("avviso-reg-errore"));
   }
+});
+
+test("l'avviso della nota rimasta resta se si elimina la nota della stessa ora di un'altra sessione", async () => {
+  let attiva = true;
+  const p = await aperta(undefined, {
+    snapshot: () => istantanea({
+      attiva,
+      originale: attiva ? null : "/dati/prova/altra",
+      annotazioni: attiva ? [{ id: 9, ora_ms: new Date(2030, 0, 1, 0, 0, 1).getTime(), nome: "" }] : [],
+    }),
+    remove_annotation: () => { throw "Nota non salvata. disco pieno"; },
+    stop_recording: () => (attiva = false),
+  });
+  await p.premi(p.$("nav-registrazione"));
+  await p.avanti(200);
+  await p.premi(p.$("elenco-annotazioni").querySelector("button"));
+  await p.premi(p.$("stop"));
+  await p.avanti(600);
+  await p.premi(p.$("nav-consultazione"));
+  await p.premi(p.comando("nota-1", "rimuovi"));
+  await p.avanti(6000);
+  assert.equal(p.visibile("avviso-reg-errore"), "La nota non è stata eliminata: disco pieno");
+});
+
+test("registrazione chiusa con l'eliminazione in corso: l'avviso va via eliminando la nota in Consultazione", async () => {
+  let attiva = true, rifiuta;
+  const p = await aperta(undefined, {
+    snapshot: () => istantanea({
+      attiva,
+      originale: attiva ? null : "/dati/prova/prova",
+      annotazioni: attiva ? [{ id: 9, ora_ms: new Date(2030, 0, 1, 0, 0, 1).getTime(), nome: "" }] : [],
+    }),
+    remove_annotation: () => new Promise((_, no) => (rifiuta = no)),
+  });
+  await p.premi(p.$("nav-registrazione"));
+  await p.avanti(200);
+  await p.premi(p.$("elenco-annotazioni").querySelector("button"));
+  await p.avanti(6000);
+  // Si chiude da sola: l'elenco sparisce, poi risponde il motore.
+  attiva = false;
+  await p.avanti(600);
+  assert.equal(p.$("elenco-annotazioni").children.length, 0);
+  rifiuta("Si annota solo durante la registrazione.");
+  await p.avanti(600);
+  assert.ok(!p.$("nota-rimasta").hidden);
+  await p.premi(p.$("nav-consultazione"));
+  await p.premi(p.comando("nota-1", "rimuovi"));
+  await p.avanti(6000);
+  assert.ok(p.$("nota-rimasta").hidden);
+});
+
+test("con lo Shift non valido il motivo resta anche dopo \"Cambia...\"", async () => {
+  const p = await aperta(undefined, { ...esportatore([]), choose_export_folder: () => "/altrove" });
+  p.$("sh-minuti").value = "-1";
+  p.$("sh-minuti").emetti("input");
+  await p.premi(p.$("cons-esporta"));
+  const motivo = p.visibile("zip-errore");
+  assert.match(motivo, /^Shift temporale non valido/);
+  await p.premi(p.$("zip-cambia"));
+  assert.equal(p.visibile("zip-errore"), motivo);
+  assert.ok(p.$("zip-conferma").disabled);
 });
