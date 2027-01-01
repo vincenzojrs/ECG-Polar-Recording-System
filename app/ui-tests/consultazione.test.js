@@ -345,3 +345,30 @@ test("\"non disponibile\" ha lo stesso aspetto in tutti i riquadri", async () =>
     assert.ok(vestiti.includes(p.$(id)), id);
   }
 });
+
+const FILTRO = "Escludi gli R-R che tornano indietro nel tempo";
+const casellaFiltro = (p) =>
+  p.document.querySelectorAll("label").find((l) => l.textContent.includes(FILTRO)).querySelector("input");
+const esportatore = (inviate) => ({
+  shift_offset: () => ({ pacchetto: "prova_export.zip", gia_applicato: null }),
+  export_folder: () => "/dati",
+  export_package: ({ opzioni }) => (inviate.push({ ...opzioni }), "prova_export.zip"),
+});
+
+test("a parità di scelte Esporta chiede lo stesso pacchetto, con e senza il filtro degli R-R", async () => {
+  for (const filtro of [false, true]) {
+    const inviate = [];
+    const p = await aperta(undefined, esportatore(inviate));
+    p.$("sh-minuti").value = "1";
+    p.$("sh-secondi").value = "30";
+    p.$("sh-secondi").emetti("input");
+    // La casella c'è solo dopo l'apertura della finestra o già nella pagina: si sceglie lì.
+    await p.premi(p.$("cons-esporta"));
+    casellaFiltro(p).checked = filtro;
+    // La casella nel riquadro Shift valeva dall'apertura: si riapre.
+    await p.premi(p.$("zip-chiudi"));
+    await p.premi(p.$("cons-esporta"));
+    await p.premi(p.$("zip-conferma"));
+    assert.deepEqual(inviate, [{ note: true, medie: null, scarto_s: 90, filtro }]);
+  }
+});
