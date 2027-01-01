@@ -227,7 +227,9 @@ function button(label, onClick) {
 // Una riga per annotazione, creata una volta sola: gli aggiornamenti non
 // toccano il campo in cui si scrive.
 const rows = new Map();
-const attese = window.avvenimenti.attese;
+// Solo quelle della registrazione: le rimozioni di Consultazione non fermano i suoi comandi.
+const attese = window.avvenimenti.rimozioni();
+let removalFailed = "";
 attese.ascolta(() => rows.forEach(({ paint }) => paint()));
 function noteRow({ id, ora_ms }) {
   const row = document.createElement("li");
@@ -261,7 +263,7 @@ function noteRow({ id, ora_ms }) {
       await saving;
       await invoke("remove_annotation", { id });
       drop();
-    }, (error) => noteError(String(error)));
+    }, (error) => noteError((removalFailed = String(error))));
     undo?.focus();
   });
   remove.setAttribute("aria-label", `Elimina la nota delle ${at}`);
@@ -464,7 +466,9 @@ function command(button, name, args, next) {
         await saving;
         // Le note in attesa di essere rimosse vanno via ora: dopo, la sessione può essere
         // finita o un'altra. Se una non riesce il comando non parte.
-        if (!(await attese.subito())) throw "";
+        if (!(await attese.subito())) {
+          throw `Il comando "${$(button).textContent}" non è partito: una nota non è stata eliminata. ${removalFailed}`;
+        }
         if (typeof name === "function") await name();
         else await invoke(name, args?.());
       } catch (error) {
