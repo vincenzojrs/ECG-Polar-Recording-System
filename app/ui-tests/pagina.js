@@ -204,7 +204,8 @@ function documento() {
 // Lascia finire le promesse in corso.
 const respiro = () => new Promise((ok) => setImmediate(ok));
 
-async function pagina(motore) {
+// `largo` risponde a matchMedia: la finestra è da 1000 px in su.
+async function pagina(motore, { largo = true } = {}) {
   const document = documento();
   let adesso = 0;
   let numero = 0;
@@ -222,7 +223,7 @@ async function pagina(motore) {
     queueMicrotask,
     ResizeObserver: class { observe() {} },
     IntersectionObserver: class { observe() {} },
-    matchMedia: () => ({ addEventListener() {} }),
+    matchMedia: (query) => ({ matches: largo && query.includes("min-width"), addEventListener() {} }),
     getComputedStyle: () => ({ getPropertyValue: () => "" }),
     Option: function (testo, valore) {
       return Object.assign(document.createElement("option"), { textContent: testo, valore });

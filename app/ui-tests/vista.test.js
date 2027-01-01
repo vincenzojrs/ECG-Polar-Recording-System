@@ -106,7 +106,7 @@ const answer = { voci: table, da_decidere: 2, eventi_persi: false, scartate_pers
 
 test("i conteggi dei filtri e il sommario", () => {
   assert.deepEqual(vista.counts(answer, false), { all: 4, rilevati: 3, tuoi: 1, sospetto: 0, assente: 0, eliminati: 1 });
-  assert.equal(vista.summary(answer, false), "4 voci");
+  assert.equal(vista.summary(answer, false), "4 in elenco, 1 eliminato");
 });
 
 test("ciò che non si legge non è zero: il conteggio non c'è", () => {
@@ -114,14 +114,14 @@ test("ciò che non si legge non è zero: il conteggio non c'è", () => {
   assert.deepEqual([events.all, events.sospetto, events.assente, events.rilevati, events.eliminati], [null, null, null, null, 1]);
   assert.equal(vista.counts({ ...answer, scartate_perse: true, da_decidere: null }, false).eliminati, null);
   assert.equal(vista.counts(answer, true).tuoi, null);
-  assert.equal(vista.summary({ ...answer, da_decidere: null }, false), "4 voci, anomalie: non disponibile");
-  assert.equal(vista.summary({ ...answer, eventi_persi: true, da_decidere: null }, false), "Voci: non disponibile, anomalie: non disponibile");
+  assert.equal(vista.summary({ ...answer, da_decidere: null }, false), "4 in elenco, 1 eliminato, anomalie: non disponibile");
+  assert.equal(vista.summary({ ...answer, eventi_persi: true, da_decidere: null }, false), "Conteggio non disponibile, anomalie: non disponibile");
 });
 
 test("sessione interrotta: mancano solo anomalie e scartate, il resto si conta", () => {
   const data = { ...answer, voci: [note, proposal("3", "Confermata")], da_decidere: null, scartate_perse: true };
   assert.deepEqual(vista.counts(data, false, true), { all: 2, rilevati: null, tuoi: 1, sospetto: 0, assente: 0, eliminati: null });
-  assert.equal(vista.summary(data, false, true), "2 voci, anomalie: non disponibile");
+  assert.equal(vista.summary(data, false, true), "2 in elenco, anomalie: non disponibile");
   // Gli altri file rovinati contano come sempre.
   assert.equal(vista.counts({ ...data, eventi_persi: true }, false, true).all, null);
   assert.equal(vista.counts(data, true, true).all, null);
@@ -293,19 +293,6 @@ test("clic su una voce fuori vista: si scorre senza cambiare durata", () => {
   const { view, point } = vista.reveal(vista10, { ms: s.origin + 3 * HOUR });
   assert.equal(point, s.origin + 3 * HOUR);
   assert.deepEqual([view.start, view.stop], [point - 300000, point + 300000]);
-});
-
-test("frecce nella colonna: voce accanto, ferme agli estremi", () => {
-  const voci = ["a", "b", "c"];
-  assert.equal(vista.stepRow(voci, "b", 1), "c");
-  assert.equal(vista.stepRow(voci, "b", -1), "a");
-  assert.equal(vista.stepRow(voci, "c", 1), "c");
-  assert.equal(vista.stepRow(voci, "a", -1), "a");
-});
-test("frecce nella colonna: senza una scelta a video si parte dal capo", () => {
-  assert.equal(vista.stepRow(["a", "b"], null, 1), "a");
-  assert.equal(vista.stepRow(["a", "b"], "fuori", -1), "b");
-  assert.equal(vista.stepRow([], null, 1), null);
 });
 
 test("copia già spostata: lo dicono il box Shift e la finestra Esporta", () => {

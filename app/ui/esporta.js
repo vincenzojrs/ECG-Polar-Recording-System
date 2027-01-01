@@ -41,7 +41,7 @@
   }
 
   function value(id, content) {
-    $(id).className = content === null ? "soft" : "forte";
+    $(id).className = content === null ? "ap-nota" : "";
     text($(id), content ?? "non disponibile");
   }
 

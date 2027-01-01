@@ -1,10 +1,13 @@
-/* Aspetto dell'app con i token comuni a SleepGuardian (docs/design/stile.md). Nessun colore scritto a mano. */
+/* Gli aggiustamenti di PolarPAP sopra il design comune (componenti.css). Nessun colore scritto a mano.
+   La notte aperta (#cons-dettaglio) usa le classi comuni: gli stili per elemento qui sotto, di
+   Registrazione, elenco e finestre, non vi entrano. */
 @import "tokens.css";
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0; font: 400 14px/1.45 "Plus Jakarta Sans", Arial, sans-serif; color: var(--testo); background: var(--fondo); }
 body { display: grid; grid-template-columns: 200px minmax(0, 1fr); min-height: 100vh; }
-aside { display: flex; flex-direction: column; gap: var(--spazio-6); padding: var(--spazio-5) var(--spazio-4); background: var(--superficie); border-right: 1px solid var(--filetto); }
+aside { display: flex; flex-direction: column; gap: var(--spazio-6); padding: var(--spazio-5) var(--spazio-4); background: var(--superficie); border-right: 1px solid var(--filetto); position: sticky; top: 0; align-self: start; height: 100vh; overflow-y: auto; }
+aside > * { flex: none; }
 .marchio { padding: 0 var(--spazio-3); font-size: 16px; font-weight: 600; }
 nav { display: flex; flex-direction: column; gap: var(--spazio-1); }
 nav > * { display: flex; align-items: center; min-height: var(--spazio-8); padding: 0 var(--spazio-3); border-radius: var(--raggio-pillola); font-size: 13px; }
@@ -18,20 +21,20 @@ aside h2 { font-size: 13px; margin: 0 0 var(--spazio-1); }
 #sessione-info p { margin: 0; }
 #chiudi-sessione { margin-top: var(--spazio-2); }
 main { width: 100%; min-width: 0; max-width: var(--larghezza-pagina); margin: 0 auto; padding: var(--spazio-5) var(--spazio-7) var(--spazio-7); }
-h1 { font-size: 26px; line-height: 34px; font-weight: 600; letter-spacing: -.02em; margin: 0 0 14px; }
-h2 { font-size: 16px; line-height: 20px; font-weight: 600; margin: 0 0 var(--spazio-2); }
-h3 { font-size: 14px; line-height: 20px; font-weight: 600; margin: 0; }
-p { margin: var(--spazio-1) 0; }
-dl, dd { margin: 0; }
-dt { color: var(--testo-secondario); font-size: 13px; }
-button, select, input { min-height: var(--spazio-8); font: inherit; color: var(--testo); background: var(--superficie); border: 1px solid var(--bordo-comando); border-radius: var(--raggio-pillola); padding: 0 var(--spazio-4); }
-button { cursor: pointer; }
-button:hover { background: var(--superficie-quieta); }
-select, input { margin-left: var(--spazio-2); border-color: var(--bordo-campo); border-radius: var(--raggio-scheda); padding: 0 var(--spazio-3); }
-select { min-width: 260px; height: var(--spazio-8); }
+h1:where(:not(#cons-dettaglio *)) { font-size: 26px; line-height: 34px; font-weight: 600; letter-spacing: -.02em; margin: 0 0 14px; }
+h2:where(:not(#cons-dettaglio *)) { font-size: 16px; line-height: 20px; font-weight: 600; margin: 0 0 var(--spazio-2); }
+h3:where(:not(#cons-dettaglio *)) { font-size: 14px; line-height: 20px; font-weight: 600; margin: 0; }
+p:where(:not(#cons-dettaglio *)) { margin: var(--spazio-1) 0; }
+dl:where(:not(#cons-dettaglio *)), dd:where(:not(#cons-dettaglio *)) { margin: 0; }
+dt:where(:not(#cons-dettaglio *)) { color: var(--testo-secondario); font-size: 13px; }
+button:where(:not(#cons-dettaglio *)), select:where(:not(#cons-dettaglio *)), input:where(:not(#cons-dettaglio *)) { min-height: var(--spazio-8); font: inherit; color: var(--testo); background: var(--superficie); border: 1px solid var(--bordo-comando); border-radius: var(--raggio-pillola); padding: 0 var(--spazio-4); }
+button:where(:not(#cons-dettaglio *)) { cursor: pointer; }
+button:hover:where(:not(#cons-dettaglio *)) { background: var(--superficie-quieta); }
+select:where(:not(#cons-dettaglio *)), input:where(:not(#cons-dettaglio *)) { margin-left: var(--spazio-2); border-color: var(--bordo-campo); border-radius: var(--raggio-scheda); padding: 0 var(--spazio-3); }
+select:where(:not(#cons-dettaglio *)) { min-width: 260px; height: var(--spazio-8); }
 #verso { min-width: 0; }
-input { width: 6em; background: var(--superficie); font-variant-numeric: tabular-nums; }
-fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+input:where(:not(#cons-dettaglio *)) { width: 6em; background: var(--superficie); font-variant-numeric: tabular-nums; }
+fieldset:where(:not(#cons-dettaglio *)) { border: 0; margin: 0; padding: 0; min-width: 0; }
 /* Il grigio predefinito del testo di esempio non arriva a 4.5:1. */
 ::placeholder { color: var(--testo-secondario); }
 .path { overflow-wrap: anywhere; }
@@ -40,7 +43,7 @@ button.main { background: var(--accento-pieno); border-color: var(--accento-pien
 button.main:enabled:hover { filter: brightness(.92); }
 /* Una sola azione principale: collegare la fascia serve a registrare. */
 #collega { background: var(--accento-tenue); border-color: var(--bordo-comando); color: var(--accento-forte); }
-button:disabled, select:disabled, input:disabled, fieldset:disabled select, fieldset:disabled input { opacity: 1; cursor: default; background: var(--filetto); border-color: var(--filetto); color: var(--testo-secondario); }
+button:disabled:where(:not(#cons-dettaglio *)), select:disabled:where(:not(#cons-dettaglio *)), input:disabled:where(:not(#cons-dettaglio *)), fieldset:disabled select:where(:not(#cons-dettaglio *)), fieldset:disabled input:where(:not(#cons-dettaglio *)) { opacity: 1; cursor: default; background: var(--filetto); border-color: var(--filetto); color: var(--testo-secondario); }
 :focus-visible { outline: 2px solid var(--accento-forte); outline-offset: 2px; }
 .card, .msg { background: var(--superficie); border: 1px solid var(--bordo-scheda); border-radius: var(--raggio-scheda); box-shadow: var(--ombra-scheda); padding: 14px var(--spazio-5); margin-bottom: var(--spazio-4); }
 .card .msg, .msg .msg { box-shadow: none; padding: var(--spazio-3) var(--spazio-4); margin: var(--spazio-3) 0 0; }
@@ -51,7 +54,7 @@ button:disabled, select:disabled, input:disabled, fieldset:disabled select, fiel
 .msg strong { display: block; font-size: 18px; line-height: 24px; font-weight: 600; }
 .stato-pannello { display: flex; flex-wrap: wrap; align-content: flex-start; align-items: flex-start; gap: var(--spazio-4) var(--spazio-7); padding: var(--spazio-5) var(--spazio-6); flex: 2 1 560px; }
 .dice { flex: 1 1 280px; min-width: 0; }
-#titolo, #cons-titolo, #cons-elenco-titolo { font-size: 26px; line-height: 34px; letter-spacing: -.02em; }
+#titolo, #cons-elenco-titolo { font-size: 26px; line-height: 34px; letter-spacing: -.02em; }
 .comando { flex: 0 1 260px; display: flex; flex-direction: column; gap: var(--spazio-2); }
 .esiti { flex: 1 1 100%; }
 .esiti:not(:has(> :not([hidden]))) { display: none; }
@@ -59,10 +62,6 @@ button:disabled, select:disabled, input:disabled, fieldset:disabled select, fiel
 #scarto { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--spazio-2); }
 #scarto label { display: flex; flex-direction: column; gap: var(--spazio-1); }
 #scarto select, #scarto input { width: 100%; margin: 0; }
-/* Shift temporale: i quattro campi in orizzontale con l'etichetta sopra, come in EMGPAP. */
-.shift-campi { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--spazio-2); width: 100%; }
-.shift-campi label { display: flex; flex-direction: column; gap: var(--spazio-1); min-width: 0; font-size: 12px; color: var(--testo-secondario); }
-.shift-campi select, .shift-campi input { width: 100%; min-width: 0; margin: 0; font-size: 14px; }
 /* Pannello principale e annotazione: affiancati se c'è spazio, come nel wireframe. */
 .testa { display: flex; flex-wrap: wrap; gap: var(--spazio-4); margin-bottom: var(--spazio-4); }
 .testa > * { margin: 0; min-width: 0; }
@@ -87,25 +86,23 @@ button:disabled, select:disabled, input:disabled, fieldset:disabled select, fiel
 .dati .big { font-size: 14px; line-height: 20px; letter-spacing: 0; }
 .titolo-grafico { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--spazio-1) var(--spazio-4); margin-bottom: var(--spazio-2); }
 .titolo-grafico h2, .titolo-grafico h3, #area-consultazione .titolo-grafico p { margin: 0; }
-td:first-child { white-space: nowrap; }
+td:first-child:where(:not(#cons-dettaglio *)) { white-space: nowrap; }
 .table-wrap { overflow-x: auto; }
-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-th, td { text-align: left; padding: var(--spazio-2) var(--spazio-3); border-bottom: 1px solid var(--filetto); overflow-wrap: anywhere; }
-thead th { background: var(--superficie-quieta); font-size: 12px; }
+table:where(:not(#cons-dettaglio *)) { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th:where(:not(#cons-dettaglio *)), td:where(:not(#cons-dettaglio *)) { text-align: left; padding: var(--spazio-2) var(--spazio-3); border-bottom: 1px solid var(--filetto); overflow-wrap: anywhere; }
+thead th:where(:not(#cons-dettaglio *)) { background: var(--superficie-quieta); font-size: 12px; }
 #riquadro-eventi thead th:first-child { width: 16%; }
 #riquadro-eventi thead th:nth-child(2) { width: 24%; }
-tbody td, tbody th[scope="row"] { font-weight: 400; }
+tbody td:where(:not(#cons-dettaglio *)), tbody th[scope="row"]:where(:not(#cons-dettaglio *)) { font-weight: 400; }
 .riga-data { display: block; font-weight: 600; }
-.col-nota { display: block; font-weight: 400; }
 /* A 900 px le colonne sono strette: le parole non si spezzano. */
-.tabella-sessioni :is(th, td), .tabella-hrv :is(th, td) { overflow-wrap: normal; }
-.tabella-hrv :is(th, td) { padding-left: var(--spazio-1); padding-right: var(--spazio-1); font-size: 12px; }
+.tabella-sessioni :is(th, td) { overflow-wrap: normal; }
 .row { display: flex; flex-wrap: wrap; gap: var(--spazio-2) var(--spazio-4); align-items: center; }
 .big { font-size: 24px; line-height: 30px; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 .soft { color: var(--testo-secondario); font-size: 13px; font-variant-numeric: tabular-nums; }
 .chart { position: relative; }
 /* Il tracciato legge questi due colori: la curva da color, la griglia da border-color. */
-canvas { display: block; width: 100%; height: 180px; color: var(--dato-rosa); border: 0 solid var(--filetto); }
+canvas:where(:not(#cons-dettaglio *)) { display: block; width: 100%; height: 180px; color: var(--dato-rosa); border: 0 solid var(--filetto); }
 .chart p { position: absolute; inset: 0; display: grid; place-content: center; margin: 0; padding: var(--spazio-3); text-align: center; background: var(--superficie-quieta); color: var(--testo-secondario); }
 .axis { display: flex; justify-content: space-between; margin-top: var(--spazio-1); }
 dialog { width: min(480px, calc(100vw - var(--spazio-7))); color: var(--testo); background: var(--superficie); border: 1px solid var(--bordo-scheda); border-radius: var(--raggio-scheda); box-shadow: var(--ombra-scheda); padding: var(--spazio-5); }
@@ -117,68 +114,19 @@ dialog dd { margin-bottom: var(--spazio-3); }
 .avviso-reg { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spazio-2) var(--spazio-5); padding: var(--spazio-3) var(--spazio-5); margin-bottom: var(--spazio-4); background: var(--avviso-fondo); border: 1px solid var(--avviso-bordo); border-radius: var(--raggio-scheda); }
 #vai-registrazione { margin-left: auto; }
 .cons-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--spazio-3); margin-bottom: 14px; }
-.cons-header h1, .testata-notte h1 { margin-bottom: 0; }
-.testata-notte { margin: var(--spazio-3) 0 var(--spazio-4); }
-.testata-riga { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--spazio-3) var(--spazio-5); }
-/* I comandi restano a destra anche quando vanno sotto il titolo. */
-.testata-riga > .row { margin-left: auto; justify-content: flex-end; }
-.testata-info { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--spazio-2) var(--spazio-5); margin-top: var(--spazio-3); font-size: 13px; }
-.testata-info > div { display: flex; flex-direction: column; align-items: flex-start; gap: var(--spazio-1); min-width: 0; }
-.testata-notte > p { margin: var(--spazio-2) 0 0; }
-#cons-avvisi > * { margin: 0 0 var(--spazio-4); }
-.box-sintetici { margin: 0 0 var(--spazio-4); }
+.cons-header h1 { margin-bottom: 0; }
 .vuoto { display: flex; flex-direction: column; align-items: flex-start; gap: var(--spazio-3); padding: var(--spazio-7) var(--spazio-6); }
 .vuoto h2 { font-size: 20px; line-height: 28px; margin: 0; }
-/* Trascinare sul grafico sceglie un intervallo: non deve scorrere né selezionare testo. */
-#cons-vista-grafici canvas { cursor: crosshair; touch-action: none; user-select: none; }
-.selettore { display: inline-flex; flex-wrap: wrap; padding: 3px; border: 1px solid var(--filetto); border-radius: 26px; background: var(--superficie-quieta); }
-.selettore > button { min-height: var(--spazio-8); padding: 0 9px; border: 0; border-radius: var(--raggio-pillola); background: none; color: var(--testo); font-size: 12px; font-weight: 500; }
-.selettore > button:enabled:hover { background: var(--filetto); }
-.selettore > [aria-pressed="true"], .selettore > [aria-pressed="true"]:enabled:hover { background: var(--accento-tenue); color: var(--accento-forte); box-shadow: inset 0 0 0 1px var(--accento-contorno); }
-.selettore > button:disabled { background: none; color: var(--testo-secondario); }
 /* Cursore, selezione ed etichette stanno sopra il canvas e non prendono il mouse. */
 .chart :is(.cursore, .ingrandisci, .bozza, .chip) { position: absolute; pointer-events: none; }
 .chart .cursore { border-left: 1px solid var(--testo); }
 .chart .ingrandisci { background: var(--accento); opacity: .2; }
 .chart .chip { white-space: nowrap; padding: 0 var(--spazio-2); border: 1px solid var(--filetto); border-radius: var(--raggio-scheda); background: var(--superficie); color: var(--testo); font-size: 12px; line-height: 18px; font-variant-numeric: tabular-nums; }
 .chart .chip-ora { border-radius: var(--raggio-pillola); }
-.solo-lettori { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.hrv-controlli label { display: flex; flex-direction: column; gap: var(--spazio-1); font-size: 12px; color: var(--testo-secondario); min-width: 0; }
-.hrv-controlli select { width: 100%; min-width: 0; margin: 0; }
-.hrv-controlli { align-items: flex-end; margin-bottom: var(--spazio-3); }
-.hrv-controlli p { margin: 0; padding-bottom: var(--spazio-2); }
-#cons-hrv-nota { margin-top: var(--spazio-2); }
-/* Alla larghezza minima la tabella HRV, di otto colonne, sta nel riquadro senza scorrere. */
-@media (max-width: 1000px) {
-  .tabella-hrv :is(th, td) { padding-left: 3px; padding-right: 3px; font-size: 12px; }
-}
-
 /* L'avviso di ciò che succede in Registrazione sta sopra le altre aree. */
 main:has(> #area-registrazione:not([hidden])) > .avviso-reg { display: none; }
 
-/* L'originale sottile e grigio sotto la media, blu e spessa. */
-.legenda { display: flex; flex-wrap: wrap; gap: var(--spazio-2) var(--spazio-5); }
-.legenda > span { display: flex; align-items: center; gap: var(--spazio-2); }
-.tratto { width: 24px; }
-.tratto.originale { border-top: 1px solid var(--accento-medio); }
-.tratto.media { border-top: 3px solid var(--accento); }
-
-/* Consultazione: ogni segnale ha la sua media mobile, accanto al grafico. */
-.segnale-testa { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--spazio-4); margin-bottom: var(--spazio-2); }
-.segnale-testa .titolo-grafico { margin: 0; align-items: center; }
-.media-comandi { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spazio-2) var(--spazio-4); min-height: var(--spazio-8); margin-left: auto; }
-.media-ampiezza { display: inline-flex; align-items: center; gap: var(--spazio-2); min-height: var(--spazio-8); }
-.media-ampiezza input[type="range"] { width: 170px; margin: 0; padding: 0; border: 0; background: none; accent-color: var(--accento); cursor: pointer; }
-.media-ampiezza output { width: 5.6em; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.media-comandi[aria-label$="HRV"] output { width: 9.2em; }
-.media-attiva { display: inline-flex; align-items: center; gap: var(--spazio-2); min-height: var(--spazio-8); cursor: pointer; }
-.media-attiva input { width: 18px; height: 18px; min-height: 0; margin: 0; accent-color: var(--accento); }
-#cons-vista-grafici canvas.con-media { color: var(--accento-medio); }
-.piede { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--spazio-4); margin-top: var(--spazio-2); min-height: 20px; }
-.piede .legenda { padding-left: 48px; }
-.nota-grafico { margin: 0 30px 0 auto; font-size: 12px; line-height: 20px; text-align: right; color: var(--testo-secondario); }
-
-/* Eventi, annotazioni e anomalie: una tabella sola, in un riquadro che si apre. */
+/* Fascia, Cartella e Scarto di Registrazione: riquadri che si aprono. */
 .strumento { padding: 0; }
 .strumento > summary { display: flex; flex-wrap: wrap; align-items: center; align-content: center; gap: var(--spazio-4); min-height: var(--spazio-8); padding: var(--spazio-2) var(--spazio-5); border-radius: var(--raggio-scheda); cursor: pointer; list-style: none; }
 .strumento > summary::-webkit-details-marker { display: none; }
@@ -193,46 +141,6 @@ main:has(> #area-registrazione:not([hidden])) > .avviso-reg { display: none; }
 .strumento-corpo { padding: var(--spazio-2) var(--spazio-5) 14px; }
 .strumento-corpo > .msg { margin: 0 0 var(--spazio-3); }
 #errore-scarto { margin: var(--spazio-3) 0 0; }
-.strumento-corpo .table-wrap { margin-top: var(--spazio-3); }
-.tabella-voci :is(th, td) { overflow-wrap: normal; padding: var(--spazio-1) var(--spazio-2); font-size: 13px; }
-.tabella-voci td { height: 44px; }
-.tabella-voci :is(th, td):nth-child(-n+2) { white-space: nowrap; }
-/* Solo il dettaglio, che può essere una nota lunga, si spezza nelle parole. */
-.tabella-voci td:nth-child(4) { overflow-wrap: anywhere; }
-.azioni { display: flex; flex-wrap: nowrap; gap: var(--spazio-2); }
-.azioni button { padding: 0 var(--spazio-3); font-size: 12px; white-space: nowrap; }
-button.ora { min-width: var(--spazio-8); padding: 0; border: 0; background: none; color: var(--accento-forte); text-decoration: underline; text-underline-offset: 3px; font-variant-numeric: tabular-nums; }
-.regola { margin: var(--spazio-2) 0; padding-left: var(--spazio-5); }
-@media (max-width: 1000px) {
-  .tabella-voci :is(th, td) { padding-left: 4px; padding-right: 4px; font-size: 12px; }
-  .azioni { flex-direction: column; align-items: flex-start; gap: var(--spazio-1); }
-  .azioni button { font-size: 12px; }
-  #voci-filtri > button { padding: 0 9px; }
-}
-
-/* Il menu di destra (avvenimenti.css) a fianco dei grafici; l'altezza la dà consultazione.js. */
-@media (min-width: 1000px) {
-  .grafici-fianco { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: var(--spazio-4); align-items: start; }
-}
-
-/* Modulo dell'annotazione, in basso e sempre in vista. */
-.chart .bozza { min-width: 2px; border: 0 solid var(--accento); border-width: 0 2px; background: color-mix(in srgb, var(--accento) 20%, transparent); }
-/* Sollevata di 96 px, col navigatore in fondo; il margine evita che a fine pagina copra l'ultimo riquadro. Lascia passare i clic ai lati. */
-.barra-nota { pointer-events: none; position: sticky; bottom: calc(2 * var(--spazio-9)); margin-bottom: calc(2 * var(--spazio-9) - var(--spazio-7)); z-index: 2; display: flex; flex-wrap: wrap; justify-content: center; gap: var(--spazio-2); }
-.barra-nota > * { pointer-events: auto; }
-.barra-nota > .navigatore-nascosto { pointer-events: none; }
-/* Ciò che prende il focus non finisce sotto il navigatore. */
-html { scroll-padding-bottom: 190px; }
-.chip-esito { display: flex; align-items: center; min-height: var(--spazio-8); margin: 0; padding: 0 var(--spazio-4); background: var(--superficie); border: 1px solid var(--bordo-scheda); border-radius: var(--raggio-pillola); box-shadow: var(--ombra-finestra); }
-.chip-esito:empty { display: none; }
-
-/* I riquadri richiudibili di Consultazione, con le misure di EMGPAP: Shift temporale, voci e finestre HRV. */
-#cons-dettaglio > details.strumento { padding: var(--spazio-6); }
-#cons-dettaglio > details.strumento > summary { padding: 0; }
-#cons-dettaglio > details.strumento > summary h2 { font-size: 18px; line-height: 24px; }
-#cons-dettaglio > details.strumento > .strumento-corpo { padding: var(--spazio-3) 0 0; }
-@media (max-width: 1000px) { #cons-dettaglio > details.strumento { padding: var(--spazio-4); } }
-
 /* Esporta: una finestra sola per le scelte, l'avanzamento e l'esito. */
 #finestra-esporta { width: min(560px, calc(100vw - var(--spazio-7))); box-shadow: var(--ombra-finestra); }
 #finestra-esporta::backdrop { background: var(--velo); }
@@ -251,3 +159,28 @@ label.scelta-esporta:has(:disabled) { cursor: default; color: var(--testo-second
 .azioni-finestra { justify-content: flex-end; margin-top: var(--spazio-4); }
 .applicate { margin: 0; padding-left: 20px; }
 progress { width: 100%; accent-color: var(--accento); }
+
+/* ---- La notte aperta: solo ciò che componenti.css non dice. ---- */
+/* I margini sono di .ap-principale; l'avviso e l'errore sopra la notte tengono i loro. */
+main:has(> #area-consultazione:not([hidden]) > #cons-dettaglio:not([hidden])) { padding: 0; }
+main:has(> #area-consultazione:not([hidden]) > #cons-dettaglio:not([hidden])) :is(.avviso-reg, #cons-errore) { margin: var(--spazio-4) var(--spazio-5) 0; }
+:where(#cons-dettaglio) :is(strong, th) { font-weight: 600; }
+/* Senza avvisi non lascia uno spazio doppio. */
+#cons-avvisi:empty { margin-top: calc(-1 * var(--spazio-4)); }
+#cons-avvisi { display: flex; flex-direction: column; gap: var(--spazio-2); }
+#cons-avvisi > * { margin: 0; }
+#cons-avvisi strong { display: block; }
+#cons-avvisi p, #cons-dettaglio p.ap-avviso { margin: 0; }
+.ap-sintesi dd.ap-nota { font-size: 13px; font-weight: 400; }
+#sh-corpo { display: flex; flex-direction: column; gap: var(--spazio-3); }
+#sh-corpo > * { margin: 0; }
+.ap-fogli > .ap-scheda > .ap-nota { margin-top: var(--spazio-2); }
+/* Le barrette sopra il tracciato non toccano testi e campi. */
+.ap-fogli > .ap-scheda > :is(.ap-nota, fieldset):not(:last-child) { margin-bottom: var(--spazio-2); }
+#cons-hrv-controlli { grid-template-columns: repeat(2, minmax(0, 220px)); margin-top: var(--spazio-2); }
+/* I grafici sono alti 200 px. Il tracciato legge il colore della curva da color. */
+.ap-tela canvas { height: 200px; color: var(--testo-secondario); }
+.ap-tela canvas.con-media { color: var(--accento-medio); }
+/* La tabella HRV, di otto colonne, alla larghezza minima sta nel riquadro. */
+.tabella-hrv :is(th, td) { padding-right: var(--spazio-2); font-size: 12px; }
+.col-nota { display: block; }

@@ -24,10 +24,10 @@ async function aperta(voci = [nota(1), nota(2)], extra = {}) {
     snapshot: () => istantanea(),
     list_sessions: () => ({
       cartella: "/dati/prova",
-      sessioni: [{ id: "s", nome: "prova", data: "1 gennaio", inizio: "00:00", durata: "1 h", stato: "Completata", note: [], apribile: true }],
+      sessioni: [{ id: "s", nome: "prova", data: "01/01/2030", inizio: "00:00:00", durata: "1 h", stato: "Completata", note: [], apribile: true }],
     }),
     open_session: () => ({
-      chiave: "s", nome: "prova", data: "1 gennaio", giorno: "1 gennaio", inizio: "00:00:00", stato: "Completata",
+      chiave: "s", nome: "prova", data: "01/01/2030", giorno: "1 gennaio", inizio: "00:00:00", stato: "Completata",
       titolo: "Completata", testo: "", altri: [], fuso: "UTC", fascia: "prova", durata: "1 h", battito_medio: 60,
       interruzioni: 0, in_totale: null, ultimo_dato: null, fine_auto: null, non_annotabile: null,
       annotazioni_illeggibili: false, annotazioni: annotazioni(),
@@ -49,7 +49,7 @@ async function aperta(voci = [nota(1), nota(2)], extra = {}) {
   await p.avanti(600);
   p.stato = stato;
   p.comando = (chiave, azione, box = "voci-righe") =>
-    p.$(box).querySelector(`[data-chiave="${chiave}"] [data-azione="${azione}"]`);
+    p.$(box).querySelector(`[data-chiave="${chiave}"] ${azione === "vai" ? ".voce-riga" : `[data-azione="${azione}"]`}`);
   return p;
 }
 const DISCO = "Non riesco a scrivere annotations.csv (disco pieno)";
@@ -204,4 +204,105 @@ test("sull'anomalia eliminata resta solo il recupero, che prende il focus", asyn
   await p.premi(comandi()[0]);
   assert.deepEqual(comandi().map((b) => b.dataset.azione), ["discard"]);
   assert.equal(aFuoco(p), comandi()[0]);
+});
+
+// ---- La notte aperta con i componenti comuni ----
+
+const righe = (p, box = "voci-righe") => p.$(box).children;
+const celle = (tr) => tr.children.map((td) => td.textContent);
+const fermi = (p, box) => righe(p, box).filter((r) => r.querySelectorAll("button").some((b) => b.tabIndex === 0)).length;
+
+test("testata e menu: il titolo della notte, l'ora di inizio accanto, lo stato solo se non è \"Completata\"", async () => {
+  const p = await aperta();
+  assert.equal(p.$("cons-titolo").textContent, "Notte tra il 31 dicembre 2029 e il 1 gennaio 2030");
+  assert.equal(p.$("cons-info-inizio").textContent, "00:00");
+  assert.equal(p.$("cons-info-stato-box").hidden, true);
+  assert.equal(p.$("sessione-data").textContent, "Notte tra il 31 dicembre 2029 e il 1 gennaio 2030");
+  assert.equal(p.$("sessione-inizio").textContent, "Dalle 00:00, 1 h");
+  assert.equal(p.$("sessione-stato").hidden, true);
+});
+
+test("la colonna mostra il testo della nota, intero nel title, e il tipo se non c'è", async () => {
+  const p = await aperta([nota(1), anomalia(2)], { session_chart: grafico });
+  const [prima, seconda] = righe(p, "colonna-righe").map((li) => li.querySelector(".avv-testo"));
+  assert.deepEqual([prima.textContent, prima.title], ["testo 1", "testo 1"]);
+  assert.equal(seconda.textContent, "Battito alto");
+});
+
+test("la colonna è un solo fermo del Tab e si scorre con Su e Giù", async () => {
+  const p = await aperta([nota(1), nota(2), nota(3)], { session_chart: grafico });
+  assert.equal(fermi(p, "colonna-righe"), 1);
+  p.comando("nota-1", "vai", "colonna-righe").focus();
+  await p.tasto("ArrowDown");
+  assert.equal(p.document.activeElement, p.comando("nota-2", "vai", "colonna-righe"));
+  assert.equal(p.document.activeElement.getAttribute("aria-current"), "true");
+  await p.tasto("ArrowUp");
+  assert.equal(p.document.activeElement, p.comando("nota-1", "vai", "colonna-righe"));
+  assert.equal(fermi(p, "colonna-righe"), 1);
+});
+
+test("accanto a \"Nel tratto visibile\" quante righe in elenco e, a parte, quante eliminate", async () => {
+  const p = await aperta([nota(1), { ...anomalia(2), categoria: "scartata" }], { session_chart: grafico });
+  assert.equal(p.$("colonna-conta").textContent, "1 in elenco, 1 eliminato");
+  assert.equal(p.$("voci-sommario").textContent, "1 in elenco, 1 eliminato");
+});
+
+test("tabella: Inizio, Fine, Avvenimento, Dettaglio; un'anomalia di un solo valore non ha la Fine", async () => {
+  const p = await aperta([{ ...anomalia(1), fine: "00:00:05", dettaglio: "82 bpm, mediana 60 bpm" }, anomalia(2)]);
+  assert.deepEqual(celle(righe(p)[0]).slice(0, 4), ["00:00:01", "00:00:05", "Battito alto", "82 bpm, mediana 60 bpm"]);
+  assert.deepEqual(celle(righe(p)[1]).slice(0, 4), ["00:00:02", "-", "Battito alto", "-"]);
+  assert.deepEqual(righe(p)[0].querySelectorAll("button").map((b) => b.getAttribute("aria-label")), [
+    "00:00:01, Battito alto, 82 bpm, mediana 60 bpm",
+    "Elimina l'anomalia Battito alto delle 00:00:01",
+  ]);
+});
+
+test("tabella: un clic su tutta la riga fissa il punto senza cambiare la durata, Esc lo toglie; un solo fermo del Tab", async () => {
+  const chieste = [];
+  const p = await aperta([nota(1), nota(2), nota(3)], {
+    session_chart: (args) => (chieste.push(args), grafico()),
+    session_values: () => ({ battito: 60, rr: 1000, hrv: 40, ecg_mv: null }),
+  });
+  const prima = chieste.length;
+  assert.equal(fermi(p, "voci-righe"), 1);
+  // Il clic sulla cella del dettaglio arriva alla riga.
+  righe(p)[1].emetti("click", { target: righe(p)[1].children[3] });
+  await p.avanti(0);
+  assert.match(p.$("cons-punto").textContent, /00:00:02/);
+  assert.equal(chieste.length, prima);
+  assert.equal(p.document.activeElement, p.comando("nota-2", "vai"));
+  assert.equal(p.document.activeElement.getAttribute("aria-current"), "true");
+  await p.tasto("ArrowDown");
+  assert.equal(p.document.activeElement, p.comando("nota-3", "vai"));
+  assert.match(p.$("cons-punto").textContent, /00:00:03/);
+  await p.tasto("Escape");
+  assert.equal(p.$("cons-punto").textContent, "");
+  assert.equal(p.$("voci-righe").querySelectorAll("button").filter((b) => b.getAttribute("aria-current")).length, 0);
+});
+
+test("tabella: oltre 500 righe si mostrano le prime 500 e si dice quante mancano", async () => {
+  const p = await aperta(Array.from({ length: 502 }, (_, i) => nota(i + 1)));
+  assert.equal(righe(p).length, 500);
+  assert.equal(p.visibile("voci-altre"), "Altri 2: restringi con i filtri");
+});
+
+test("con \"Rilevati\" il select filtra per tipo, ed è lo stesso filtro della colonna", async () => {
+  const rr = { ...anomalia(2), voce: "Anomalia R-R", segnale: "rr", proposta: { segnale: "rr", inizio: 2 } };
+  const p = await aperta([anomalia(1), rr, nota(3)], { session_chart: grafico });
+  assert.equal(p.$("voci-tipo").hidden, true);
+  await p.premi(p.$("voci-filtri").querySelector('[data-filtro="rilevati"]'));
+  assert.equal(p.$("voci-tipo").hidden, false);
+  p.$("voci-tipo").value = "rr";
+  p.$("voci-tipo").emetti("change");
+  await p.avanti(0);
+  assert.deepEqual(righe(p).map((tr) => tr.dataset.chiave), ["rr-2"]);
+  assert.deepEqual(righe(p, "colonna-righe").map((li) => li.dataset.chiave), ["rr-2", "nota-3"]);
+  assert.equal(p.$("cons-fianco").querySelector('[data-colonna="rr"]').getAttribute("aria-pressed"), "true");
+});
+
+test("sotto i 1000 px i dettagli della sessione partono chiusi in \"Dettagli\", da 1000 px aperti", async () => {
+  for (const largo of [false, true]) {
+    const p = await pagina({ snapshot: () => istantanea() }, { largo });
+    assert.equal(p.$("cons-dettagli").open, largo);
+  }
 });

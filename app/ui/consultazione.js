@@ -74,19 +74,21 @@
     $("sessione-info").hidden = false;
     if (sessionState.loading) {
       const h = sessionState.hint;
-      const label = h?.data ?? h?.nome ?? "";
+      const label = h?.data && h.inizio ? window.vista.sessionTitle(h) : h?.data ?? h?.nome ?? "";
       $("sessione-data").hidden = !label;
       text($("sessione-data"), label);
       $("sessione-inizio").hidden = !h?.inizio;
-      text($("sessione-inizio"), h?.inizio ? `Inizio ${h.inizio}` : "");
+      text($("sessione-inizio"), h?.inizio ? `Dalle ${h.inizio.slice(0, 5)}` : "");
+      hide($("sessione-stato"), false);
       text($("sessione-stato"), "Caricamento...");
       return;
     }
     const d = sessionState.detail;
     $("sessione-data").hidden = false;
     $("sessione-inizio").hidden = false;
-    text($("sessione-data"), d.data);
-    text($("sessione-inizio"), `Inizio ${d.inizio}`);
+    text($("sessione-data"), window.vista.sessionTitle(d));
+    text($("sessione-inizio"), [`Dalle ${d.inizio.slice(0, 5)}`, d.durata].filter(Boolean).join(", "));
+    hide($("sessione-stato"), sessionStatusLabel(d) === "Completata");
     text($("sessione-stato"), sessionStatusLabel(d));
   }
 
@@ -247,14 +249,11 @@
   // Le medie accese, come le vuole il motore.
   const averages = () => ({ hr: chosenAverage("battito"), rr: chosenAverage("rr"), hrv: chosenAverage("hrv") });
 
-  // Slider e legenda tengono il loro spazio anche a media spenta: nulla si sposta.
+  // A media spenta ampiezza e legenda le nasconde componenti.css.
   function renderAverage(name) {
-    const visibility = $(`cons-media-${name}`).checked ? "visible" : "hidden";
     const label = window.vista[name === "hrv" ? "windows" : "seconds"](amplitude(name));
     $(`cons-ampiezza-${name}`).setAttribute("aria-valuetext", label);
     text($(`cons-ampiezza-${name}-testo`), label);
-    $(`cons-ampiezza-${name}-box`).style.visibility = visibility;
-    $(`cons-legenda-${name}`).style.visibility = visibility;
   }
 
   const loaded = () => (sessionState && !sessionState.loading ? sessionState : null);
@@ -379,18 +378,20 @@
         h?.durata ?? (h?.stato === "Interrotta" ? "non disponibile" : "In caricamento"),
       );
       $("cons-durata").className = "";
+      text($("cons-info-inizio"), h?.inizio?.slice(0, 5) ?? "In caricamento");
+      $("cons-info-stato-box").hidden = true;
       $("cons-avvisi").replaceChildren();
 
       zoomError("");
 
-      for (const id of ["stato", "fascia", "fuso"]) text($(`cons-info-${id}`), "In caricamento");
+      for (const id of ["fascia", "fuso"]) text($(`cons-info-${id}`), "In caricamento");
       text($("cons-info-cartella"), h?.nome ?? "In caricamento");
       $("cons-info-fine-box").hidden = true;
       $("cons-mostra-sessione").hidden = true;
 
-      $("cons-battito-medio").className = "soft";
+      $("cons-battito-medio").className = "ap-nota";
       text($("cons-battito-medio"), "In caricamento");
-      $("cons-interruzioni").className = "soft";
+      $("cons-interruzioni").className = "ap-nota";
       text($("cons-interruzioni"), "In caricamento");
       text($("cons-in-totale"), "");
 
@@ -403,13 +404,13 @@
     text($("cons-titolo"), window.vista.sessionTitle(d));
 
     const durMissing = d.durata === null;
-    $("cons-durata").className = durMissing ? "soft" : "";
+    $("cons-durata").className = durMissing ? "ap-nota" : "";
     text($("cons-durata"), d.durata ?? "non disponibile");
 
     // Solo ciò che è un problema: una sessione normale non mostra nessun pannello.
     const items = window.vista.notices(d).map((a) => {
       const box = document.createElement("div");
-      box.className = WARN_TITLES.has(a.titolo) ? "msg warn" : "msg";
+      box.className = WARN_TITLES.has(a.titolo) ? "ap-avviso" : "ap-scheda";
       const strong = document.createElement("strong");
       strong.textContent = a.titolo;
       const p = document.createElement("p");
@@ -426,6 +427,8 @@
     }
     $("cons-avvisi").replaceChildren(...items);
 
+    text($("cons-info-inizio"), d.inizio.slice(0, 5));
+    $("cons-info-stato-box").hidden = sessionStatusLabel(d) === "Completata";
     text($("cons-info-stato"), sessionStatusLabel(d));
     text($("cons-info-fascia"), d.fascia);
     text($("cons-info-fuso"), d.fuso);
@@ -434,12 +437,12 @@
     text($("cons-info-fine"), d.fine_auto ?? "");
     $("cons-mostra-sessione").hidden = false;
 
-    $("cons-battito-medio").className = d.battito_medio === null ? "soft" : "";
+    $("cons-battito-medio").className = d.battito_medio === null ? "ap-nota" : "";
     text(
       $("cons-battito-medio"),
       d.battito_medio === null ? "non disponibile" : `${d.battito_medio} bpm`,
     );
-    $("cons-interruzioni").className = d.interruzioni === null ? "soft" : "";
+    $("cons-interruzioni").className = d.interruzioni === null ? "ap-nota" : "";
     text(
       $("cons-interruzioni"),
       d.interruzioni === null ? "non disponibile" : String(d.interruzioni),
@@ -568,17 +571,11 @@
     if (width && width !== drawnWidth) drawCharts();
     drawnWidth = width;
   }).observe($("cons-vista-grafici"));
-  // Il menu di destra è alto quanto i primi due grafici, Battito e R-R (mai più della
-  // finestra). Con l'altezza avvenimenti.css lo centra sopra il navigatore; essendo
-  // `sticky` non esce dalla zona dei grafici.
-  const [first, second] = $("cons-vista-grafici").children;
-  const fit = new ResizeObserver(() => {
-    const height = `${second.offsetTop + second.offsetHeight - first.offsetTop}px`;
-    $("cons-fianco").style.height = height;
-    $("cons-fianco").style.setProperty("--avv-alto", height);
-  });
-  fit.observe(first);
-  fit.observe(second);
+  // Sotto i 1000 px i dettagli della sessione si chiudono in "Dettagli".
+  const wide = matchMedia("(min-width: 1000px)");
+  const openDetails = () => ($("cons-dettagli").open = wide.matches);
+  wide.addEventListener("change", openDetails);
+  openDetails();
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", drawCharts);
 
   function render() {
@@ -639,9 +636,10 @@
   let extracting = false;
   const extractButton = document.createElement("button");
   extractButton.type = "button";
+  extractButton.className = "ap-btn";
   const extractReason = document.createElement("p");
   extractReason.id = "cons-estrai-motivo";
-  extractReason.className = "soft";
+  extractReason.className = "ap-nota";
   extractButton.setAttribute("aria-describedby", extractReason.id);
 
   function renderExtract() {
@@ -715,6 +713,8 @@
     renderSidebar();
     renderDetail();
     cursor.reset();
+    // La notte si apre dall'alto, con il primo grafico in vista.
+    window.scrollTo(0, 0);
     $("cons-titolo").focus();
     let state = null;
     let failure = null;

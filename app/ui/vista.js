@@ -105,11 +105,13 @@
     return Object.fromEntries(names.map((name) => [name, lost[name] ? null : rowsOf(data.voci, name).length]));
   }
 
-  // Il sommario sul riquadro chiuso.
+  // Il riassunto sul riquadro chiuso: le righe in elenco e, a parte, le eliminate.
   function summary(data, notesLost, interrupted = false) {
     // Il totale manca solo se non si leggono i file che danno le righe.
     const known = !(data.eventi_persi || notesLost || (data.scartate_perse && !interrupted));
-    const rows = known ? several(rowsOf(data.voci, "all").length, "voce", "voci") : "Voci: non disponibile";
+    const gone = rowsOf(data.voci, "eliminati").length;
+    const via = gone ? `, ${several(gone, "eliminato", "eliminati")}` : "";
+    const rows = known ? `${rowsOf(data.voci, "all").length} in elenco${via}` : "Conteggio non disponibile";
     return data.da_decidere === null ? `${rows}, anomalie: non disponibile` : rows;
   }
 
@@ -160,13 +162,6 @@
     const centre = (m) => Math.abs(x - m.x - m.w / 2);
     const near = (marks ?? []).filter((m) => away(m) <= 8);
     return near.sort((a, b) => away(a) - away(b) || centre(a) - centre(b))[0] ?? null;
-  }
-
-  // La voce che le frecce scelgono dopo `chosen`, fra quelle a video.
-  function stepRow(keys, chosen, direction) {
-    const at = keys.indexOf(chosen);
-    if (at < 0) return keys.at(direction > 0 ? 0 : -1) ?? null;
-    return keys[Math.max(0, Math.min(keys.length - 1, at + direction))];
   }
 
   const several = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -240,7 +235,7 @@
   // `true` allo stop, `null` se non cambia nulla e vale la scelta dell'utente.
   const cardsOpen = (was, recording) => (was === recording ? null : !recording);
 
-  const vista = { shiftSummary, exportTimes, cardsOpen, sessionTitle, notices, markAt, MARK_HIGH, stepRow, offsetSeconds, exportBlock, exportFailure, exportNotes, exportAverages, night, go, shift, whole, step, reveal, picked, rowsOf, ofSignal, inView, counts, summary, nextProposal, meanAt, seconds, windows };
+  const vista = { shiftSummary, exportTimes, cardsOpen, sessionTitle, notices, markAt, MARK_HIGH, offsetSeconds, exportBlock, exportFailure, exportNotes, exportAverages, night, go, shift, whole, step, reveal, picked, rowsOf, ofSignal, inView, counts, summary, nextProposal, meanAt, seconds, windows };
   if (typeof module === "object") module.exports = vista;
   else window.vista = vista;
 })();
