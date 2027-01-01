@@ -1,6 +1,6 @@
 # PolarPAP 2.0 (in sviluppo)
 
-App Tauri che collega un Polar H10, mostra ECG, battito, contatto e batteria e registra negli stessi file di PolarPAP (`schema_version` 1). In Consultazione rilegge le sessioni registrate, da cartella o da archivio ZIP, senza modificare i campioni: mostra le medie mobili, permette di annotare e di scartare o recuperare le anomalie proposte, imposta lo scarto dell'orologio del PAP (Shift temporale) ed esporta un pacchetto ZIP per Sleep Guardian. PolarPAP (cartella principale della repository) resta in uso finché questa app non raggiunge la parità. Non è per diagnosi.
+App Tauri che collega un Polar H10, mostra ECG, battito, contatto e batteria e registra negli stessi file di PolarPAP (`schema_version` 1). In Consultazione rilegge le sessioni registrate, da cartella o da archivio ZIP, senza modificare i campioni: mostra le medie mobili, permette di annotare e di eliminare o recuperare le anomalie proposte, imposta lo scarto dell'orologio del PAP (Shift temporale) ed esporta un pacchetto ZIP per Sleep Guardian. PolarPAP (cartella principale della repository) resta in uso finché questa app non raggiunge la parità. Non è per diagnosi.
 
 La versione Windows si compila nei controlli automatici ma **non è provata**.
 
@@ -15,7 +15,7 @@ open "src-tauri/target/release/bundle/macos/PolarPAP 2.0.app"
 
 L'app va avviata dal pacchetto `.app`: contiene la descrizione dell'uso del Bluetooth che macOS richiede. La firma è locale ("ad hoc"), quindi dopo una nuova compilazione macOS può chiedere di nuovo il permesso.
 
-Test, da `app/src-tauri/`: `cargo test --locked` (serve anche `python3`). Il confronto usa i file di `Tests/golden/expected/`, prodotti dal codice dell'app Swift: si verificano con `./Tests/golden.command` (dalla cartella principale) e si aggiornano con `--write`. La logica di zoom, navigatore e tabella si prova dalla cartella principale con `node --test app/ui-tests/*.test.js` (la CI non lo esegue).
+Test, da `app/src-tauri/`: `cargo test --locked` (serve anche `python3`). Il confronto usa i file di `Tests/golden/expected/`, prodotti dal codice dell'app Swift: si verificano con `./Tests/golden.command` (dalla cartella principale) e si aggiornano con `--write`. La logica dell'interfaccia (zoom, navigatore, tabella, rimozioni delle note) si prova dalla cartella principale con `node --test app/ui-tests/*.test.js` (la CI non lo esegue).
 
 ## Prova con la fascia
 
@@ -44,6 +44,19 @@ Prima di iniziare chiudi PolarPAP e le altre app che usano la fascia. Indossa la
 10. In `000_events.csv` (o nel file dell'ora corrispondente) devono esserci `invalid_data_start`, `invalid_data_end` e `auto_stop`.
 
 11. Negli "Eventi recenti" e, dopo lo stop, in Consultazione ogni riga ha un nome e, dove serve, un motivo in italiano: nessun "Avviso tecnico". Allontanandoti, negli "Eventi recenti" compare "Fascia scollegata" con il motivo (per esempio "La fascia si è disconnessa"); in Consultazione lo stesso motivo apre la riga "Interruzione" ("La fascia si è disconnessa. 2 min 30 s, fascia ricollegata da sola"); spegnendo il Bluetooth segue "Stato del Bluetooth", "Spento". In `000_events.csv` il `detail` di `disconnected` è in inglese (per esempio `The strap disconnected`).
+
+## Prova delle note in registrazione
+
+Nel riquadro "Nota" "Segna adesso" fissa l'ora; il nome si scrive dopo e si salva lasciando il campo o con Invio.
+
+1. Premi "Elimina" su una nota: la riga resta barrata 5 secondi con "Ripristina", poi la nota sparisce. "Ripristina", o scrivere nel campo del nome, annulla. Non c'è una domanda di conferma.
+2. Premi "Elimina" e, entro i 5 secondi, "Ferma registrazione": la nota viene eliminata subito, poi la registrazione si ferma. Gli altri comandi della Registrazione fanno lo stesso.
+3. La nota resta nel file, con un avviso fisso che sparisce al nuovo avvio, in due casi:
+   - la registrazione si chiude da sola entro i 5 secondi: "La nota non è stata eliminata: la registrazione si è chiusa prima";
+   - l'eliminazione fallisce premendo "Ferma registrazione" (per esempio disco pieno): si ferma lo stesso al primo clic e l'avviso dice il motivo. Se la registrazione è rimasta aperta, l'avviso sparisce anche quando la nota viene poi eliminata davvero.
+4. Se l'eliminazione fallisce con un altro comando, quel comando non parte e il messaggio dice perché.
+5. Con un nome non ancora salvato il primo "Ferma registrazione" avvisa e non ferma; il secondo ferma.
+6. Uscendo dall'app durante i 5 secondi la nota resta.
 
 ## Prova della cartella e del conteggio
 
@@ -74,14 +87,14 @@ La copia fatta allo stop sposta tutti gli orari e non filtra gli R-R. Se la copi
 ## Prova della consultazione
 
 1. Il menu ha due voci, "Registrazione" e "Consultazione". Apri "Consultazione": compare l'elenco della cartella delle registrazioni. "Apri cartella..." e "Apri ZIP..." ne scelgono un'altra; "Mostra nella cartella" la apre nel Finder.
-2. Apri una sessione completata. Dall'alto: "Torna all'elenco"; il riquadro del titolo con giorno e ora di inizio, a destra "Mostra nella cartella" ed "Esporta", e in piccolo stato, fascia, fuso orario e cartella (e, se non si può annotare, il motivo); i tre box "Durata", "Battito medio" e "Interruzioni"; "Shift temporale"; i grafici di battito, R-R, HRV ed ECG, con in basso il navigatore (la notte in piccolo); con a destra (finestra di almeno 1000 px) la colonna delle voci dell'intervallo, alta quanto il riquadro del battito (l'elenco scorre al suo interno e la colonna resta a vista); "Eventi, annotazioni e anomalie"; "Finestre HRV", chiuso all'apertura. Una sessione senza problemi non mostra avvisi; interrotta, da ZIP o con file illeggibili li mostra sotto la testata. La barra laterale mostra la sessione aperta.
+2. Apri una sessione completata. Dall'alto: "Torna all'elenco"; il riquadro del titolo con giorno e ora di inizio, a destra "Mostra nella cartella" ed "Esporta", e in piccolo stato, "Fine" (solo se chiusa da sola), fascia, fuso orario e cartella (e, se non si può annotare, il motivo); i tre box "Durata", "Battito medio" e "Interruzioni" (con quante "in totale"); "Shift temporale"; i grafici di battito, R-R, HRV ed ECG, con in basso il navigatore (la notte in piccolo); con a destra (finestra di almeno 1000 px) il menu, alto quanto i primi due riquadri e a vista mentre scorri i grafici; "Avvenimenti della notte"; "Finestre HRV", chiuso all'apertura. Il menu ha "Riepilogo segnaposti" con i conteggi "Rilevati", "Tuoi", "Sospetto" e "Assente" del tratto visibile, "Nel tratto visibile" con il numero di voci, i filtri "Tutte", "Battito", "R-R" e "HRV" e l'elenco, che scorre al suo interno. Sotto i 1000 px restano i quattro conteggi in una riga sopra il primo grafico. Una sessione senza problemi non mostra avvisi; interrotta, da ZIP o con file illeggibili li mostra sotto la testata. La barra laterale mostra la sessione aperta.
 3. "Torna all'elenco" la lascia aperta: la voce "Consultazione" del menu riporta lì. "Chiudi sessione" la chiude.
 4. Apri uno ZIP di una sessione (per esempio creato dal Finder con "Comprimi"): compare l'avviso "Aperta da archivio ZIP".
 5. Forza l'uscita durante una registrazione, riapri l'app e apri quella sessione: "Sessione interrotta", con l'ora dell'ultimo dato scritto.
 6. Durante una registrazione apri "Consultazione": in alto compaiono stato, durata, scarto e "Vai alla registrazione"; la sessione in corso non si apre.
 7. Dopo "Ferma registrazione" premi "Apri in Consultazione": si apre la sessione appena chiusa.
-8. Nei grafici muovi il mouse (linea, valori e ora), trascina per ingrandire (sotto i 10 secondi si allarga a 10), con Maiusc per spostarti, e fai un clic per fissare il punto. Poi da tastiera, con il fuoco su un grafico, Invio, frecce, Maiusc e frecce ed Esc. Fino a 30 secondi sopra l'ECG compare "Campioni originali, 130 al secondo", oltre "Panoramica ridotta".
-9. Nel navigatore trascina il riquadro blu e i suoi bordi (minimo 10 secondi), fai un clic fuori per centrare lì la vista, usa "Notte intera", "+" e "-" (attorno al punto fissato, se si vede), "<" e ">" (voce precedente e successiva di tutta la notte, saltando le scartate, senza cambiare lo zoom). Riquadro e bordi rispondono anche alle frecce. A destra c'è "Annota", spento finché non fissi un punto. Il navigatore si vede solo quando almeno un grafico è a schermo. Sopra ogni grafico c'è prima la riga dei trattini blu (anomalie) e sotto quella delle scritte: le scritte vicine diventano un numero, che al passaggio del mouse dice cosa contiene e ingrandendo si separa.
+8. Nei grafici muovi il mouse (linea, valori e ora), trascina per ingrandire (sotto i 10 secondi si allarga a 10), con Maiusc per spostarti, e fai un clic per fissare il punto. Poi da tastiera, con il fuoco su un grafico, Invio, frecce, Maiusc e frecce ed Esc. Fino a 30 secondi sopra l'ECG compare "Campioni originali, 130 al secondo", oltre "Panoramica ridotta". Su ogni grafico con una curva ci sono le stesse quattro famiglie: le anomalie ("Rilevati") sono barrette blu in alto, le note ("Tuoi") un triangolo con la scritta, "Sospetto" è rigato e "Assente" grigio pieno; passando sulle ultime due si legge il motivo. Un grafico con "Nessun dato" non le mostra.
+9. Nel navigatore trascina il riquadro blu e i suoi bordi (minimo 10 secondi), fai un clic fuori per centrare lì la vista, usa "Notte intera", "+" e "-" (attorno al punto fissato, se si vede), "<" e ">" (voce precedente e successiva di tutta la notte: note e anomalie non eliminate, secondo il filtro del menu, senza cambiare lo zoom). Riquadro e bordi rispondono anche alle frecce. Il primo pulsante, più grande, è "Annota", spento finché non fissi un punto. Il navigatore si vede solo quando almeno un grafico è a schermo; nella miniatura restano le zone grigie. Le scritte vicine sopra un grafico diventano un numero, che al passaggio del mouse dice cosa contiene e ingrandendo si separa.
 10. Nel riquadro HRV cambia "Valore" e "Calcolata su": l'intervallo mostrato resta quello.
 11. Ripeti l'apertura con una notte intera e controlla che i grafici compaiano entro 2 secondi e che l'intervallo di 30 secondi compaia entro mezzo secondo.
 
@@ -97,12 +110,14 @@ La media è centrata. Per battito e R-R è la media semplice dei punti entro met
 ## Prova delle annotazioni
 
 1. Apri una sessione completata. Fissa un punto e premi "Annota" nel navigatore (spento senza un punto) o il tasto A, oppure fai un doppio clic su un grafico: accanto al cursore, a sinistra se c'è spazio, si apre la finestrella.
-2. Con la finestrella aperta un clic sul grafico scrive "Inizio", un trascinamento "Inizio" e "Fine". Scegli il tipo con un clic, scrivi una nota e salva, con "Salva" o con Invio. Esc la chiude, chiedendo conferma se hai scritto qualcosa, e il punto resta fissato; "Annulla" la chiude subito. Creane una anche scrivendo le ore a mano, senza fine. Compare subito nella tabella e sui grafici.
-3. In "Eventi, annotazioni e anomalie" un clic sull'ora fissa il cursore sull'evento senza cambiare la durata; se è fuori vista i grafici scorrono fin lì. Con "Modifica" (nella colonna, la matita) cambia solo la nota: le ore restano quelle. Con "Rimuovi" e "Conferma rimozione" togline una.
-4. Prova i filtri Tutto, Eventi, Annotazioni, Anomalie e Scartate.
-5. Chiudi la sessione e riaprila: l'elenco è quello di prima.
-6. Con del testo nella finestrella premi "Chiudi sessione", oppure apri un'altra sessione: l'app chiede conferma.
-7. Con uno ZIP e con una sessione interrotta non si annota: il motivo è nel riquadro del titolo.
+2. Con la finestrella aperta un clic sul grafico scrive "Inizio", un trascinamento "Inizio" e "Fine". Scegli il tipo con un clic, scrivi una nota e salva, con "Salva" o con Invio. Esc la chiude, chiedendo conferma se hai scritto qualcosa, e il punto resta fissato; "Annulla" la chiude subito. Creane una anche scrivendo le ore a mano, senza fine. Compare subito nella tabella, nel menu e sui grafici.
+3. In "Avvenimenti della notte" un clic sull'ora fissa il cursore sull'evento senza cambiare la durata; se è fuori vista i grafici scorrono fin lì. "Modifica" (nel menu, la matita) riapre la finestrella: si cambiano ore, tipo e testo.
+4. "Rimuovi" (nel menu, la X) non chiede conferma: la riga resta barrata 5 secondi con "Ripristina", poi la nota viene rimossa. Se la finestrella la sta modificando con testo non salvato, prima compare "Nota non salvata": "Continua a scrivere" non rimuove nulla.
+5. Entro i 5 secondi "Apri", "Chiudi sessione", "Esporta" o "Estrai in una cartella..." rimuovono subito. Se la rimozione non riesce il comando non parte, la nota resta e compare "La nota non è stata eliminata", con il motivo. Uscendo dall'app entro i 5 secondi la nota resta.
+6. Prova i filtri della tabella: "Tutto", "Rilevati", "Tuoi", "Sospetto", "Assente" ed "Eliminati".
+7. Chiudi la sessione e riaprila: l'elenco è quello di prima.
+8. Con del testo nella finestrella premi "Chiudi sessione", oppure apri un'altra sessione: l'app chiede conferma.
+9. Con uno ZIP e con una sessione interrotta non si annota: il motivo è nel riquadro del titolo.
 
 Le annotazioni stanno in `annotations.csv`, nella cartella della sessione (`start_unix_ns,type,end_unix_ns,value,quality,segment`). `end_unix_ns` vuoto vuol dire un istante; in un intervallo la fine è esclusa. `value` è la nota, `segment` il collegamento dell'ultimo dato registrato fino all'inizio.
 
@@ -113,14 +128,15 @@ Le annotazioni stanno in `annotations.csv`, nella cartella della sessione (`star
 | `type` | `manual` | Nota (anche le annotazioni di "Segna adesso") |
 | `quality` | `manual` | Si può modificare e rimuovere |
 
-Le righe con un'altra `quality` non si modificano da qui e vengono riscritte identiche, anche con un tipo sconosciuto. Le anomalie confermate si tolgono con "Scarta".
+Le righe con un'altra `quality` non si modificano da qui e vengono riscritte identiche, anche con un tipo sconosciuto. Le anomalie confermate si tolgono con "Elimina".
 
 ## Prova delle anomalie
 
-1. Apri una sessione completata e il riquadro "Eventi, annotazioni e anomalie": controlla la regola, i conteggi, le anomalie e le righe "Rumore". Ogni anomalia non scartata ha origine "Confermata".
-2. A destra dei grafici (finestra di almeno 1000 px) ogni riga ha ora, nome, matita e X. La matita di un'anomalia apre una nuova annotazione con i suoi orari, e l'anomalia resta com'è; quella di una nota la modifica. Con la X la riga resta barrata, sparisce la barretta blu, l'anomalia passa in "Scartate" e al posto della matita compare la freccia che la recupera. Sulle note a mano la X chiede conferma. In tabella i pulsanti sono "Scarta" e "Recupera". Un clic sull'ora porta il cursore sull'evento senza cambiare la durata; le frecce su e giù passano alle righe accanto.
-3. Chiudi la sessione e riaprila: le scartate restano scartate.
-4. Con uno ZIP le anomalie si vedono senza pulsanti; con una sessione interrotta le proposte non si cercano.
+1. Apri una sessione completata e il riquadro "Avvenimenti della notte": controlla la regola, i conteggi, le anomalie (filtro "Rilevati") e le righe "Rumore" (filtro "Sospetto").
+2. Un'anomalia si elimina e basta: per correggerla si crea una nota. Con "Elimina" (nel menu, la X) sparisce la barretta blu; in tabella passa sotto "Eliminati", nel menu la riga resta barrata, e "Recupera" la riporta com'era. Un clic sull'ora porta il cursore sull'evento senza cambiare la durata; nel menu le frecce su e giù passano alle righe accanto. Se un filtro del menu nasconde delle anomalie, il menu dice quante andranno comunque in export.
+3. Un'anomalia confermata in una versione precedente che la regola di oggi non propone più si può eliminare, ma non recuperare: "Recupera" lo dice e la lascia tra le eliminate.
+4. Chiudi la sessione e riaprila: le eliminate restano eliminate.
+5. Con uno ZIP le anomalie si vedono senza pulsanti; con una sessione interrotta le proposte non si cercano.
 
 ### La regola
 
@@ -141,12 +157,12 @@ Le decisioni si scrivono solo per sessioni da cartella completate o chiuse per e
 | Anomalia confermata a mano (versioni precedenti) o nel pacchetto | `anomaly_hr`, `anomaly_rr`, `anomaly_rmssd` | esclusa; vuota per un solo valore; per l'HRV la fine della finestra | es. `72 bpm, mediana 60 bpm` | `confirmed` |
 | Rumore | `noise` | fine del tratto | vuoto | `automatic` |
 
-Le scartate stanno a parte, in `anomalies.csv` (`start_unix_ns,type`), che nasce al primo scarto; scartare una confermata toglie la sua riga da `annotations.csv`. Una proposta si riconosce da tipo e istante di inizio. Il rumore si scrive quando si apre la sessione, dagli eventi `invalid_data_start` con `reason=noise` (non contatto assente, dati mancanti o segnale piatto). Inizio e fine sono quelli veri, `since_unix_ns` degli eventi di inizio e di fine (in una copia con scarto, più lo scarto); se manca, per esempio alla chiusura della sessione, o, in una copia con scarto, precede l'evento di oltre 20 s, vale l'ora dell'evento. Per le anomalie tutti i tratti non validi, di qualunque motivo, usano questi orari: lì non si propone nulla e la mediana si interrompe. In `annotations.csv` finisce solo il rumore. `schema_version` resta 1.
+Le eliminate ("scartate" nei file) stanno a parte, in `anomalies.csv` (`start_unix_ns,type`), che nasce al primo scarto; eliminare una confermata toglie la sua riga da `annotations.csv`, dopo aver scritto `anomalies.csv`: se una delle due scritture fallisce la conferma resta e si può riprovare. Una proposta si riconosce da tipo e istante di inizio. Il rumore si scrive quando si apre la sessione, dagli eventi `invalid_data_start` con `reason=noise` (non contatto assente, dati mancanti o segnale piatto). Inizio e fine sono quelli veri, `since_unix_ns` degli eventi di inizio e di fine (in una copia con scarto, più lo scarto); se manca, per esempio alla chiusura della sessione, o, in una copia con scarto, precede l'evento di oltre 20 s, vale l'ora dell'evento. Per le anomalie tutti i tratti non validi, di qualunque motivo, usano questi orari: lì non si propone nulla e la mediana si interrompe. In `annotations.csv` finisce solo il rumore. `schema_version` resta 1.
 
 ## Prova di Shift temporale ed Esporta
 
 1. In una sessione completata apri "Shift temporale": lo scarto è zero. Scrivi verso, ore, minuti e secondi: cambia la colonna "Con lo scarto" di "Inizio" e "Fine", accanto a "Originale", con data e ora. Con "-" e uno scarto che passa la mezzanotte cambia anche il giorno. Un valore vuoto, negativo, con decimali, o minuti e secondi oltre 59 danno "Scarto non valido". Lo Shift temporale non crea nulla: vale quando si esporta. Aprendo un'altra sessione riparte da zero.
-2. Accendi almeno una media e premi "Esporta": controlla le voci "Segnali originali" (sempre inclusi), "Annotazioni e anomalie" (con quante ne entrano, e un avviso se una parte dei dati non si legge) e "Medie mobili", la riga "Orari", "Salva in" con "Cambia..." e il nome `AAAA-MM-GG_hhmmss_export.zip`.
+2. Accendi almeno una media e premi "Esporta": controlla le voci "Segnali originali" (sempre inclusi), "Note e anomalie" (con quante ne entrano, e un avviso se una parte dei dati non si legge) e "Medie mobili", la riga "Orari", "Salva in" con "Cambia..." e il nome `AAAA-MM-GG_hhmmss_export.zip`.
 3. "Esporta": compare la percentuale, poi "Esportazione riuscita". "Mostra nella cartella" mostra il file, in "Salva in": all'inizio la cartella che contiene la sessione; con "Cambia..." un'altra (non dentro la sessione), ricordata alla riapertura. La sessione resta com'era.
 4. Esporta di nuovo: il primo file resta e il secondo prende `-2`.
 5. Estrai il pacchetto e, dalla cartella principale, `python3 Tests/validate_session.py <cartella estratta>` non deve dare errori. Senza scarto e senza filtro i CSV sono identici a quelli della sessione.
@@ -155,7 +171,7 @@ Le scartate stanno a parte, in `anomalies.csv` (`start_unix_ns,type`), che nasce
 8. Con uno ZIP, una sessione interrotta, una chiusa per errore di scrittura e durante una registrazione "Esporta" è spento, con il motivo accanto. Con una copia già spostata "Shift temporale" avvisa "Scarto già applicato".
 9. Apri uno ZIP di una sessione completata: nel riquadro "Aperta da archivio ZIP" premi "Estrai in una cartella..." e annulla la scelta: non succede nulla. Ripeti e scegli una cartella: nasce lì la cartella della sessione (se il nome è preso, con `-2`), resta aperta la stessa sessione, ora annotabile ed esportabile; l'elenco resta quello dello ZIP e l'archivio non cambia. Durante una registrazione il pulsante è spento, con il motivo accanto, e si riattiva allo stop.
 
-Il pacchetto contiene `session.json`, i file `NNN_*.csv` e, se scelto, `annotations.csv`: le note salvate (rumore compreso) più le proposte non scartate, come `confirmed` e con lo stesso scarto; `anomalies.csv` resta fuori. I file della sessione non cambiano. Se `anomalies.csv` non si legge non si aggiunge nessuna proposta. Le medie stanno nel campo facoltativo `moving_averages` di `session.json`, come impostazioni e non come curve; la media HRV entra solo con RMSSD sugli R-R filtrati a video. `schema_version` resta 1.
+Il pacchetto contiene `session.json`, i file `NNN_*.csv` e, se scelto, `annotations.csv`: le note salvate (rumore compreso) più le proposte non eliminate, come `confirmed` e con lo stesso scarto; `anomalies.csv` resta fuori. I file della sessione non cambiano. Se `anomalies.csv` non si legge non si aggiunge nessuna proposta. Le medie stanno nel campo facoltativo `moving_averages` di `session.json`, come impostazioni e non come curve; la media HRV entra solo con RMSSD sugli R-R filtrati a video. `schema_version` resta 1.
 
 ## Limiti
 
@@ -169,7 +185,9 @@ Uguali a PolarPAP:
 Solo di questa app:
 
 - Un'uscita forzata durante un'esportazione può lasciare un file nascosto `.PolarPAP-export-<codice>.tmp`. La sessione non cambia.
-- Il testo scritto nella finestrella di un'annotazione e non salvato si perde uscendo dall'app, senza domande.
+- Il testo scritto nella finestrella di una nota e non salvato si perde uscendo dall'app, senza domande.
+- Una rimozione, o il salvataggio di un nome, che non riceve risposta blocca i comandi della Registrazione, "Ferma registrazione" compreso.
+- "Recupera" non può riportare un'anomalia che l'app non propone più (regola cambiata o dati non più leggibili): dello scarto restano solo ora e tipo.
 - Le soglie delle anomalie non sono validate: vanno provate su notti vere.
 - Le anomalie mai guardate entrano nel pacchetto come confermate: Sleep Guardian non le distingue da quelle controllate.
 - Le notti registrate con PolarPAP (app Swift) non hanno rumore segnato.
