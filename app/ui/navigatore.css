@@ -5,7 +5,7 @@
 .navigatore button { flex: none; min-width: 32px; min-height: var(--spazio-8); margin: 0; padding: 0 var(--spazio-3); font: inherit; font-size: 13px; white-space: nowrap; color: var(--testo); background: var(--superficie); border: 1px solid var(--bordo-comando); border-radius: var(--raggio-pillola); cursor: pointer; }
 .navigatore button:enabled:hover { background: var(--superficie-quieta); }
 .navigatore button:disabled { background: var(--filetto); border-color: var(--filetto); color: var(--testo-secondario); cursor: default; }
-.navigatore .navigatore-simbolo { display: grid; place-items: center; width: 32px; padding: 0; }
+.navigatore .navigatore-simbolo { display: grid; place-items: center; width: var(--spazio-8); padding: 0; }
 .navigatore-strumenti { flex: none; display: flex; align-items: center; gap: var(--spazio-1); }
 /* Sopra la striscia lo stesso spazio delle ore sotto: la striscia resta al centro della riga. */
 .navigatore-striscia { position: relative; flex: 1 1 0; min-width: 0; margin: 14px var(--spazio-3) 0; cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; }
