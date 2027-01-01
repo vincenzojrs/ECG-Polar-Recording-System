@@ -2,31 +2,23 @@
 
 // La vista dei grafici: quale tratto della notte si guarda. Tempi in millisecondi, senza DOM.
 (() => {
-  const SPANS = ["all", 3600000, 600000, 300000, 120000, 30000, 10000];
   const SHORTEST = 10000;
 
-  const night = (origin, end) => ({ origin, end, start: origin, stop: end, history: [] });
+  const night = (origin, end) => ({ origin, end, start: origin, stop: end });
 
   // La vista di `span` (o "all") da `start`, dentro la notte. Se non cambia nulla è la stessa.
-  function go(state, start, span, remember = true) {
+  function go(state, start, span) {
     const total = state.end - state.origin;
     const length = span === "all" ? total : Math.min(total, Math.max(SHORTEST, Math.round(span)));
     const from = Math.max(state.origin, Math.min(state.end - length, Math.round(start)));
     if (from === state.start && from + length === state.stop) return state;
-    const history = remember ? [...state.history, [state.start, state.stop]].slice(-50) : state.history;
-    return { ...state, start: from, stop: from + length, history };
+    return { ...state, start: from, stop: from + length };
   }
 
-  // Spostarsi non è uno zoom: "Annulla zoom" non lo ripercorre.
+  // Spostarsi con le frecce: l'80% del tratto.
   function shift(state, direction) {
     const length = state.stop - state.start;
-    return go(state, state.start + direction * 0.8 * length, length, false);
-  }
-
-  function undo(state) {
-    if (!state.history.length) return state;
-    const [start, stop] = state.history.at(-1);
-    return { ...state, start, stop, history: state.history.slice(0, -1) };
+    return go(state, state.start + direction * 0.8 * length, length);
   }
 
   const whole = (state) => go(state, state.origin, "all");
@@ -61,7 +53,7 @@
     const to = Math.min(state.stop, Math.max(peak, punto?.fine_ms ?? ms));
     if (from <= to) return { view: state, point: Math.max(from, Math.min(to, peak)) };
     const length = state.stop - state.start;
-    return { view: go(state, peak - length / 2, length, false), point: peak };
+    return { view: go(state, peak - length / 2, length), point: peak };
   }
 
   // Gli istanti scelti sul grafico per un'annotazione: secondi interi, senza superare
@@ -73,33 +65,43 @@
     return { from: start * 1000, to: stop > start ? stop * 1000 : null };
   }
 
-  // Le righe della tabella sotto un filtro: "all" o una categoria.
+  // Le righe della tabella sotto un filtro: "all", una famiglia o "eliminati".
   const rowsOf = (rows, filter) =>
-    rows.filter((row) => (filter === "all" ? row.categoria !== "scartata" : row.categoria === filter));
+    rows.filter((row) => {
+      const gone = row.categoria === "scartata";
+      if (filter === "eliminati") return gone;
+      return !gone && (filter === "all" || row.famiglia === filter);
+    });
 
-  // Le voci della colonna a fianco dei grafici: quelle su cui si agisce, con l'inizio o il
+  // Il filtro della colonna, per tipo di anomalia: "tutte", "hr", "rr" o "rmssd". Ciò che
+  // non è un'anomalia resta sempre.
+  const ofSignal = (rows, signal) =>
+    rows.filter((row) => signal === "tutte" || row.famiglia !== "rilevati" || row.segnale === signal);
+
+  // Le voci della colonna a fianco dei grafici: quelle su cui si agisce, scartate comprese, con l'inizio o il
   // punto (`punto`, che per l'HRV sta a metà finestra) da `start` a `stop`, o con la
   // barretta che attraversa l'intervallo.
   function inView(rows, start, stop) {
     const shown = (ms) => ms >= start && ms <= stop;
     return rows
-      .filter((row) => row.categoria === "anomalia" || row.categoria === "annotazione")
+      .filter((row) => row.categoria !== "evento")
       .filter((row) => shown(row.ms) || shown(row.punto?.ms) || (row.ms < start && row.punto?.fine_ms >= start))
       .sort((a, b) => a.ms - b.ms);
   }
 
   // Le righe di ogni filtro dalla risposta di `session_log`; `null` dove un file non si
-  // legge e quindi il numero non si sa: non è zero. Di una sessione interrotta le scartate
+  // legge e quindi il numero non si sa: non è zero. Di una sessione interrotta le eliminate
   // non si cercano: mancano solo loro, non le righe di "Tutto".
   function counts(data, notesLost, interrupted = false) {
     const lost = {
-      evento: data.eventi_persi,
-      annotazione: notesLost,
-      anomalia: data.da_decidere === null,
-      scartata: data.scartate_perse,
+      rilevati: data.da_decidere === null,
+      tuoi: notesLost,
+      sospetto: data.eventi_persi,
+      assente: data.eventi_persi,
+      eliminati: data.scartate_perse,
     };
     lost.all = data.eventi_persi || notesLost || (!interrupted && (data.da_decidere === null || data.scartate_perse));
-    const names = ["all", "evento", "annotazione", "anomalia", "scartata"];
+    const names = ["all", "rilevati", "tuoi", "sospetto", "assente", "eliminati"];
     return Object.fromEntries(names.map((name) => [name, lost[name] ? null : rowsOf(data.voci, name).length]));
   }
 
@@ -108,15 +110,13 @@
     // Il totale manca solo se non si leggono i file che danno le righe.
     const known = !(data.eventi_persi || notesLost || (data.scartate_perse && !interrupted));
     const rows = known ? several(rowsOf(data.voci, "all").length, "voce", "voci") : "Voci: non disponibile";
-    if (data.da_decidere === null) return `${rows}, anomalie da confermare: non disponibile`;
-    const waiting = data.voci.filter((row) => row.origine === "Suggerita").length;
-    return waiting ? `${rows}, ${several(waiting, "anomalia", "anomalie")} da confermare` : rows;
+    return data.da_decidere === null ? `${rows}, anomalie: non disponibile` : rows;
   }
 
-  // La proposta da decidere dopo `row`, o la più vicina prima.
+  // L'anomalia non scartata dopo `row`, o la più vicina prima.
   function nextProposal(rows, row) {
     const at = rows.indexOf(row);
-    const waiting = (other) => other.origine === "Suggerita" && other.proposta !== null;
+    const waiting = (other) => other.categoria === "anomalia" && other.proposta !== null;
     return rows.slice(at + 1).find(waiting) ?? rows.slice(0, Math.max(at, 0)).reverse().find(waiting);
   }
 
@@ -164,6 +164,21 @@
     return (sign === "-" ? -1 : 1) * (hours * 3600 + minutes * 60 + secs);
   }
 
+  // Il riassunto del box Shift. `typed` è il nuovo scarto scritto con il segno, vuoto se
+  // zero e `null` se non si legge; `applied` quello già scritto nella copia.
+  function shiftSummary(typed, applied) {
+    if (typed === null) return "Non disponibile";
+    if (!applied) return typed || "Nessuno scarto";
+    return `Già spostata di ${applied}${typed ? `, nuovo scarto ${typed}` : ""}`;
+  }
+
+  // La riga "Orari" della finestra Esporta.
+  function exportTimes(typed, applied) {
+    const none = applied ? "Nessun nuovo scarto nella box Shift temporale." : "Come registrati: nessuno scarto nella box Shift temporale.";
+    const now = typed ? `Shift temporale di ${typed}: si applica a tutto il pacchetto.` : none;
+    return applied ? `Già spostata di ${applied}. ${now}` : now;
+  }
+
   // Perché la sessione non si esporta; vuoto se si può.
   function exportBlock(state, zip, recording) {
     if (state === "Interrotta") return "Una sessione interrotta non si esporta.";
@@ -182,20 +197,17 @@
     return { text: `La sessione di partenza è invariata e non è rimasto nessun file incompleto. ${kept}`, retry: true };
   }
 
-  // La voce "Annotazioni e anomalie", dalla risposta di `session_log` (`null` se non si è
-  // letta) e dalle righe di annotations.csv, che entra intero.
+  // La voce "Note e anomalie", dalla risposta di `session_log` (`null` se non si è
+  // letta) e dalle righe di annotations.csv. Le proposte non scartate entrano come confermate.
   function exportNotes(data, annotations) {
-    const any = annotations.length > 0;
-    const unknown = "Anomalie ancora da decidere: non disponibile.";
-    if (!data) return { any, text: `annotations.csv intero. ${unknown}` };
-    const notes = rowsOf(data.voci, "annotazione").length;
-    const confirmed = data.voci.filter((row) => row.origine === "Confermata").length;
-    const waiting = data.da_decidere;
+    const lost = "Una parte dei dati non si può leggere: nel pacchetto possono mancare delle proposte.";
+    if (!data) return { any: annotations.length > 0, text: `annotations.csv. ${lost}` };
+    const notes = rowsOf(data.voci, "tuoi").length;
+    const anomalies = rowsOf(data.voci, "rilevati").length;
     const noise = annotations.some((note) => note.codice === "noise") ? ", rumore compreso" : "";
-    let text = `${several(notes, "annotazione", "annotazioni")}, ${several(confirmed, "anomalia confermata", "anomalie confermate")}${noise}.`;
-    if (waiting === null) text += ` ${unknown}`;
-    else if (waiting) text += ` ${several(waiting, "anomalia ancora da decidere resta", "anomalie ancora da decidere restano")} fuori.`;
-    return { any, text };
+    let text = `${several(notes, "nota", "note")}, ${several(anomalies, "anomalia", "anomalie")}${noise}.`;
+    if (data.incompleta || data.scartate_perse) text += ` ${lost}`;
+    return { any: annotations.length + anomalies > 0, text };
   }
 
   // Le medie accese che entrano nel pacchetto. Sleep Guardian mostra solo l'RMSSD sugli R-R
@@ -213,7 +225,7 @@
   // `true` allo stop, `null` se non cambia nulla e vale la scelta dell'utente.
   const cardsOpen = (was, recording) => (was === recording ? null : !recording);
 
-  const vista = { cardsOpen, sessionTitle, notices, markAt, MARK_HIGH, stepRow, offsetSeconds, exportBlock, exportFailure, exportNotes, exportAverages, SPANS, night, go, shift, undo, whole, step, reveal, picked, rowsOf, inView, counts, summary, nextProposal, meanAt, seconds, windows };
+  const vista = { shiftSummary, exportTimes, cardsOpen, sessionTitle, notices, markAt, MARK_HIGH, stepRow, offsetSeconds, exportBlock, exportFailure, exportNotes, exportAverages, night, go, shift, whole, step, reveal, picked, rowsOf, ofSignal, inView, counts, summary, nextProposal, meanAt, seconds, windows };
   if (typeof module === "object") module.exports = vista;
   else window.vista = vista;
 })();

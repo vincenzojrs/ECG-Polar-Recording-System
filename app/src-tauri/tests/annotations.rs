@@ -244,7 +244,7 @@ fn interrotta_e_file_illeggibile_non_si_annotano() {
     let json = read(&folder, "session.json").replace("\"completed\"", "\"recording\"");
     std::fs::write(folder.join("session.json"), json).unwrap();
     let (library, detail) = open(&folder);
-    let reason = "Annotazioni non disponibili per una sessione interrotta.";
+    let reason = "Note non disponibili per una sessione interrotta.";
     assert_eq!(detail.non_annotabile, Some(reason));
     assert_eq!(refused(&library, &folder, &detail.chiave, 1), reason);
 
@@ -345,7 +345,7 @@ fn se_la_scrittura_fallisce_file_ed_elenco_restano_com_erano() {
             .remove_annotation(&detail.chiave, list[0].id)
             .err()
             .as_deref(),
-        Some("Non riesco a scrivere annotations.csv: l'annotazione non è stata rimossa. Controlla spazio e permessi, poi riprova.")
+        Some("Non riesco a scrivere annotations.csv: la nota non è stata rimossa. Controlla spazio e permessi, poi riprova.")
     );
     assert_eq!(contents(&folder), before);
 
@@ -392,7 +392,7 @@ fn le_righe_non_manuali_non_si_modificano_e_restano_identiche() {
     let id = detail.annotazioni[0].id;
     assert_eq!(
         refused_edit(&library, &detail, id),
-        "Questa annotazione non si può modificare."
+        "Questa nota non si può modificare."
     );
     assert!(library.remove_annotation(&detail.chiave, id).is_err());
 

@@ -1,10 +1,13 @@
 //! Il pacchetto ZIP di Esporta, per Sleep Guardian. La sessione si legge soltanto.
 
+use crate::anomalies::find;
+use crate::library::confirmed_note;
 use crate::night::{self, Night};
+use crate::session::{annotation_row, ANNOTATIONS_HEADER};
 use crate::sessions::{stream, State};
-use crate::shift::{self, copy_csv, Counted, RrFilter, BLOCK};
+use crate::shift::{self, copy_csv, copy_csv_from, Counted, RrFilter, BLOCK};
 use crate::source::{zip_error, Source};
-use crate::view::{notes_illegible, Averages};
+use crate::view::{anomalies_lost, notes_illegible, Averages};
 use jiff::tz::TimeZone;
 use jiff::Timestamp;
 use serde_json::Value;
@@ -22,7 +25,8 @@ const UNREADABLE_NOTES: &str =
 
 #[derive(Clone, Copy, Debug)]
 pub struct Options {
-    /// Aggiunge `annotations.csv`, intero.
+    /// Aggiunge `annotations.csv`: le note salvate e, come confermate, le proposte non
+    /// scartate. Il file della sessione non cambia.
     pub notes: bool,
     pub averages: Averages,
     pub offset_ns: i64,
@@ -36,6 +40,17 @@ pub struct Options {
 pub fn export(
     night: &Night,
     options: &Options,
+    progress: &dyn Fn(u8),
+    cancel: &AtomicBool,
+) -> Result<PathBuf, String> {
+    export_in(night, options, None, progress, cancel)
+}
+
+/// Come [`export`], nella cartella `destination`.
+pub fn export_in(
+    night: &Night,
+    options: &Options,
+    destination: Option<&Path>,
     progress: &dyn Fn(u8),
     cancel: &AtomicBool,
 ) -> Result<PathBuf, String> {
@@ -65,7 +80,14 @@ pub fn export(
     if !unchanged(night, folder, options.notes) {
         return Err(CHANGED.into());
     }
-    let parent = folder.parent().ok_or(CHANGED)?;
+    let parent = match destination {
+        Some(chosen) => chosen,
+        None => folder.parent().ok_or(CHANGED)?,
+    };
+    // Dentro la sessione il pacchetto ne cambierebbe i file.
+    if parent.starts_with(folder) {
+        return Err("Scegli una cartella di destinazione fuori dalla sessione.".into());
+    }
     let temporary = parent.join(format!(".PolarPAP-export-{}.tmp", uuid::Uuid::new_v4()));
     let made = write(night, folder, &temporary, options, progress, cancel)
         .and_then(|base| {
@@ -92,19 +114,52 @@ pub fn export(
 }
 
 /// I file della sessione sono ancora quelli letti all'apertura; con `notes` anche
-/// `annotations.csv` è quello che l'app conosce.
+/// `annotations.csv` e `anomalies.csv` sono quelli che l'app conosce.
 fn unchanged(night: &Night, folder: &Path, notes: bool) -> bool {
     let source = &night.summary.source;
     let same = source
         .names()
         .is_ok_and(|names| night::stamps(source, &names) == night.stamps);
+    let kept = |name: &str, known: &Option<Vec<u8>>| match fs::read(folder.join(name)) {
+        Ok(content) => Some(content) == *known,
+        Err(error) => error.kind() == io::ErrorKind::NotFound && known.is_none(),
+    };
     same && (!notes
-        || match fs::read(folder.join(ANNOTATIONS)) {
-            Ok(content) => Some(content) == night.annotations_file,
-            Err(error) => {
-                error.kind() == io::ErrorKind::NotFound && night.annotations_file.is_none()
-            }
+        || kept(ANNOTATIONS, &night.annotations_file)
+            && (anomalies_lost(night) || kept("anomalies.csv", &night.discarded_file)))
+}
+
+/// `annotations.csv` del pacchetto quando ci sono proposte da aggiungere; `None` se basta
+/// il file della sessione. Senza sapere quali sono scartate non si aggiunge nulla.
+fn with_proposals(night: &Night) -> Option<String> {
+    if anomalies_lost(night) {
+        return None;
+    }
+    let row = |n: &night::Note| match n.row.as_str() {
+        "" => annotation_row(
+            n.start_ns, &n.kind, n.end_ns, &n.text, &n.quality, &n.segment,
+        ),
+        row => row.into(),
+    };
+    let added: Vec<_> = find(night)
+        .into_iter()
+        .filter(|p| {
+            let same = |kind: &str, start| kind == p.signal.kind() && start == p.start_ns;
+            !night.discarded.iter().any(|d| same(&d.0, d.1))
+                && !night
+                    .annotations
+                    .iter()
+                    .any(|n| n.quality == "confirmed" && same(&n.kind, n.start_ns))
         })
+        .map(|p| confirmed_note(night, &p))
+        .collect();
+    if added.is_empty() {
+        return None;
+    }
+    let mut notes: Vec<_> = night.annotations.iter().chain(&added).collect();
+    notes.sort_by_key(|n| n.start_ns);
+    let rows: String = notes.into_iter().map(|n| row(n) + "\n").collect();
+    Some(format!("{ANNOTATIONS_HEADER}\n{rows}"))
 }
 
 fn stop_if(cancel: &AtomicBool) -> io::Result<()> {
@@ -129,7 +184,11 @@ fn write(
     let zone = TimeZone::system();
     let mut names = night.summary.source.names()?;
     names.retain(|n| stream(n).is_some() || (options.notes && n == ANNOTATIONS));
-    let mut total = 0;
+    let merged = options.notes.then(|| with_proposals(night)).flatten();
+    if merged.is_some() {
+        names.retain(|n| n != ANNOTATIONS);
+    }
+    let mut total = merged.as_ref().map_or(0, |content| content.len() as u64);
     for name in &names {
         total += fs::metadata(folder.join(name))?.len();
     }
@@ -160,6 +219,17 @@ fn write(
         } else {
             let input = Counted(File::open(from)?, &mut count);
             io::copy(&mut BufReader::with_capacity(BLOCK, input), &mut zip)?;
+        }
+    }
+    if let Some(content) = merged {
+        zip.start_file(ANNOTATIONS, entry).map_err(zip_error)?;
+        if shifted {
+            let mut output = BufWriter::with_capacity(BLOCK, &mut zip);
+            let (bytes, offset) = (content.as_bytes(), options.offset_ns);
+            copy_csv_from(bytes, ANNOTATIONS, &mut output, offset, None, &mut count)?;
+            output.flush()?;
+        } else {
+            io::copy(&mut Counted(content.as_bytes(), &mut count), &mut zip)?;
         }
     }
     let mut adjusted = if shifted {

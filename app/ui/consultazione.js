@@ -273,7 +273,7 @@
     window.grafici.paint(chartCanvas(name), $(`cons-stato-${name}`), name, state?.chart, {
       failed: state?.failed,
       fuso: state?.detail.fuso,
-      points: state?.chart ? window.registro.points(name, state.chart) : [],
+      points: state?.chart ? window.registro.points(state.chart) : [],
       note: name === "ecg" && state?.chart
         ? $(state.chart.ecg_originale ? "cons-ecg-originale" : "cons-ecg-ridotta").textContent
         : "",
@@ -284,7 +284,9 @@
   function drawCharts() {
     CHARTS.forEach(drawChart);
     window.registro.viewChanged(loaded()?.chart, loaded()?.failed);
+    renderNavigator();
     cursor.refresh();
+    window.areaAnnotazioni.place();
   }
 
   const cursor = window.grafici.interactive({
@@ -302,6 +304,8 @@
     draft: () => window.areaAnnotazioni.draft(),
     open: (ms) => window.areaAnnotazioni.open(ms),
   });
+  const annotatable = () => (loaded()?.point ?? null) !== null && !loaded().detail.non_annotabile;
+  const annotate = () => annotatable() && window.areaAnnotazioni.open(loaded().point);
 
   function renderCharts() {
     const state = loaded();
@@ -321,35 +325,34 @@
     renderHrvTable(chart);
   }
 
-  const durations = () => [...$("cons-durate").children];
+  // Il navigatore in basso: la notte in piccolo, lo zoom e le voci.
+  const nav = window.navigatore($("cons-navigatore"), {
+    view: ({ start, stop }) => zoom((view) => ({ ...view, start, stop })),
+    point: setPoint,
+    jump: (ms) => window.registro.chooseAt(ms),
+    annotate: () => annotate(),
+  });
+  // Il modulo ci riporta il focus.
+  nav.annotate.id = "cons-annota";
+  nav.watch(CHARTS.map((name) => chartCanvas(name).parentElement));
   const isWhole = (view) => view.start === view.origin && view.stop === view.end;
-  // La durata scelta, o "Notte intera": è lì che va il focus di un comando che sparisce.
-  const chosenDuration = () =>
-    durations().find((button) => button.getAttribute("aria-pressed") === "true") ?? durations()[0];
 
-  // Il riquadro Zoom: si attiva quando è arrivata la notte intera.
-  function renderZoom() {
-    const view = loaded()?.view;
-    const focused = document.activeElement;
-    const whole = !view || isWhole(view);
-    durations().forEach((button, i) => {
-      const span = window.vista.SPANS[i];
-      button.disabled = !view;
-      const pressed = view && (whole ? span === "all" : view.stop - view.start === span);
-      button.setAttribute("aria-pressed", String(Boolean(pressed)));
+  function renderNavigator() {
+    const state = loaded();
+    if (!state?.view || !state.overview) return nav.update(null);
+    const { view, point } = state;
+    nav.update({
+      night: view,
+      curve: state.overview.battito,
+      ticks: state.overview.tacche,
+      view,
+      point,
+      marks: window.registro.instants(),
+      // Le zone grigie della curva del battito in miniatura.
+      zones: (state.overview.segni ?? []).filter((m) => m.grafico === null || m.grafico === "battito"),
+      clock: clockTime,
+      annotate: annotatable(),
     });
-    $("cons-zoom-comandi").hidden = whole;
-    if (!whole) {
-      text($("cons-intervallo-mostrato"), `Dalle ${clockTime(view.start)} alle ${clockTime(view.stop)}`);
-      $("cons-prev").disabled = view.start <= view.origin;
-      $("cons-next").disabled = view.stop >= view.end;
-      $("cons-annulla-zoom").disabled = !view.history.length;
-    }
-    // Un pulsante che sparisce o si spegne lascia il focus a quello accanto.
-    if ($("cons-zoom-comandi").contains(focused) && (whole || focused.disabled)) {
-      const other = [$("cons-prev"), $("cons-next")].find((button) => !button.disabled);
-      (!whole && other ? other : chosenDuration()).focus();
-    }
   }
 
   function zoomError(message) {
@@ -368,21 +371,21 @@
         $("cons-durata"),
         h?.durata ?? (h?.stato === "Interrotta" ? "non disponibile" : "In caricamento"),
       );
-      $("cons-durata").className = "forte";
+      $("cons-durata").className = "";
       $("cons-avvisi").replaceChildren();
 
-      renderZoom();
       zoomError("");
 
       for (const id of ["stato", "fascia", "fuso"]) text($(`cons-info-${id}`), "In caricamento");
       text($("cons-info-cartella"), h?.nome ?? "In caricamento");
+      $("cons-info-fine-box").hidden = true;
       $("cons-mostra-sessione").hidden = true;
 
       $("cons-battito-medio").className = "soft";
       text($("cons-battito-medio"), "In caricamento");
       $("cons-interruzioni").className = "soft";
       text($("cons-interruzioni"), "In caricamento");
-      $("cons-in-totale-box").hidden = true;
+      text($("cons-in-totale"), "");
 
       renderAnnotate();
       renderCharts();
@@ -393,7 +396,7 @@
     text($("cons-titolo"), window.vista.sessionTitle(d));
 
     const durMissing = d.durata === null;
-    $("cons-durata").className = durMissing ? "soft" : "big";
+    $("cons-durata").className = durMissing ? "soft" : "";
     text($("cons-durata"), d.durata ?? "non disponibile");
 
     // Solo ciò che è un problema: una sessione normale non mostra nessun pannello.
@@ -420,45 +423,43 @@
     text($("cons-info-fascia"), d.fascia);
     text($("cons-info-fuso"), d.fuso);
     text($("cons-info-cartella"), d.nome);
+    $("cons-info-fine-box").hidden = !d.fine_auto;
+    text($("cons-info-fine"), d.fine_auto ?? "");
     $("cons-mostra-sessione").hidden = false;
 
-    $("cons-battito-medio").className = d.battito_medio === null ? "soft" : "big";
+    $("cons-battito-medio").className = d.battito_medio === null ? "soft" : "";
     text(
       $("cons-battito-medio"),
       d.battito_medio === null ? "non disponibile" : `${d.battito_medio} bpm`,
     );
-    $("cons-interruzioni").className = d.interruzioni === null ? "soft" : "big";
+    $("cons-interruzioni").className = d.interruzioni === null ? "soft" : "";
     text(
       $("cons-interruzioni"),
       d.interruzioni === null ? "non disponibile" : String(d.interruzioni),
     );
-    $("cons-in-totale-box").hidden = d.in_totale === null;
-    text($("cons-in-totale"), d.in_totale ?? "");
+    text($("cons-in-totale"), d.in_totale === null ? "" : `${d.in_totale} in totale`);
 
     renderAnnotate();
-    renderZoom();
     if (!sessionState.chart) zoomError("");
     renderCharts();
   }
 
-  // Il motivo per cui non si annota, e "Annota alle" sul punto fissato.
+  // Il motivo per cui non si annota, e il navigatore con "Annota".
   function renderAnnotate() {
-    const state = loaded();
-    const blocked = state?.detail.non_annotabile ?? "";
+    const blocked = loaded()?.detail.non_annotabile ?? "";
     hide($("cons-annota-bloccata"), !blocked);
     text($("cons-annota-bloccata"), blocked);
-    const point = state?.point ?? null;
-    const at = $("cons-annota-alle");
+    const at = $("cons-annota");
     const focused = document.activeElement === at;
-    hide(at, point === null || Boolean(blocked) || window.areaAnnotazioni.isOpen());
-    if (point !== null) text(at, `Annota alle ${clockTime(point)}`);
-    if (focused && at.hidden && !window.areaAnnotazioni.isOpen()) chartCanvas("battito").parentElement.focus({ preventScroll: true });
+    renderNavigator();
+    if (focused && at.disabled) chartCanvas("battito").parentElement.focus({ preventScroll: true });
   }
 
-  // Il modulo si è aperto, chiuso o ha cambiato tratto.
+  // La finestrella si è aperta, chiusa o ha cambiato tratto.
   function formChanged() {
     renderAnnotate();
     cursor.refresh();
+    window.areaAnnotazioni.place();
   }
 
   // Un clic su una voce: il cursore va sull'evento e la durata resta quella.
@@ -502,7 +503,8 @@
         state.failed = false;
         state.view ??= window.vista.night(chart.da_ms, chart.a_ms);
         state.shown = view ?? state.view;
-        renderZoom();
+        // La miniatura è la prima risposta a notte intera.
+        if (all) state.overview = chart;
         renderCharts();
       } catch (err) {
         // Un'altra sessione si sta aprendo: se si torna a questa, si richiede.
@@ -514,7 +516,7 @@
           showError(err);
         } else {
           state.view = state.shown;
-          renderZoom();
+          renderNavigator();
           zoomError(String(err));
         }
       }
@@ -526,7 +528,7 @@
     const state = loaded();
     if (!state?.view || view === state.view) return;
     state.view = view;
-    renderZoom();
+    renderNavigator();
     loadChart();
   }
 
@@ -556,6 +558,9 @@
     if (e.key === "Escape") {
       if (point !== null) setPoint(null);
       else zoom(window.vista.whole);
+    } else if (e.key.toLowerCase() === "a" && !e.shiftKey) {
+      if (!annotatable()) return;
+      annotate();
     } else if (e.key === "Enter" && e.target.classList?.contains("chart")) {
       // Come il clic.
       if (!window.areaAnnotazioni.pick(center, null, view.stop)) setPoint(center);
@@ -584,12 +589,17 @@
     if (width && width !== drawnWidth) drawCharts();
     drawnWidth = width;
   }).observe($("cons-vista-grafici"));
-  // La colonna delle voci è alta quanto il riquadro del primo grafico e, scorrendo, sta a metà finestra.
-  const firstCard = $("cons-vista-grafici").firstElementChild;
-  new ResizeObserver(() => {
-    const height = firstCard.offsetHeight;
-    Object.assign($("cons-fianco").style, { height: `${height}px`, top: `max(var(--spazio-3), calc(50vh - ${height / 2}px))` });
-  }).observe(firstCard);
+  // Il menu di destra è alto quanto i primi due grafici, Battito e R-R (mai più della
+  // finestra). Con l'altezza avvenimenti.css lo centra sopra il navigatore; essendo
+  // `sticky` non esce dalla zona dei grafici.
+  const [first, second] = $("cons-vista-grafici").children;
+  const fit = new ResizeObserver(() => {
+    const height = `${second.offsetTop + second.offsetHeight - first.offsetTop}px`;
+    $("cons-fianco").style.height = height;
+    $("cons-fianco").style.setProperty("--avv-alto", height);
+  });
+  fit.observe(first);
+  fit.observe(second);
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", drawCharts);
 
   function render() {
@@ -666,6 +676,8 @@
   async function extractSession() {
     const detail = loaded()?.detail;
     if (!detail || extracting) return;
+    // La copia estratta è un'altra sessione: le rimozioni in attesa finiscono prima.
+    if (!(await flushRemovals())) return;
     clearError();
     const seq = openSeq;
     extracting = true;
@@ -701,8 +713,18 @@
   // `view` è la vista chiesta, `shown` quella disegnata; `point` il punto fissato.
   const freshState = (detail) => ({ loading: false, detail, chart: null, view: null, shown: null, point: null });
 
+  // Le rimozioni in attesa finiscono ora. Se una non riesce il comando non parte: si va in
+  // Consultazione, dove l'errore si legge anche sull'elenco.
+  async function flushRemovals() {
+    if (await window.avvenimenti.attese.subito()) return true;
+    showArea("consultazione");
+    showError(window.registro.removalFailure());
+    return false;
+  }
+
   // Con un'annotazione scritta a metà si chiede prima di lasciare la sessione.
-  const mayLeave = () => window.areaAnnotazioni.confirmLeave();
+  // Le rimozioni in attesa finiscono prima che la sessione cambi; se una fallisce si resta.
+  const mayLeave = async () => (await window.areaAnnotazioni.confirmLeave()) && flushRemovals();
 
   // Vince sempre l'ultimo comando: una risposta superata non cambia la schermata.
   async function openWith(hint, command, args) {
@@ -869,7 +891,6 @@
   }
   $("cons-mostra-cartella-elenco").addEventListener("click", () => reveal("reveal_sessions_folder"));
   $("cons-mostra-sessione").addEventListener("click", () => reveal("reveal_session"));
-  $("cons-annota-alle").addEventListener("click", () => window.areaAnnotazioni.open(loaded().point));
   for (const id of ["cons-hrv-valore", "cons-hrv-filtrati"]) {
     $(id).addEventListener("change", () => {
       hrvMetric = $("cons-hrv-valore").value;
@@ -889,26 +910,6 @@
     renderAverage(name);
   }
 
-  durations().forEach((button, i) => {
-    button.addEventListener("click", () =>
-      zoom((view) => window.vista.go(view, view.start, window.vista.SPANS[i])),
-    );
-  });
-  $("cons-prev").addEventListener("click", () => zoom((view) => window.vista.shift(view, -1)));
-  $("cons-next").addEventListener("click", () => zoom((view) => window.vista.shift(view, 1)));
-  $("cons-annulla-zoom").addEventListener("click", () => zoom(window.vista.undo));
-  // "Comandi" si chiude con un clic fuori o con Esc.
-  const menus = [...document.querySelectorAll(".comandi")];
-  const closeMenus = (keep) => menus.forEach((menu) => menu !== keep && (menu.open = false));
-  document.addEventListener("click", (e) => closeMenus(menus.find((menu) => menu.contains(e.target))));
-  // Prima di `onKey`: Esc chiude il menu e non tocca il punto né la vista.
-  document.addEventListener("keydown", (e) => {
-    const open = e.key === "Escape" && menus.find((menu) => menu.open);
-    if (!open) return;
-    e.preventDefault();
-    closeMenus();
-    open.querySelector("summary").focus();
-  });
   document.addEventListener("keydown", onKey);
 
   const { clock } = window.grafici;
@@ -916,12 +917,14 @@
     tick,
     notesChanged,
     formChanged,
+    locate: cursor.locate,
     drawCharts,
     goTo,
     fromZip,
     averages,
     showsRmssd: () => hrvMetric === "rmssd" && hrvFiltered,
     showError,
+    flushRemovals,
     clock,
   };
 })();

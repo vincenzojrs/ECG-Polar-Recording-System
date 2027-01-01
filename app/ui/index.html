@@ -4,6 +4,10 @@
   <meta charset="utf-8">
   <title>PolarPAP 2.0</title>
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="navigatore.css">
+  <link rel="stylesheet" href="annota.css">
+  <link rel="stylesheet" href="etichette.css">
+  <link rel="stylesheet" href="avvenimenti.css">
 </head>
 <body>
   <aside>
@@ -82,13 +86,14 @@
         </section>
 
         <section id="annotazione" class="card spento" aria-labelledby="titolo-annotazione">
-          <h2 id="titolo-annotazione">Annotazione</h2>
+          <h2 id="titolo-annotazione">Nota</h2>
           <p id="annotazione-spenta">Si attiva quando avvii la registrazione</p>
+          <p id="nota-rimasta" class="msg alert" role="alert" hidden></p>
           <div id="annotazione-attiva" hidden>
             <p class="soft">Fissa subito l'ora. Il nome lo scrivi dopo.</p>
             <button id="segna" type="button">Segna adesso</button>
             <p id="errore-annotazione" class="msg alert" role="alert" hidden></p>
-            <ul id="elenco-annotazioni" aria-label="Annotazioni" hidden></ul>
+            <ul id="elenco-annotazioni" aria-label="Note" hidden></ul>
           </div>
         </section>
       </div>
@@ -263,32 +268,31 @@
             <h1 id="cons-titolo" tabindex="-1"></h1>
             <div class="row">
               <span id="cons-esporta-motivo" class="soft" hidden></span>
+              <button id="cons-mostra-sessione" type="button" hidden>Mostra nella cartella</button>
               <button id="cons-esporta" type="button" class="main" aria-describedby="cons-esporta-motivo" disabled>Esporta</button>
             </div>
           </div>
           <dl class="testata-info">
             <div><dt>Stato</dt><dd id="cons-info-stato"></dd></div>
+            <div id="cons-info-fine-box" hidden><dt>Fine</dt><dd id="cons-info-fine"></dd></div>
             <div><dt>Fascia</dt><dd id="cons-info-fascia"></dd></div>
             <div><dt>Fuso orario</dt><dd id="cons-info-fuso"></dd></div>
-            <div><dt>Cartella</dt><dd id="cons-info-cartella" class="path"></dd><dd><button id="cons-mostra-sessione" type="button" hidden>Mostra nella cartella</button></dd></div>
+            <div><dt>Cartella</dt><dd id="cons-info-cartella" class="path"></dd></div>
           </dl>
           <p id="cons-annota-bloccata" class="soft" hidden></p>
         </div>
 
         <div id="cons-avvisi" role="status"></div>
 
-        <div class="box-sintetici">
-          <div class="card box"><dl><dt>Durata</dt><dd id="cons-durata"></dd></dl></div>
-          <div class="card box"><dl><dt>Battito medio</dt><dd id="cons-battito-medio"></dd></dl></div>
-          <div class="card box valori">
-            <dl><dt>Interruzioni</dt><dd id="cons-interruzioni"></dd></dl>
-            <dl id="cons-in-totale-box" hidden><dt>In totale</dt><dd id="cons-in-totale" class="forte"></dd></dl>
-          </div>
-        </div>
+        <dl class="box-sintetici">
+          <div class="box"><dt>Durata</dt><dd id="cons-durata"></dd></div>
+          <div class="box"><dt>Battito medio</dt><dd id="cons-battito-medio"></dd></div>
+          <div class="box"><dt>Interruzioni</dt><dd><span id="cons-interruzioni"></span> <small id="cons-in-totale"></small></dd></div>
+        </dl>
 
         <details id="cons-shift" class="card strumento" hidden>
           <summary>
-            <h2 id="sh-titolo">Shift</h2>
+            <h2 id="sh-titolo">Shift temporale</h2>
             <span id="sh-sommario" class="soft"></span>
             <svg class="freccia" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 7 9 11.5 13.5 7"></path></svg>
           </summary>
@@ -320,35 +324,10 @@
           </div>
         </details>
 
-        <section class="zoom" aria-label="Zoom dei grafici">
-          <div class="zoom-riga">
-            <div id="cons-zoom-comandi" class="zoom-comandi" hidden>
-              <span id="cons-intervallo-mostrato"></span>
-              <button id="cons-prev" type="button" aria-label="Indietro nel tempo">Indietro</button>
-              <button id="cons-next" type="button" aria-label="Avanti nel tempo">Avanti</button>
-              <button id="cons-annulla-zoom" type="button">Annulla zoom</button>
-            </div>
-            <div class="row zoom-scelte">
-              <div id="cons-durate" class="selettore" role="group" aria-label="Durata">
-                <button type="button" aria-pressed="false" disabled>Notte intera</button>
-                <button type="button" aria-pressed="false" disabled>1 ora</button>
-                <button type="button" aria-pressed="false" disabled>10 min</button>
-                <button type="button" aria-pressed="false" disabled>5 min</button>
-                <button type="button" aria-pressed="false" disabled>2 min</button>
-                <button type="button" aria-pressed="false" disabled>30 s</button>
-                <button type="button" aria-pressed="false" disabled>10 s</button>
-              </div>
-              <details class="comandi">
-                <summary>Comandi</summary>
-                <div class="card">
-                  <p>Trascina su un grafico per ingrandire, con Maiusc per spostarti. Un clic fissa il punto. "Annota alle", in basso, o il doppio clic aprono l'annotazione: con l'annotazione aperta, trascinare e cliccare ne scelgono gli orari. Da tastiera: frecce per spostarti, Invio sul grafico fissa il punto al centro, Maiusc e frecce lo spostano. Esc libera il punto, poi torna alla notte intera. Un clic su una voce porta lì il cursore senza cambiare la durata; nella colonna, frecce su e giù per scorrerle.</p>
-                </div>
-              </details>
-            </div>
-          </div>
-          <p id="cons-errore-zoom" class="msg alert" role="alert" hidden></p>
-          <p id="cons-punto" class="solo-lettori" role="status"></p>
-        </section>
+        <p id="cons-errore-zoom" class="msg alert" role="alert" hidden></p>
+        <p id="cons-punto" class="solo-lettori" role="status"></p>
+
+        <div id="avv-legenda-riga" class="avv-legenda--riga"></div>
 
         <div class="grafici-fianco">
           <div id="cons-vista-grafici">
@@ -438,17 +417,13 @@
             </section>
           </div>
 
-          <section id="cons-fianco" class="card colonna-voci" aria-labelledby="fianco-titolo">
-            <h2 id="fianco-titolo" tabindex="-1">Voci</h2>
-            <p id="fianco-errore" class="msg alert" role="alert" hidden></p>
-            <p id="fianco-vuoto" class="soft" hidden></p>
-            <ul id="fianco-voci" aria-labelledby="fianco-titolo"></ul>
+          <section id="cons-fianco" aria-labelledby="colonna-titolo">
           </section>
         </div>
 
         <details id="cons-voci" class="card strumento">
           <summary>
-            <h2 id="voci-titolo">Eventi, annotazioni e anomalie</h2>
+            <h2 id="voci-titolo">Avvenimenti della notte</h2>
             <span id="voci-sommario" class="soft"></span>
             <svg class="freccia" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 7 9 11.5 13.5 7"></path></svg>
           </summary>
@@ -458,10 +433,11 @@
             <p id="voci-incompleta" class="msg warn" role="status" hidden></p>
             <div id="voci-filtri" class="selettore" role="group" aria-label="Voci mostrate">
               <button type="button" data-filtro="all" aria-pressed="true">Tutto <span></span></button>
-              <button type="button" data-filtro="evento" aria-pressed="false">Eventi <span></span></button>
-              <button type="button" data-filtro="annotazione" aria-pressed="false">Annotazioni <span></span></button>
-              <button type="button" data-filtro="anomalia" aria-pressed="false">Anomalie <span></span></button>
-              <button type="button" data-filtro="scartata" aria-pressed="false">Scartate <span></span></button>
+              <button type="button" data-filtro="rilevati" aria-pressed="false">Rilevati <span></span></button>
+              <button type="button" data-filtro="tuoi" aria-pressed="false">Tuoi <span></span></button>
+              <button type="button" data-filtro="sospetto" aria-pressed="false">Sospetto <span></span></button>
+              <button type="button" data-filtro="assente" aria-pressed="false">Assente <span></span></button>
+              <button type="button" data-filtro="eliminati" aria-pressed="false">Eliminati <span></span></button>
             </div>
             <p id="voci-vuoto" class="soft" hidden></p>
             <div id="voci-box" class="table-wrap" hidden>
@@ -472,7 +448,6 @@
                     <th scope="col">Fine</th>
                     <th scope="col">Voce</th>
                     <th scope="col">Dettaglio</th>
-                    <th scope="col">Origine</th>
                     <th scope="col">Azioni</th>
                   </tr>
                 </thead>
@@ -486,7 +461,7 @@
               <li>HRV - RMSSD (candidati): almeno il 50% della mediana della finestra di 5 minuti e di fino a 6 per lato, circa 1 ora.</li>
             </ul>
             <p class="soft">La mediana non attraversa interruzioni, cambi di collegamento e dati non validi. Servono almeno 10 valori (3 finestre per HRV). Battito e R-R fuori soglia a non più di 30 secondi l'uno dall'altro sono una sola proposta. Valori di partenza, non validati.</p>
-            <p class="soft">Sopra i grafici, barretta blu vuota: da decidere; piena: confermata a mano. Le scartate non ricompaiono. HRV: battiti NN non verificati. Non per diagnosi.</p>
+            <p class="soft">Sopra i grafici, una barretta blu per ogni anomalia. Quelle non eliminate entrano nell'esportazione come confermate; per correggerne una, eliminala e crea una nota. HRV: battiti NN non verificati. Non per diagnosi.</p>
           </div>
         </details>
 
@@ -518,32 +493,11 @@
           </div>
         </details>
 
+        <div id="cons-finestrella"></div>
+
         <div class="barra-nota">
-          <button id="cons-annota-alle" type="button" class="contesto" hidden></button>
           <p id="ann-esito" class="chip-esito" role="status"></p>
-          <form id="ann-form" class="card modulo-nota" aria-labelledby="ann-titolo-modulo" novalidate hidden>
-            <h2 id="ann-titolo-modulo">Nuova annotazione</h2>
-            <div class="modulo-campi">
-              <label>Inizio <input id="ann-inizio" type="text" autocomplete="off" placeholder="hh:mm:ss"></label>
-              <label>Fine (facoltativa) <input id="ann-fine" type="text" autocomplete="off" placeholder="hh:mm:ss"></label>
-              <label>Tipo
-                <select id="ann-tipo">
-                  <option value="awakening">Risveglio</option>
-                  <option value="movement">Movimento</option>
-                  <option value="manual">Nota</option>
-                </select>
-              </label>
-              <label class="larga">Nota (facoltativa) <input id="ann-nota" type="text" autocomplete="off"></label>
-              <div class="row">
-                <button id="ann-salva" type="submit" class="main">Salva</button>
-                <button id="ann-annulla" type="button">Annulla</button>
-              </div>
-            </div>
-            <div id="ann-errore" class="msg alert" role="alert" hidden>
-              <strong id="ann-errore-titolo">Annotazione non salvata</strong>
-              <p id="ann-errore-testo"></p>
-            </div>
-          </form>
+          <div id="cons-navigatore"></div>
         </div>
       </div>
     </section>
@@ -572,11 +526,15 @@
     <p id="zip-testo"></p>
     <div id="zip-scelte" class="scelte-esporta">
       <div class="scelta-esporta"><span></span><span><strong>Segnali originali</strong><span id="zip-segnali" class="soft"></span></span></div>
-      <label class="scelta-esporta"><input id="zip-note" type="checkbox" aria-describedby="zip-note-testo"><span><strong>Annotazioni e anomalie</strong><span id="zip-note-testo" class="soft"></span></span></label>
+      <label class="scelta-esporta"><input id="zip-note" type="checkbox" aria-describedby="zip-note-testo"><span><strong>Note e anomalie</strong><span id="zip-note-testo" class="soft"></span></span></label>
       <label class="scelta-esporta"><input id="zip-medie" type="checkbox" aria-describedby="zip-medie-testo"><span><strong>Medie mobili</strong><span id="zip-medie-testo" class="soft"></span></span></label>
     </div>
     <dl id="zip-orari-box"><dt>Orari</dt><dd id="zip-orari"></dd></dl>
     <p id="zip-filtro" hidden></p>
+    <div id="zip-destinazione" class="destinazione">
+      <dl><dt>Salva in</dt><dd id="zip-cartella" class="path"></dd></dl>
+      <button id="zip-cambia" type="button">Cambia...</button>
+    </div>
     <div id="zip-avanzamento" class="avanzamento">
       <progress id="zip-progresso" max="100" aria-label="Avanzamento dell'esportazione"></progress>
       <output id="zip-percentuale"></output>
@@ -589,15 +547,19 @@
     </div>
   </dialog>
   <dialog id="finestra-modulo" aria-labelledby="titolo-finestra-modulo">
-    <h2 id="titolo-finestra-modulo">Annotazione non salvata</h2>
-    <p>Ciò che hai scritto nel modulo andrà perso.</p>
+    <h2 id="titolo-finestra-modulo">Nota non salvata</h2>
+    <p>Ciò che hai scritto nella nota andrà perso.</p>
     <form method="dialog" class="row">
       <button value="" autofocus>Continua a scrivere</button>
       <button value="scarta">Scarta il testo</button>
     </form>
   </dialog>
   <script src="vista.js"></script>
+  <script src="etichette.js"></script>
+  <script src="avvenimenti.js"></script>
   <script src="grafici.js"></script>
+  <script src="navigatore.js"></script>
+  <script src="annota.js"></script>
   <script src="consultazione.js"></script>
   <script src="registro.js"></script>
   <script src="annotazioni.js"></script>

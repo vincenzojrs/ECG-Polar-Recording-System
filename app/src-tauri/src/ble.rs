@@ -20,7 +20,7 @@ use polarpap::signal::{EcgFrame, HrPacket};
 use polarpap::system::{wall_ns, Clock};
 use serde::Serialize;
 use std::collections::VecDeque;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 use tauri::async_runtime::{channel, spawn, Receiver, Sender};
@@ -518,6 +518,15 @@ impl App {
 
     pub fn pick(&self, folder: PathBuf) {
         self.lock().picked = Some(folder);
+    }
+
+    /// Ricorda dove andrà il pacchetto di Esporta.
+    pub fn save_export_folder(&self, folder: &Path) -> Result<(), String> {
+        match &self.lock().config_dir {
+            Some(config_dir) => folder::save_export(config_dir, folder)
+                .map_err(|_| "Non riesco a ricordare la cartella scelta.".into()),
+            None => Ok(()),
+        }
     }
 
     /// Conferma la cartella scelta nella finestra di sistema.

@@ -2,7 +2,7 @@
 
 use crate::anomalies::{find, Signal};
 use crate::event_text;
-use crate::night::{Bucket, EventRow, Night, Note, Point};
+use crate::night::{Bucket, EventRow, Lost, Night, Note, Point};
 use crate::sessions::{State, Summary};
 use crate::source::Source;
 use jiff::civil::Time;
@@ -126,6 +126,16 @@ fn ticks(zone: &TimeZone, from: i64, to: i64) -> Vec<Tacca> {
     ticks
 }
 
+/// Le quattro famiglie degli avvenimenti, uguali in EMGPAP.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Famiglia {
+    Rilevati,
+    Tuoi,
+    Sospetto,
+    Assente,
+}
+
 #[derive(Serialize)]
 pub struct Segno {
     /// "interruzione", "non_valido", "annotazione" o "non_disponibile".
@@ -135,6 +145,9 @@ pub struct Segno {
     pub da_ms: i64,
     pub a_ms: Option<i64>,
     pub testo: String,
+    pub famiglia: Famiglia,
+    /// Perché manca o è sospetto, se si sa: si legge passando sopra.
+    pub motivo: Option<String>,
 }
 
 /// Inizio e fine della notte; la fine di una sessione interrotta è l'ultimo dato.
@@ -319,6 +332,8 @@ pub struct Detail {
     pub data: String,
     pub inizio: String,
     pub fine: String,
+    /// Il campo "Fine" della testata, solo dopo uno stop automatico.
+    pub fine_auto: Option<String>,
     pub fuso: String,
     pub stato: String,
     pub titolo: String,
@@ -483,14 +498,10 @@ fn states(night: &Night, unreadable: &BTreeSet<&str>) -> Vec<Avviso> {
         add("Chiusa per errore di scrittura", "La registrazione si è fermata per un errore di scrittura. Si consultano i dati scritti.".into());
     }
     if summary.state == State::Interrupted {
-        add("Sessione interrotta", "La registrazione non è stata chiusa. Si consultano i dati scritti fino all'interruzione; il resto non esiste. Lo Shift non è disponibile.".into());
+        add("Sessione interrotta", "La registrazione non è stata chiusa. Si consultano i dati scritti fino all'interruzione; il resto non esiste. Lo Shift temporale non è disponibile.".into());
     }
     if !unreadable.is_empty() {
         add("File illeggibile", unreadable_text(night, unreadable));
-    }
-    if let Some(ns) = summary.auto_stop_ns {
-        let at = hms(&summary.zone, ns);
-        add("Perché è finita", format!("Stop automatico alle {at} dopo 15 minuti continui di dati non validi. Il rumore registrato resta nei file."));
     }
     let count = summary.interruptions.count;
     if count > 0 && events_lost(night) {
@@ -557,7 +568,7 @@ pub(crate) fn not_annotatable(night: &Night) -> Option<&'static str> {
     if !matches!(night.summary.source, Source::Folder(_)) {
         Some("Per annotare estrai prima l'archivio.")
     } else if night.summary.state == State::Interrupted {
-        Some("Annotazioni non disponibili per una sessione interrotta.")
+        Some("Note non disponibili per una sessione interrotta.")
     } else if notes_illegible(night) {
         Some("annotations.csv non si può leggere: non lo sovrascrivo.")
     } else {
@@ -735,6 +746,8 @@ pub(crate) fn anomalies(night: &Night, error: Option<String>) -> Anomalie {
     // Ciò che è scritto resta in tabella anche se la regola non lo propone più.
     for note in confirmed {
         if let Some(signal) = Signal::from_kind(&note.kind) {
+            // Uno scarto fermato a metà: la confermata è ancora scritta e vale lei.
+            discarded.retain(|&d| d != (signal, note.start_ns));
             let mut found = written(signal, note.start_ns, note);
             found.stato = "Confermata a mano";
             proposte.push(found);
@@ -896,7 +909,7 @@ pub fn detail(night: &Night) -> Detail {
         altri: states.collect(),
         ultimo_dato: interrupted.then(|| {
             format!(
-                "Ultimo dato scritto: {}. Nessuna curva, evento o annotazione dopo.",
+                "Ultimo dato scritto: {}. Nessuna curva, evento o nota dopo.",
                 hms(zone, end)
             )
         }),
@@ -919,6 +932,12 @@ pub fn detail(night: &Night) -> Detail {
         data: zoned(zone, start).strftime("%d/%m/%Y").to_string(),
         inizio: hms(zone, start),
         fine: hms(zone, end),
+        fine_auto: summary.auto_stop_ns.map(|ns| {
+            format!(
+                "Stop automatico alle {} - 15 min di dati non validi",
+                hms(zone, ns)
+            )
+        }),
         // Il fuso ricavato dallo scarto non ha un nome.
         fuso: name.unwrap_or_else(|| format!("UTC{}", zoned(zone, start).strftime("%:z"))),
     }
@@ -1375,7 +1394,12 @@ fn windows(night: &Night, grid: &Grid, screened: bool, gaps: &[Span]) -> Vec<Fin
 /// Ciò che tocca l'intervallo disegnato.
 fn marks(night: &Night, grid: &Grid) -> Vec<Segno> {
     let mut marks = Vec::new();
-    let mut add = |tipo, grafico, from: i64, to: Option<i64>, testo: String| {
+    let add = |marks: &mut Vec<Segno>,
+               (tipo, famiglia): (&'static str, Famiglia),
+               grafico,
+               (from, to): (i64, Option<i64>),
+               testo: String,
+               motivo: Option<String>| {
         if from <= grid.to && to.unwrap_or(from) >= grid.from {
             marks.push(Segno {
                 tipo,
@@ -1383,25 +1407,30 @@ fn marks(night: &Night, grid: &Grid) -> Vec<Segno> {
                 da_ms: from / 1_000_000,
                 a_ms: to.map(|ns| ns / 1_000_000),
                 testo,
+                famiglia,
+                motivo,
             });
         }
     };
     for s in interruptions(night) {
         add(
-            "interruzione",
+            &mut marks,
+            ("interruzione", Famiglia::Assente),
             None,
-            s.open.ns,
-            s.end,
+            (s.open.ns, s.end),
             "Interruzione".into(),
+            event_text::reason(&s.open.detail),
         );
     }
     for s in spans(night, "invalid_data_start", "invalid_data_end") {
+        let why = Some(invalid_reason(s.open).to_string()).filter(|why| !why.is_empty());
         add(
-            "non_valido",
+            &mut marks,
+            ("non_valido", Famiglia::Sospetto),
             None,
-            s.open.ns,
-            s.end,
+            (s.open.ns, s.end),
             "Dati non validi".into(),
+            why,
         );
     }
     for n in &night.annotations {
@@ -1411,22 +1440,61 @@ fn marks(night: &Night, grid: &Grid) -> Vec<Segno> {
         } else {
             n.text.clone()
         };
-        add("annotazione", None, n.start_ns, n.end_ns, text);
+        let family = if n.kind == "noise" {
+            Famiglia::Sospetto
+        } else if confirmed_anomaly(n) {
+            Famiglia::Rilevati
+        } else {
+            Famiglia::Tuoi
+        };
+        // Il rumore scritto è lo stesso tratto dei dati non validi degli eventi.
+        if n.kind == "noise" {
+            let (from, to) = (n.start_ns / 1_000_000, n.end_ns.unwrap_or(n.start_ns));
+            let same = marks.iter_mut().find(|m| {
+                m.motivo.as_deref() == Some("Rumore")
+                    && m.da_ms <= to / 1_000_000
+                    && m.a_ms.unwrap_or(m.da_ms) >= from
+            });
+            if let Some(mark) = same {
+                (mark.testo, mark.motivo) = (text, None);
+                continue;
+            }
+        }
+        add(
+            &mut marks,
+            ("annotazione", family),
+            None,
+            (n.start_ns, n.end_ns),
+            text,
+            None,
+        );
     }
+    for (from, to, lost) in lost_tracts(night) {
+        let text = format!("Non disponibile: {}", lost.file);
+        add(
+            &mut marks,
+            ("non_disponibile", Famiglia::Assente),
+            Some(lost.chart),
+            (from, Some(to)),
+            text,
+            None,
+        );
+    }
+    marks
+}
+
+/// I tratti dei file che non si leggono.
+pub(crate) fn lost_tracts(night: &Night) -> impl Iterator<Item = (i64, i64, &Lost)> {
     // I file cambiano ogni ora dall'inizio della sessione.
     const HOUR: i64 = 3_600 * SECOND;
     let (start, night_end) = (night.summary.start_ns.unwrap_or(0), bounds(night).1);
-    for lost in &night.lost {
+    night.lost.iter().filter_map(move |lost| {
         let before = i64::try_from(lost.hour).map_or(i64::MAX, |h| h.saturating_mul(HOUR));
         let hour = start.saturating_add(before);
         let from = lost.kept_ns.map_or(hour, |kept| kept.max(hour));
         let to = hour.saturating_add(HOUR).min(night_end);
-        if from < to {
-            let text = format!("Non disponibile: {}", lost.file);
-            add("non_disponibile", Some(lost.chart), from, Some(to), text);
-        }
-    }
-    marks
+        (from < to).then_some((from, to, lost))
+    })
 }
 
 /// Il nome a video di un tipo di annotazione.

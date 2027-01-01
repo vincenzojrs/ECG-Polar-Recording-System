@@ -148,7 +148,7 @@ const EVENTS = {
   invalid_data_start: "Dati non validi",
   invalid_data_end: "Segnale di nuovo valido",
   write_error: "Errore di scrittura",
-  annotation: "Annotazione",
+  annotation: "Nota",
 };
 
 let shown = "";
@@ -213,7 +213,7 @@ function holdStop() {
     noteError(input.dataset.error, input);
   }
   if (fresh.length) throw "";
-  failed = unsaved.map(({ input }) => `Nome non salvato per l'annotazione delle ${input.dataset.at}: "${input.value}".`).join(" ");
+  failed = unsaved.map(({ input }) => `Nome non salvato per la nota delle ${input.dataset.at}: "${input.value}".`).join(" ");
 }
 
 function button(label, onClick) {
@@ -227,49 +227,104 @@ function button(label, onClick) {
 // Una riga per annotazione, creata una volta sola: gli aggiornamenti non
 // toccano il campo in cui si scrive.
 const rows = new Map();
+// Solo quelle della registrazione: le rimozioni di Consultazione non fermano i suoi comandi.
+const attese = window.avvenimenti.rimozioni();
+let removalFailed = "";
+const failedNow = []; // le note non eliminate quando un comando ha fatto partire le attese
+attese.ascolta(() => rows.forEach(({ paint }) => paint()));
 function noteRow({ id, ora_ms }) {
   const row = document.createElement("li");
   const at = time(ora_ms);
   const input = document.createElement("input");
-  input.setAttribute("aria-label", `Nome dell'annotazione delle ${at}`);
+  input.setAttribute("aria-label", `Nome della nota delle ${at}`);
   input.placeholder = "Nome";
   input.autocomplete = "off";
   input.dataset.saved = "";
   input.dataset.at = at;
   input.addEventListener("blur", () => saveName(input, id));
   input.addEventListener("keydown", (e) => e.key === "Enter" && saveName(input, id));
+  // Chi scrive il nome vuole la nota: la sua rimozione in attesa si annulla.
+  const key = `reg:${id}`;
+  input.addEventListener("input", () => attese.ripristina(key));
 
-  const ask = (asking) => {
-    remove.hidden = asking;
-    confirm.hidden = cancel.hidden = !asking;
-    (asking ? confirm : remove).focus();
-  };
-  const remove = button("Elimina", () => ask(true));
-  remove.setAttribute("aria-label", `Elimina l'annotazione delle ${at}`);
-  const cancel = button("Annulla", () => ask(false));
-  const confirm = button("Conferma eliminazione", async (e) => {
-    // Il secondo clic di un doppio clic su "Elimina" non conferma.
-    if (e.detail > 1) return;
-    try {
-      await invoke("remove_annotation", { id });
-    } catch (error) {
-      return noteError(String(error));
-    }
+  // Senza domande: la riga resta barrata 5 secondi, poi la nota va via.
+  const drop = () => {
     const next = row.nextElementSibling ?? row.previousElementSibling;
+    const held = row.contains(document.activeElement);
     rows.delete(id);
     row.remove();
     noteError("");
-    (next?.querySelector("input") ?? $("segna")).focus();
+    // L'avviso fisso resta finché rimane nel file almeno una delle sue note.
+    if (keptNotes.delete(id) && !keptNotes.size) $("nota-rimasta").hidden = true;
+    if (held) (next?.querySelector("input") ?? $("segna")).focus();
+  };
+  const remove = button("Elimina", (e) => {
+    // Il secondo clic di un doppio clic non conta.
+    if (e.detail > 1) return;
+    noteError("");
+    attese.avvia(key, async () => {
+      await saving;
+      try {
+        await invoke("remove_annotation", { id });
+      } catch (error) {
+        // Il motore: la registrazione è già chiusa e la nota resta nel file. Non è un'attesa
+        // fallita, che fermerebbe il prossimo "Avvia".
+        if (!String(error).startsWith("Si annota solo durante la registrazione")) throw error;
+        noteKept(CLOSED_FIRST, id);
+        return;
+      }
+      drop();
+    }, (error) => {
+      failedNow.push(id);
+      noteError((removalFailed = window.registro.notRemoved(error)));
+    });
+    undo?.focus();
   });
-  confirm.hidden = cancel.hidden = true;
+  remove.setAttribute("aria-label", `Elimina la nota delle ${at}`);
 
-  row.append(at, input, remove, confirm, cancel);
-  rows.set(id, { row, input });
+  let undo = null;
+  const paint = () => {
+    const waiting = attese.trascorso(key);
+    const held = undo !== null && undo === document.activeElement;
+    undo?.remove();
+    undo = null;
+    remove.hidden = waiting !== null;
+    if (waiting !== null) {
+      undo = window.avvenimenti.ripristino(waiting, `Ripristina la nota delle ${at}`, () => {
+        if (attese.ripristina(key)) remove.focus();
+      });
+      row.append(undo);
+    }
+    if (held) (undo ?? remove).focus();
+  };
+
+  row.append(at, input, remove);
+  rows.set(id, { row, input, paint });
   // La più recente in alto, vicino a "Segna adesso".
   $("elenco-annotazioni").prepend(row);
 }
 
+// L'avviso fisso di una nota rimasta nel file, visibile anche a registrazione chiusa.
+const CLOSED_FIRST = "La nota non è stata eliminata: la registrazione si è chiusa prima";
+const keptNotes = new Set(); // quelle di cui parla l'avviso
+function noteKept(message, ...ids) {
+  for (const id of ids) keptNotes.add(id);
+  text($("nota-rimasta"), message);
+  $("nota-rimasta").hidden = false;
+}
+
+let recordedBefore = false;
 function annotations(r) {
+  // L'avviso di una nota rimasta vale fino alla registrazione successiva.
+  if (r.attiva && !recordedBefore) {
+    $("nota-rimasta").hidden = true;
+    keptNotes.clear();
+  }
+  recordedBefore = r.attiva;
+  // A registrazione chiusa nessuna rimozione può più riuscire: le attese si chiudono qui.
+  if (!r.attiva) {
+    for (const id of rows.keys()) if (attese.ripristina(`reg:${id}`)) noteKept(CLOSED_FIRST, id);
+  }
   $("annotazione").classList.toggle("spento", !r.attiva);
   $("annotazione-spenta").hidden = r.attiva;
   $("annotazione-attiva").hidden = !r.attiva;
@@ -416,7 +471,8 @@ function render(view) {
   value("batteria", view.batteria, " %");
   draw(view.ecg);
   // Consultazione mostra anche gli errori scritti solo in questa pagina.
-  window.consultazione.tick(view, [$("errore-annotazione").textContent, failed].filter(Boolean).join(" "));
+  const noted = $("errore-annotazione").textContent;
+  window.consultazione.tick(view, [failed.includes(noted) ? "" : noted, failed].filter(Boolean).join(" "));
 }
 
 // Una risposta superata da una richiesta successiva si scarta: toglierebbe la riga
@@ -443,6 +499,15 @@ function command(button, name, args, next) {
       failed = "";
       try {
         await saving;
+        // Le note in attesa di essere rimosse vanno via ora: dopo, la sessione può essere
+        // finita o un'altra. Se una non riesce il comando non parte, tranne "Ferma": non poter
+        // fermare è il danno peggiore. Si ferma, e la nota resta nel file con il suo avviso.
+        failedNow.length = 0;
+        if (!(await attese.subito())) {
+          if (name !== "stop_recording") throw `Il comando "${$(button).textContent}" non è partito. ${removalFailed}`;
+          noteError("");
+          noteKept(removalFailed, ...failedNow);
+        }
         if (typeof name === "function") await name();
         else await invoke(name, args?.());
       } catch (error) {

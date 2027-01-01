@@ -23,7 +23,7 @@ h2 { font-size: 16px; line-height: 20px; font-weight: 600; margin: 0 0 var(--spa
 h3 { font-size: 14px; line-height: 20px; font-weight: 600; margin: 0; }
 p { margin: var(--spazio-1) 0; }
 dl, dd { margin: 0; }
-dt { color: var(--testo-secondario); font-size: 12px; }
+dt { color: var(--testo-secondario); font-size: 13px; }
 button, select, input { min-height: var(--spazio-8); font: inherit; color: var(--testo); background: var(--superficie); border: 1px solid var(--bordo-comando); border-radius: var(--raggio-pillola); padding: 0 var(--spazio-4); }
 button { cursor: pointer; }
 button:hover { background: var(--superficie-quieta); }
@@ -59,6 +59,10 @@ button:disabled, select:disabled, input:disabled, fieldset:disabled select, fiel
 #scarto { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--spazio-2); }
 #scarto label { display: flex; flex-direction: column; gap: var(--spazio-1); }
 #scarto select, #scarto input { width: 100%; margin: 0; }
+/* Shift temporale: i quattro campi in orizzontale con l'etichetta sopra, come in EMGPAP. */
+.shift-campi { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--spazio-2); width: 100%; }
+.shift-campi label { display: flex; flex-direction: column; gap: var(--spazio-1); min-width: 0; font-size: 12px; color: var(--testo-secondario); }
+.shift-campi select, .shift-campi input { width: 100%; min-width: 0; margin: 0; font-size: 14px; }
 /* Pannello principale e annotazione: affiancati se c'è spazio, come nel wireframe. */
 .testa { display: flex; flex-wrap: wrap; gap: var(--spazio-4); margin-bottom: var(--spazio-4); }
 .testa > * { margin: 0; min-width: 0; }
@@ -72,11 +76,13 @@ button:disabled, select:disabled, input:disabled, fieldset:disabled select, fiel
 #elenco-annotazioni { list-style: none; margin: var(--spazio-3) 0 0; padding: var(--spazio-1); max-height: 280px; overflow-y: auto; }
 #elenco-annotazioni li { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--spazio-2); padding: var(--spazio-2) 0; border-top: 1px solid var(--filetto); font-variant-numeric: tabular-nums; }
 #elenco-annotazioni input { flex: 1 1 120px; min-width: 0; margin: 0; }
+#elenco-annotazioni li:has(.avv-ripristina) { text-decoration: line-through; color: var(--testo-secondario); }
+#elenco-annotazioni li:has(.avv-ripristina) input { text-decoration: line-through; color: var(--testo-secondario); }
 .due { display: grid; gap: var(--spazio-4); grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr)); margin-bottom: var(--spazio-4); }
 .due > .card { margin: 0; min-width: 0; }
 .dati { display: flex; flex-wrap: wrap; gap: var(--spazio-3) var(--spazio-5); margin-bottom: var(--spazio-3); }
-.valori { display: flex; justify-content: space-between; gap: var(--spazio-4); }
-.valori dl + dl { text-align: right; }
+/* Una testata: etichetta sopra, valore sotto, l'eventuale dettaglio ancora sotto. */
+.valori dl + dl { margin-top: var(--spazio-2); }
 .forte, .dati dd { font-weight: 600; font-variant-numeric: tabular-nums; }
 .dati .big { font-size: 14px; line-height: 20px; letter-spacing: 0; }
 .titolo-grafico { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--spazio-1) var(--spazio-4); margin-bottom: var(--spazio-2); }
@@ -96,7 +102,7 @@ tbody td, tbody th[scope="row"] { font-weight: 400; }
 .tabella-hrv :is(th, td) { padding-left: var(--spazio-1); padding-right: var(--spazio-1); font-size: 12px; }
 .row { display: flex; flex-wrap: wrap; gap: var(--spazio-2) var(--spazio-4); align-items: center; }
 .big { font-size: 24px; line-height: 30px; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
-.soft { color: var(--testo-secondario); font-size: 12px; font-variant-numeric: tabular-nums; }
+.soft { color: var(--testo-secondario); font-size: 13px; font-variant-numeric: tabular-nums; }
 .chart { position: relative; }
 /* Il tracciato legge questi due colori: la curva da color, la griglia da border-color. */
 canvas { display: block; width: 100%; height: 180px; color: var(--dato-rosa); border: 0 solid var(--filetto); }
@@ -114,33 +120,22 @@ dialog dd { margin-bottom: var(--spazio-3); }
 .cons-header h1, .testata-notte h1 { margin-bottom: 0; }
 .testata-notte { margin: var(--spazio-3) 0 var(--spazio-4); }
 .testata-riga { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--spazio-3) var(--spazio-5); }
-.testata-info { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spazio-2) var(--spazio-5); margin-top: var(--spazio-3); font-size: 12px; }
-.testata-info > div { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--spazio-2); min-width: 0; }
-.testata-info button { font-size: 12px; }
+/* I comandi restano a destra anche quando vanno sotto il titolo. */
+.testata-riga > .row { margin-left: auto; justify-content: flex-end; }
+.testata-info { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--spazio-2) var(--spazio-5); margin-top: var(--spazio-3); font-size: 13px; }
+.testata-info > div { display: flex; flex-direction: column; align-items: flex-start; gap: var(--spazio-1); min-width: 0; }
 .testata-notte > p { margin: var(--spazio-2) 0 0; }
-/* "Comandi": il contenuto copre la pagina senza spostarla. */
-.comandi { position: relative; }
-.comandi > summary { display: flex; align-items: center; min-height: var(--spazio-8); padding: 0 var(--spazio-4); background: var(--superficie); border: 1px solid var(--bordo-comando); border-radius: var(--raggio-pillola); cursor: pointer; list-style: none; }
-.comandi > summary::-webkit-details-marker { display: none; }
-.comandi > summary:hover { background: var(--superficie-quieta); }
-.comandi > div { position: absolute; top: calc(100% + var(--spazio-1)); right: 0; z-index: 3; width: min(420px, 70vw); margin: 0; box-shadow: var(--ombra-finestra); }
 #cons-avvisi > * { margin: 0 0 var(--spazio-4); }
-.box-sintetici { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--spazio-4); margin-bottom: var(--spazio-4); }
-.box-sintetici > .box { margin: 0; }
+.box-sintetici { margin: 0 0 var(--spazio-4); }
 .vuoto { display: flex; flex-direction: column; align-items: flex-start; gap: var(--spazio-3); padding: var(--spazio-7) var(--spazio-6); }
 .vuoto h2 { font-size: 20px; line-height: 28px; margin: 0; }
 /* Trascinare sul grafico sceglie un intervallo: non deve scorrere né selezionare testo. */
 #cons-vista-grafici canvas { cursor: crosshair; touch-action: none; user-select: none; }
-.zoom { margin: 0 0 var(--spazio-4); }
 .selettore { display: inline-flex; flex-wrap: wrap; padding: 3px; border: 1px solid var(--filetto); border-radius: 26px; background: var(--superficie-quieta); }
 .selettore > button { min-height: var(--spazio-8); padding: 0 9px; border: 0; border-radius: var(--raggio-pillola); background: none; color: var(--testo); font-size: 12px; font-weight: 500; }
 .selettore > button:enabled:hover { background: var(--filetto); }
 .selettore > [aria-pressed="true"], .selettore > [aria-pressed="true"]:enabled:hover { background: var(--accento-tenue); color: var(--accento-forte); box-shadow: inset 0 0 0 1px var(--accento-contorno); }
 .selettore > button:disabled { background: none; color: var(--testo-secondario); }
-.zoom-riga, .zoom-comandi { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spazio-2) var(--spazio-3); margin: var(--spazio-3) 0 var(--spazio-2); font-variant-numeric: tabular-nums; }
-.zoom-comandi button { padding: 0 var(--spazio-3); }
-.zoom-riga > * { margin: 0; }
-.zoom-scelte { margin-left: auto; justify-content: flex-end; }
 /* Cursore, selezione ed etichette stanno sopra il canvas e non prendono il mouse. */
 .chart :is(.cursore, .ingrandisci, .bozza, .chip) { position: absolute; pointer-events: none; }
 .chart .cursore { border-left: 1px solid var(--testo); }
@@ -155,19 +150,18 @@ dialog dd { margin-bottom: var(--spazio-3); }
 #cons-hrv-nota { margin-top: var(--spazio-2); }
 /* Alla larghezza minima la tabella HRV, di otto colonne, sta nel riquadro senza scorrere. */
 @media (max-width: 1000px) {
-  #cons-hrv-scheda .strumento-corpo { padding-left: var(--spazio-3); padding-right: var(--spazio-3); }
   .tabella-hrv :is(th, td) { padding-left: 3px; padding-right: 3px; font-size: 12px; }
 }
 
 /* L'avviso di ciò che succede in Registrazione sta sopra le altre aree. */
 main:has(> #area-registrazione:not([hidden])) > .avviso-reg { display: none; }
 
-/* L'originale sottile e grigio sotto la media, scura e spessa. */
+/* L'originale sottile e grigio sotto la media, blu e spessa. */
 .legenda { display: flex; flex-wrap: wrap; gap: var(--spazio-2) var(--spazio-5); }
 .legenda > span { display: flex; align-items: center; gap: var(--spazio-2); }
 .tratto { width: 24px; }
 .tratto.originale { border-top: 1px solid var(--accento-medio); }
-.tratto.media { border-top: 3px solid var(--testo); }
+.tratto.media { border-top: 3px solid var(--accento); }
 
 /* Consultazione: ogni segnale ha la sua media mobile, accanto al grafico. */
 .segnale-testa { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--spazio-4); margin-bottom: var(--spazio-2); }
@@ -216,41 +210,28 @@ button.ora { min-width: var(--spazio-8); padding: 0; border: 0; background: none
   #voci-filtri > button { padding: 0 9px; }
 }
 
-/* Le voci dell'intervallo a fianco dei grafici, da 1000 px in su: sotto c'è la tabella. */
-#cons-fianco { display: none; }
+/* Il menu di destra (avvenimenti.css) a fianco dei grafici; l'altezza la dà consultazione.js. */
 @media (min-width: 1000px) {
-  .grafici-fianco { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: var(--spazio-4); align-items: start; }
-  /* L'altezza è quella del primo grafico (consultazione.js): scorre solo l'elenco, e il messaggio d'errore non copre i pulsanti. */
-  #cons-fianco { display: flex; flex-direction: column; position: sticky; top: var(--spazio-3); overflow: auto; margin: 0; padding: var(--spazio-3); }
+  .grafici-fianco { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: var(--spazio-4); align-items: start; }
 }
-#fianco-voci { flex: 1 1 0; min-height: calc(2 * var(--spazio-9)); overflow-y: auto; list-style: none; margin: 0; padding: var(--spazio-2); }
-#fianco-voci li { overflow-wrap: anywhere; }
-.voce-riga { display: flex; align-items: center; justify-content: space-between; gap: var(--spazio-3); width: 100%; min-height: 32px; padding: 0 var(--spazio-3); border: 0; border-radius: var(--raggio-scheda); background: none; text-align: left; font-size: 13px; font-variant-numeric: tabular-nums; }
-.voce-riga > :last-child { text-align: right; }
-.voce-riga[aria-current="true"], .voce-riga[aria-current="true"]:hover { background: var(--accento-tenue); color: var(--accento-forte); font-weight: 600; }
-.voce-scelta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spazio-2); padding: var(--spazio-2) var(--spazio-3) var(--spazio-3); }
-.voce-scelta p { flex: 1 1 90px; min-width: 0; margin: 0; }
-#fianco-voci .azioni { flex-direction: row; flex-wrap: wrap; justify-content: flex-end; margin-left: auto; }
 
 /* Modulo dell'annotazione, in basso e sempre in vista. */
 .chart .bozza { min-width: 2px; border: 0 solid var(--accento); border-width: 0 2px; background: color-mix(in srgb, var(--accento) 20%, transparent); }
-/* Sollevata di 96 px; il margine evita che in fondo alla pagina copra l'ultimo riquadro. Lascia passare i clic ai lati. */
+/* Sollevata di 96 px, col navigatore in fondo; il margine evita che a fine pagina copra l'ultimo riquadro. Lascia passare i clic ai lati. */
 .barra-nota { pointer-events: none; position: sticky; bottom: calc(2 * var(--spazio-9)); margin-bottom: calc(2 * var(--spazio-9) - var(--spazio-7)); z-index: 2; display: flex; flex-wrap: wrap; justify-content: center; gap: var(--spazio-2); }
 .barra-nota > * { pointer-events: auto; }
-.barra-nota .contesto { background: var(--accento-tenue); border-color: var(--accento-contorno); color: var(--accento-forte); font-weight: 600; font-variant-numeric: tabular-nums; }
+.barra-nota > .navigatore-nascosto { pointer-events: none; }
+/* Ciò che prende il focus non finisce sotto il navigatore. */
+html { scroll-padding-bottom: 190px; }
 .chip-esito { display: flex; align-items: center; min-height: var(--spazio-8); margin: 0; padding: 0 var(--spazio-4); background: var(--superficie); border: 1px solid var(--bordo-scheda); border-radius: var(--raggio-pillola); box-shadow: var(--ombra-finestra); }
 .chip-esito:empty { display: none; }
-.modulo-nota { flex: 1 1 100%; margin: 0; border: 2px solid var(--accento); box-shadow: var(--ombra-finestra); }
-.modulo-campi { display: grid; grid-template-columns: 100px 132px 140px minmax(140px, 1fr) auto; align-items: end; gap: var(--spazio-3); }
-.modulo-campi label { display: flex; flex-direction: column; gap: var(--spazio-1); font-size: 12px; color: var(--testo-secondario); min-width: 0; }
-.modulo-campi :is(input, select) { width: 100%; min-width: 0; margin: 0; font-size: 14px; }
-.modulo-campi .row { flex-wrap: nowrap; gap: var(--spazio-2); }
-@media (max-width: 1000px) { .modulo-campi { grid-template-columns: repeat(3, minmax(0, 1fr)); } .modulo-campi .larga { grid-column: span 2; } }
 
-/* Riquadro Shift */
-.shift-campi { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--spazio-2); }
-.shift-campi label { display: flex; flex-direction: column; gap: var(--spazio-1); }
-.shift-campi select, .shift-campi input { width: 100%; min-width: 0; margin: 0; }
+/* I riquadri richiudibili di Consultazione, con le misure di EMGPAP: Shift temporale, voci e finestre HRV. */
+#cons-dettaglio > details.strumento { padding: var(--spazio-6); }
+#cons-dettaglio > details.strumento > summary { padding: 0; }
+#cons-dettaglio > details.strumento > summary h2 { font-size: 18px; line-height: 24px; }
+#cons-dettaglio > details.strumento > .strumento-corpo { padding: var(--spazio-3) 0 0; }
+@media (max-width: 1000px) { #cons-dettaglio > details.strumento { padding: var(--spazio-4); } }
 
 /* Esporta: una finestra sola per le scelte, l'avanzamento e l'esito. */
 #finestra-esporta { width: min(560px, calc(100vw - var(--spazio-7))); box-shadow: var(--ombra-finestra); }
@@ -263,6 +244,10 @@ label.scelta-esporta { cursor: pointer; }
 label.scelta-esporta:has(:disabled) { cursor: default; color: var(--testo-secondario); }
 .avanzamento { display: flex; align-items: center; gap: var(--spazio-3); margin: var(--spazio-4) 0; }
 .avanzamento output { min-width: 5ch; text-align: right; font-variant-numeric: tabular-nums; }
+.destinazione { display: flex; align-items: center; justify-content: space-between; gap: var(--spazio-3); margin-bottom: var(--spazio-3); }
+.destinazione dl { min-width: 0; }
+.destinazione dd { margin: 0; }
+.destinazione button { flex: none; }
 .azioni-finestra { justify-content: flex-end; margin-top: var(--spazio-4); }
 .applicate { margin: 0; padding-left: 20px; }
 progress { width: 100%; accent-color: var(--accento); }

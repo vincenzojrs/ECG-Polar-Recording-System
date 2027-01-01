@@ -1,7 +1,7 @@
 //! L'elenco corrente e la sessione aperta. Ha un blocco proprio, che non si tiene
 //! mai mentre si legge o si calcola, e non conosce la registrazione.
 
-use crate::anomalies::{find, Signal};
+use crate::anomalies::{find, Proposal, Signal};
 use crate::extract;
 use crate::log::{self, Registro};
 use crate::night::{note_id, Night, Note};
@@ -19,12 +19,13 @@ use std::sync::{Arc, Mutex, MutexGuard};
 pub const SUPERSEDED: &str = "Richiesta superata da un comando successivo.";
 
 const NOT_SAVED: &str = "Non riesco a scrivere annotations.csv. La nota resta nel modulo: controlla spazio e permessi, poi riprova. I campioni non sono stati toccati.";
-const NOT_REMOVED: &str = "Non riesco a scrivere annotations.csv: l'annotazione non è stata rimossa. Controlla spazio e permessi, poi riprova.";
-const READ_ONLY: &str = "Questa annotazione non si può modificare.";
+const NOT_REMOVED: &str = "Non riesco a scrivere annotations.csv: la nota non è stata rimossa. Controlla spazio e permessi, poi riprova.";
+const READ_ONLY: &str = "Questa nota non si può modificare.";
 
 const NOISE_NOT_SAVED: &str = "Non riesco a scrivere annotations.csv: il rumore non è stato segnato. Controlla spazio e permessi, poi riprova.";
 const DECISION_NOT_SAVED: &str = "Non riesco a scrivere annotations.csv: la decisione non è stata salvata. Controlla spazio e permessi, poi riprova.";
 const DISCARD_NOT_SAVED: &str = "Non riesco a scrivere anomalies.csv: la decisione non è stata salvata. Controlla spazio e permessi, poi riprova.";
+const NOT_RECOVERABLE: &str = "Non posso recuperare questa anomalia: l'app oggi non la propone più e dello scarto restano solo ora e tipo. Resta tra le eliminate.";
 const CHANGED: &str = "La sessione aperta è cambiata: nessuna modifica.";
 
 /// Ciò che si fa di una proposta.
@@ -67,6 +68,8 @@ struct Inner {
     path: Option<PathBuf>,
     list: Vec<(u64, Summary)>,
     night: Option<Arc<Night>>,
+    /// Dove va il pacchetto ZIP, se l'utente ha scelto; se no accanto alla sessione.
+    destination: Option<PathBuf>,
     /// L'ultimo pacchetto ZIP, con la sua sessione.
     package: Option<(String, PathBuf)>,
     /// Numeri d'ordine di elenchi e aperture: vale solo l'ultimo comando.
@@ -312,7 +315,7 @@ impl Library {
         istanti: (Option<i64>, Option<i64>),
     ) -> Result<Vec<Annotazione>, String> {
         if !matches!(tipo, "awakening" | "movement" | "manual") {
-            return Err("Tipo di annotazione non valido.".into());
+            return Err("Tipo di nota non valido.".into());
         }
         let night = self.annotate(chiave, NOT_SAVED, false, |night, notes, _| {
             let at = id.map(|id| position(notes, id)).transpose()?;
@@ -402,8 +405,8 @@ impl Library {
         Ok(log::table(&night, error))
     }
 
-    /// Conferma, scarta o rimette da decidere la proposta di `signal` che inizia a
-    /// `start_ns`. Ogni decisione scrive un file solo.
+    /// Conferma, scarta o rimette com'era la proposta di `signal` che inizia a
+    /// `start_ns`. Scartare una confermata a mano la toglie anche dalle annotazioni.
     pub fn decide(
         &self,
         chiave: &str,
@@ -430,37 +433,53 @@ impl Library {
             match decision {
                 Decision::Undo => match (confirmed, gone) {
                     (Some(at), _) => drop(notes.remove(at)),
-                    (None, Some(at)) => drop(discarded.remove(at)),
+                    // Senza la proposta, togliere lo scarto la farebbe sparire.
+                    (None, Some(at)) => {
+                        proposal().map_err(|_| NOT_RECOVERABLE)?;
+                        discarded.remove(at);
+                    }
                     (None, None) => {}
                 },
                 Decision::Confirm if confirmed.is_some() => {}
-                Decision::Discard if gone.is_some() => {}
+                // Con la confermata ancora scritta lo scarto si era fermato a metà: si finisce.
+                Decision::Discard if gone.is_some() && confirmed.is_none() => {}
                 Decision::Confirm if gone.is_some() => return Err(decided.into()),
-                Decision::Discard if confirmed.is_some() => return Err(decided.into()),
                 Decision::Confirm => {
-                    let p = proposal()?;
-                    let unit = if signal == Signal::Hr { "bpm" } else { "ms" };
-                    let (value, median) = (p.value.round(), p.median.round());
-                    notes.push(Note {
-                        id: note_id(),
-                        start_ns,
-                        end_ns: p.end_ns,
-                        kind: kind.into(),
-                        text: format!("{value} {unit}, mediana {median} {unit}"),
-                        quality: "confirmed".into(),
-                        segment: view::segment_at(night, start_ns),
-                        row: String::new(),
-                    });
+                    notes.push(confirmed_note(night, &proposal()?));
                     notes.sort_by_key(|n| n.start_ns);
                 }
                 Decision::Discard => {
-                    proposal()?;
-                    discarded.push((kind.into(), start_ns));
+                    // La confermata vale anche se la regola non la propone più.
+                    match confirmed {
+                        Some(at) => drop(notes.remove(at)),
+                        None => {
+                            proposal()?;
+                        }
+                    }
+                    if gone.is_none() {
+                        discarded.push((kind.into(), start_ns));
+                    }
                 }
             }
             Ok(())
         })?;
         Ok(view::anomalies(&night, None))
+    }
+
+    pub fn set_export_folder(&self, folder: Option<PathBuf>) {
+        self.lock().destination = folder;
+    }
+
+    /// Dove andrà il pacchetto della sessione aperta.
+    pub fn export_folder(&self) -> Option<PathBuf> {
+        let inner = self.lock();
+        inner
+            .destination
+            .clone()
+            .or_else(|| match &inner.night.as_ref()?.summary.source {
+                Source::Folder(folder) => folder.parent().map(Path::to_path_buf),
+                Source::Zip { .. } => None,
+            })
     }
 
     /// Crea il pacchetto ZIP della sessione `chiave` e ne torna il nome. `recording`:
@@ -491,7 +510,8 @@ impl Library {
             let _notes = self.1.lock().unwrap_or_else(|e| e.into_inner());
             self.current(chiave)?
         };
-        let made = package::export(&night, &options, progress, &self.3)?;
+        let chosen = self.lock().destination.clone();
+        let made = package::export_in(&night, &options, chosen.as_deref(), progress, &self.3)?;
         let name = made.file_name().unwrap_or_default().to_string_lossy();
         let name = name.into_owned();
         self.lock().package = Some((chiave.into(), made));
@@ -551,6 +571,12 @@ impl Library {
         }
         let mut next = Night::clone(&night);
         change(&night, &mut next.annotations, &mut next.discarded)?;
+        // Prima le scartate: se ci si ferma a metà, la conferma resta scritta e vale lei.
+        if next.discarded != night.discarded {
+            let content = write_anomalies(folder, &next.discarded)
+                .map_err(|_| DISCARD_NOT_SAVED.to_string())?;
+            next.discarded_file = Some(content);
+        }
         if next.annotations != night.annotations {
             // Le righe non toccate tornano com'erano.
             let rows = next.annotations.iter().map(|n| match n.row.as_str() {
@@ -559,21 +585,29 @@ impl Library {
                 ),
                 row => row.into(),
             });
-            let content = write_annotations(folder, rows).map_err(|_| failed.to_string())?;
-            next.annotations_file = Some(content);
+            match write_annotations(folder, rows) {
+                Ok(content) => next.annotations_file = Some(content),
+                Err(_) => {
+                    // Le scartate sono già su disco: in memoria come lì, o non si
+                    // potrebbe riprovare senza riaprire la sessione.
+                    next.annotations = night.annotations.clone();
+                    self.keep(&night, next);
+                    return Err(failed.into());
+                }
+            }
         }
-        if next.discarded != night.discarded {
-            let content = write_anomalies(folder, &next.discarded)
-                .map_err(|_| DISCARD_NOT_SAVED.to_string())?;
-            next.discarded_file = Some(content);
-        }
+        Ok(self.keep(&night, next))
+    }
+
+    /// `next` prende il posto di `night`, la sessione com'è ora su disco.
+    fn keep(&self, night: &Arc<Night>, next: Night) -> Arc<Night> {
         let next = Arc::new(next);
         let mut inner = self.lock();
         // Se intanto la sessione è stata chiusa o cambiata, in memoria non c'è altro da fare.
-        if inner.night.as_ref().is_some_and(|n| Arc::ptr_eq(n, &night)) {
+        if inner.night.as_ref().is_some_and(|n| Arc::ptr_eq(n, night)) {
             inner.night = Some(next.clone());
         }
-        Ok(next)
+        next
     }
 
     /// Chiude la sessione e annulla le aperture ancora in corso.
@@ -594,6 +628,22 @@ impl Library {
             Source::Folder(path) => Some(path.clone()),
             Source::Zip { archive, .. } => Some(archive.clone()),
         }
+    }
+}
+
+/// La riga di una proposta confermata, in `annotations.csv` e nel pacchetto.
+pub(crate) fn confirmed_note(night: &Night, p: &Proposal) -> Note {
+    let unit = if p.signal == Signal::Hr { "bpm" } else { "ms" };
+    let (value, median) = (p.value.round(), p.median.round());
+    Note {
+        id: note_id(),
+        start_ns: p.start_ns,
+        end_ns: p.end_ns,
+        kind: p.signal.kind().into(),
+        text: format!("{value} {unit}, mediana {median} {unit}"),
+        quality: "confirmed".into(),
+        segment: view::segment_at(night, p.start_ns),
+        row: String::new(),
     }
 }
 
@@ -635,7 +685,7 @@ fn missing_noise(night: &Night) -> Vec<(i64, i64)> {
 
 fn position(notes: &[Note], id: u64) -> Result<usize, String> {
     let found = notes.iter().position(|n| n.id == id);
-    found.ok_or_else(|| "Questa annotazione non c'è più.".into())
+    found.ok_or_else(|| "Questa nota non c'è più.".into())
 }
 
 /// La sessione che sta in `path`, se è una sola.

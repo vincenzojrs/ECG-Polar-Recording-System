@@ -1,7 +1,7 @@
 mod common;
 
 use common::TempDir;
-use polarpap::folder::{load, save};
+use polarpap::folder::{load, load_export, save, save_export};
 use std::fs;
 
 #[test]
@@ -31,4 +31,22 @@ fn file_illeggibile_vale_nessuna_scelta() {
         fs::write(temp.0.join("preferenze.json"), content).unwrap();
         assert_eq!(load(&temp.0), None, "{content}");
     }
+}
+
+#[test]
+fn le_due_cartelle_stanno_insieme() {
+    let temp = TempDir::new();
+    let (config, other) = (temp.0.join("config"), temp.0.join("export"));
+    fs::create_dir(&other).unwrap();
+    assert_eq!(load_export(&config), None);
+
+    save_export(&config, &other).unwrap();
+    save(&config, &temp.0).unwrap();
+    assert_eq!(load(&config), Some(temp.0.clone()));
+    assert_eq!(load_export(&config), Some(other.clone()));
+
+    // Cambiare l'una non perde l'altra.
+    save_export(&config, &temp.0).unwrap();
+    assert_eq!(load(&config), Some(temp.0.clone()));
+    assert_eq!(load_export(&config), Some(temp.0.clone()));
 }

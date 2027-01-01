@@ -6,7 +6,7 @@
   const { invoke, Channel } = window.__TAURI__.core;
   const $ = (id) => document.getElementById(id);
   const CANCELLED = "Esportazione annullata.";
-  const NOT_COMPLETED = "Lo Shift accetta solo sessioni completate.";
+  const NOT_COMPLETED = "Lo Shift temporale accetta solo sessioni completate.";
   const SIGNALS = "ECG, battito, R-R e HRV con i valori registrati";
   const FILTER = "Escludi gli R-R che tornano indietro nel tempo";
 
@@ -58,16 +58,18 @@
     if (why) return text($("sh-sommario"), "Non disponibile");
     const offset = typed();
     $("sh-errore").hidden = offset !== null;
-    text($("sh-sommario"), offset === null ? "Non disponibile" : offset ? signed(offset) : "Nessuno scarto");
+    const written = offset === null ? null : offset ? signed(offset) : "";
     if (offset === null) {
       value("sh-inizio", null);
       value("sh-fine", null);
+      text($("sh-sommario"), window.vista.shiftSummary(null, null));
       // La somma di prima non vale per uno scarto che non si legge.
       $("sh-somma").hidden = true;
       return;
     }
     const found = await invoke("shift_offset", { scartoS: offset });
     if (order !== asked || !found) return;
+    text($("sh-sommario"), window.vista.shiftSummary(written, found.gia_applicato));
     value("sh-inizio-originale", found.inizio);
     value("sh-fine-originale", found.fine);
     value("sh-inizio", found.nuovo_inizio);
@@ -89,10 +91,14 @@
     opening = true;
     try {
       const session = detail;
+      // Le rimozioni in attesa finiscono prima: il pacchetto non deve portarle.
+      if (!(await window.consultazione.flushRemovals())) return;
       // Senza la tabella non si sa quante anomalie restano fuori.
       const data = await window.registro.settled();
       const offset = typed();
       const found = offset === null ? null : await invoke("shift_offset", { scartoS: offset });
+      if (session !== detail || blocked()) return;
+      const folder = await invoke("export_folder");
       if (session !== detail || blocked()) return;
       const notes = notesChoice(data);
       const averages = window.vista.exportAverages(window.consultazione.averages(), window.consultazione.showsRmssd());
@@ -103,6 +109,8 @@
         notes,
         averages,
         name: found?.pacchetto ?? null,
+        applied: found?.gia_applicato ?? null,
+        folder: folder ?? "",
       };
       for (const [id, on, label] of [
         ["zip-note", notes.any, notes.text],
@@ -120,16 +128,16 @@
     }
   }
 
-  const signals = () => `${SIGNALS}${job.offset ? ", agli orari spostati dallo Shift" : ""}.`;
+  const signals = () => `${SIGNALS}${job.offset ? ", agli orari spostati dallo Shift temporale" : ""}.`;
 
   // Ciò che il pacchetto creato contiene.
   function contents() {
     const { opzioni } = job;
     return [
       `Segnali originali: ${signals()}`,
-      job.offset && `Shift: ${signed(job.offset)}`,
+      job.offset && `Shift temporale: ${signed(job.offset)}`,
       opzioni.filtro && FILTER,
-      opzioni.note && `Annotazioni e anomalie: ${job.notes.text}`,
+      opzioni.note && `Note e anomalie: ${job.notes.text}`,
       opzioni.medie && `Medie mobili: ${job.averages.text}`,
     ].filter(Boolean);
   }
@@ -159,17 +167,19 @@
     const failure = next === "fallita" ? window.vista.exportFailure(reason) : null;
     show("zip-testo", failure ? failure.text : TITLES[next][1]);
     const invalid = choosing && job.offset === null;
-    show("zip-errore", invalid ? "Scarto non valido: correggilo nella box Shift prima di esportare." : reason);
+    show("zip-errore", invalid ? "Scarto non valido: correggilo nella box Shift temporale prima di esportare." : reason);
     $("zip-scelte").hidden = $("zip-orari-box").hidden = !choosing;
     if (choosing) {
       text($("zip-segnali"), `Sempre inclusi: ${signals()}`);
       $("zip-orari-box").hidden = invalid;
-      text($("zip-orari"), job.offset
-        ? `Shift di ${signed(job.offset)}: si applica a tutto il pacchetto.`
-        : "Come registrati: nessuno scarto nella box Shift.");
+      text($("zip-orari"), window.vista.exportTimes(job.offset ? signed(job.offset) : "", job.applied));
     }
     show("zip-filtro", choosing && job.filtro ? FILTER : "");
     $("zip-avanzamento").hidden = next !== "corso";
+    // La cartella si cambia anche dopo un errore, prima di "Riprova".
+    $("zip-destinazione").hidden = next === "corso";
+    $("zip-cambia").hidden = next === "riuscita";
+    text($("zip-cartella"), job.folder);
     $("zip-pacchetto-box").hidden = !job.name;
     text($("zip-pacchetto-etichetta"), next === "fallita" ? "Pacchetto non creato" : "Pacchetto");
     text($("zip-pacchetto"), job.name ?? "");
@@ -205,6 +215,22 @@
       if (own.cancelled && String(error) === CANCELLED) return close();
       to("fallita", String(error));
     }
+  }
+
+  async function changeFolder() {
+    const own = job;
+    $("zip-cambia").disabled = $("zip-conferma").disabled = true;
+    try {
+      const folder = await invoke("choose_export_folder");
+      if (folder !== null) own.folder = folder;
+      show("zip-errore", "");
+    } catch (error) {
+      show("zip-errore", String(error));
+    }
+    $("zip-cambia").disabled = false;
+    if (own !== job) return;
+    $("zip-conferma").disabled = phase === "scelta" && own.offset === null;
+    text($("zip-cartella"), own.folder);
   }
 
   function close() {
@@ -244,6 +270,7 @@
   // non conta.
   $("zip-conferma").addEventListener("click", (e) => e.detail <= 1 && confirm());
   $("zip-chiudi").addEventListener("click", (e) => e.detail <= 1 && leave());
+  $("zip-cambia").addEventListener("click", (e) => e.detail <= 1 && changeFolder());
   // Con l'esportazione in corso Esc non chiude: si annulla con il suo pulsante.
   $("finestra-esporta").addEventListener("cancel", (e) => phase === "corso" && e.preventDefault());
   // Anche chiusa con Esc il focus torna al pulsante.

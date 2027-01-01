@@ -241,12 +241,12 @@ fn copy_csv_files(
 }
 
 /// Un file che dice quanti byte ha letto; un errore di chi conta ferma la lettura.
-pub(crate) struct Counted<'a>(
-    pub(crate) File,
+pub(crate) struct Counted<'a, R = File>(
+    pub(crate) R,
     pub(crate) &'a mut dyn FnMut(usize) -> io::Result<()>,
 );
 
-impl Read for Counted<'_> {
+impl<R: Read> Read for Counted<'_, R> {
     fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
         let length = self.0.read(buffer)?;
         (self.1)(length)?;
@@ -262,15 +262,27 @@ pub(crate) fn copy_csv(
     count: &mut dyn FnMut(usize) -> io::Result<()>,
 ) -> io::Result<()> {
     let name = source.file_name().unwrap_or_default().to_string_lossy();
-    let mut input = BufReader::with_capacity(BLOCK, Counted(File::open(source)?, count));
+    copy_csv_from(File::open(source)?, &name, output, offset_ns, filter, count)
+}
+
+/// Come `copy_csv`, da un contenuto di nome `name`.
+pub(crate) fn copy_csv_from(
+    content: impl io::Read,
+    name: &str,
+    output: &mut dyn io::Write,
+    offset_ns: i64,
+    filter: Option<&mut RrFilter>,
+    count: &mut dyn FnMut(usize) -> io::Result<()>,
+) -> io::Result<()> {
+    let mut input = BufReader::with_capacity(BLOCK, Counted(content, count));
     let mut table = Table {
         filter,
         output,
         header: Vec::new(),
         offset_ns,
-        name: &name,
+        name,
     };
-    crate::csv::read(&mut input, &name, &mut |row| table.row(row))
+    crate::csv::read(&mut input, name, &mut |row| table.row(row))
 }
 
 /// Un CSV in scrittura: la prima riga ricevuta è l'intestazione.
@@ -473,7 +485,7 @@ impl Copies {
 /// Il testo a video di una copia fallita.
 fn message(error: &io::Error) -> String {
     if error.kind() == io::ErrorKind::StorageFull {
-        "Spazio su disco insufficiente per la copia: liberalo, poi esporta la sessione con lo Shift, in Consultazione.".into()
+        "Spazio su disco insufficiente per la copia: liberalo, poi esporta la sessione con lo Shift temporale, in Consultazione.".into()
     } else {
         error.to_string()
     }
@@ -492,7 +504,7 @@ mod tests {
         let full = io::Error::from(io::ErrorKind::StorageFull);
         assert_eq!(
             message(&full),
-            "Spazio su disco insufficiente per la copia: liberalo, poi esporta la sessione con lo Shift, in Consultazione."
+            "Spazio su disco insufficiente per la copia: liberalo, poi esporta la sessione con lo Shift temporale, in Consultazione."
         );
         assert_eq!(message(&invalid("altro motivo")), "altro motivo");
     }
