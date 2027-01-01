@@ -262,6 +262,15 @@ test("Invio dice alla nota il grafico col focus, se si capisce", () => {
   assert.deepEqual(visti, [grafici[1], undefined]);
 });
 
+test("la nota sa se l'istante viene dal mouse o da Invio", () => {
+  const visti = [];
+  const { trascina, premi } = banco({ perLaNota: (da, a, disegnato, grafico, evento) => (visti.push(evento?.type), true) });
+  trascina(100, 100);
+  trascina(100, 200);
+  premi("Enter");
+  assert.deepEqual(visti, ["pointerup", "pointerup", undefined]);
+});
+
 test("A tenuto premuto non scrive nella nota appena aperta, una A nuova sì", () => {
   const { chieste, premi } = banco();
   premi("a");
