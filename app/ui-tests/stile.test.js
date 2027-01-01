@@ -18,3 +18,12 @@ test("negli stili propri nessun colore scritto a mano, nessun testo sotto 12 px,
     assert.deepEqual(testo.match(/font(?:-weight)?:\s*(?:[789]00|bold)/g), null, nome);
   }
 });
+
+test("senza avvisi lo spazio sotto la testata è uno solo, anche sotto i 1000 px", () => {
+  const leggi = (nome) => fs.readFileSync(path.join(__dirname, "..", "ui", nome), "utf8");
+  // Il riquadro vuoto è un figlio in più: si tira su di quanto è il `gap` di .ap-principale.
+  const gap = [...leggi("componenti.css").matchAll(/\.ap-principale\{[^}]*?gap:(var\([\w-]+\))/g)].map((m) => m[1]);
+  const su = [...leggi("style.css").matchAll(/#cons-avvisi:empty \{ margin-top: calc\(-1 \* (var\([\w-]+\))\)/g)].map((m) => m[1]);
+  assert.equal(gap.length, 2);
+  assert.deepEqual(su, gap);
+});

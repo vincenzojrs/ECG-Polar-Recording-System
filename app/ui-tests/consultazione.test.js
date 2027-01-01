@@ -2,6 +2,8 @@
 // Consultazione: le rimozioni dalla tabella degli avvenimenti. node --test app/ui-tests/*.test.js
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
 const { pagina, istantanea } = require("./pagina.js");
 
 const riga = (dati) => ({
@@ -48,6 +50,7 @@ async function aperta(voci = [nota(1), nota(2)], extra = {}) {
   await p.premi(p.$("cons-righe").querySelector("button"));
   await p.avanti(600);
   p.stato = stato;
+  p.sessione = motore.open_session;
   p.comando = (chiave, azione, box = "voci-righe") =>
     p.$(box).querySelector(`[data-chiave="${chiave}"] ${azione === "vai" ? ".voce-riga" : `[data-azione="${azione}"]`}`);
   return p;
@@ -304,5 +307,41 @@ test("sotto i 1000 px i dettagli della sessione partono chiusi in \"Dettagli\", 
   for (const largo of [false, true]) {
     const p = await pagina({ snapshot: () => istantanea() }, { largo });
     assert.equal(p.$("cons-dettagli").open, largo);
+  }
+});
+
+test("il conteggio della colonna e gli eliminati contano tutto il tratto, non il filtro", async () => {
+  const rr = { ...anomalia(2), proposta: { segnale: "rr", inizio: 2 }, segnale: "rr" };
+  const p = await aperta([anomalia(1), rr, { ...anomalia(3), categoria: "scartata" }], { session_chart: grafico });
+  await p.premi(p.$("cons-fianco").querySelector('[data-colonna="rr"]'));
+  assert.equal(righe(p, "colonna-righe").length, 1);
+  assert.equal(p.$("colonna-conta").textContent, "2 in elenco, 1 eliminato");
+});
+
+test("colonna: la nota eliminata lascia il focus alla riga vicina, non al titolo", async () => {
+  const p = await aperta([nota(1), nota(2), nota(3)], { session_chart: grafico });
+  const rimuovi = async (id) => {
+    await p.premi(p.comando(`nota-${id}`, "rimuovi", "colonna-righe"));
+    await p.avanti(6000);
+  };
+  await rimuovi(2);
+  assert.equal(aFuoco(p), p.comando("nota-3", "rimuovi", "colonna-righe"));
+  await rimuovi(3);
+  assert.equal(aFuoco(p), p.comando("nota-1", "rimuovi", "colonna-righe"));
+  await rimuovi(1);
+  assert.equal(aFuoco(p), p.$("colonna-titolo"));
+});
+
+test("\"non disponibile\" ha lo stesso aspetto in tutti i riquadri", async () => {
+  const motore = await aperta();
+  const p = await aperta(undefined, {
+    open_session: () => ({ ...motore.sessione(), battito_medio: null, interruzioni: null }),
+  });
+  const css = fs.readFileSync(path.join(__dirname, "..", "ui", "style.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const [, selettore] = /([^{}]+)\{ font-size: 13px; font-weight: 400; \}/.exec(css);
+  const vestiti = p.document.querySelectorAll(selettore.trim());
+  for (const id of ["cons-battito-medio", "cons-interruzioni"]) {
+    assert.equal(p.$(id).textContent, "non disponibile");
+    assert.ok(vestiti.includes(p.$(id)), id);
   }
 });

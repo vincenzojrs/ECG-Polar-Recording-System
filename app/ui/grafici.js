@@ -381,7 +381,8 @@
       largo: plotWidth,
       perLaNota(from, to, drawn, element) {
         if (element) touched = element;
-        const taken = pick(from, to, drawn.a_ms);
+        // Da Invio l'istante è della vista chiesta, che il grafico a video può non avere ancora.
+        const taken = pick(from, to, Math.max(drawn.a_ms, view().stop));
         if (taken) refresh();
         return taken;
       },

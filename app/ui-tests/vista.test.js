@@ -257,7 +257,8 @@ test("avvisi: i buchi contati stanno nel box Interruzioni, non negli avvisi", ()
 const barretta = (x, w = 4) => ({ x, w, y: 20 });
 const barrette = [barretta(100), barretta(120)];
 test("barretta: sopra o entro 8 px", () => {
-  assert.equal(vista.MARK_HIGH, 20);
+  // L'area del clic è alta quanto la barretta disegnata.
+  assert.equal(vista.MARK_HIGH, require("../ui/etichette.js").BAR_HIGH);
   for (const [x, y] of [[102, 30], [92, 30], [102, 12], [102, 48]]) assert.equal(vista.markAt(barrette, x, y), barrette[0]);
 });
 test("barretta: più lontano di 8 px nessuna", () => {

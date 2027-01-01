@@ -18,8 +18,10 @@ const grafico = ({ da, a }) => {
   };
 };
 
-async function aperta({ voci = [] } = {}) {
+// `fine` è l'ultimo istante della notte. Con `p.ferma` il motore non risponde più sui grafici.
+async function aperta({ voci = [], fine = 1_000_000 } = {}) {
   const chieste = [];
+  let ferma = false;
   const p = await pagina({
     snapshot: () => istantanea(),
     list_sessions: () => ({
@@ -38,7 +40,7 @@ async function aperta({ voci = [] } = {}) {
     }),
     session_chart: (args) => {
       chieste.push(args);
-      return grafico(args);
+      return ferma ? new Promise(() => {}) : grafico({ da: args.da, a: args.a ?? fine });
     },
     session_values: () => ({ battito: 60, rr: 1000, hrv: 40, ecg_mv: null }),
   });
@@ -59,6 +61,7 @@ async function aperta({ voci = [] } = {}) {
     await p.avanti(0);
   };
   Object.assign(p, {
+    trattieni: () => (ferma = true),
     gesto,
     async clic(secondo, altro) {
       await gesto("pointerdown", secondo, altro);
@@ -223,4 +226,44 @@ test("nei campi, con una finestra aperta e in Registrazione i tasti non fanno nu
   await p.premi(p.$("nav-registrazione"));
   assert.equal((await p.tasto("Escape")).defaultPrevented, false);
   assert.equal(p.punto(), "00:01:40");
+});
+
+test("Invio con la nota aperta e il grafico ancora in arrivo: l'ora è quella della vista chiesta", async () => {
+  const p = await aperta();
+  await p.trascina(200, 600);
+  await p.gesto("dblclick", 300);
+  p.trattieni();
+  await p.sulGrafico("ArrowRight");
+  await p.sulGrafico("Enter");
+  // La vista chiesta è 520-920, a video c'è ancora 200-600.
+  assert.deepEqual(p.nota(), ["00:12:00", ""]);
+});
+
+test("sessione cambiata tra pointerdown e pointerup: il trascinamento è annullato", async () => {
+  const p = await aperta();
+  await p.gesto("pointerdown", 200);
+  await p.gesto("pointermove", 600);
+  await p.premi(p.$("cons-torna-elenco"));
+  await p.premi(p.$("cons-righe").querySelector("button"));
+  await p.avanti(600);
+  await p.gesto("pointerup", 600);
+  assert.equal(p.vista(), null);
+});
+
+test("grafico cambiato durante il trascinamento: vale quello di quando il tasto è sceso", async () => {
+  const p = await aperta();
+  await p.trascina(200, 600);
+  await p.gesto("pointerdown", 250);
+  await p.sulGrafico("ArrowRight");
+  await p.avanti(600);
+  await p.gesto("pointermove", 750);
+  await p.gesto("pointerup", 750);
+  assert.deepEqual(p.vista(), [300, 500]);
+});
+
+test("nota: un tratto fino al bordo non va oltre l'ultimo secondo della notte", async () => {
+  const p = await aperta({ fine: 999_500 });
+  await p.gesto("dblclick", 100);
+  await p.trascina(900, 1000);
+  assert.equal(p.nota()[1], "00:16:39");
 });

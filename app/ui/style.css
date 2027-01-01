@@ -167,11 +167,12 @@ main:has(> #area-consultazione:not([hidden]) > #cons-dettaglio:not([hidden])) :i
 :where(#cons-dettaglio) :is(strong, th) { font-weight: 600; }
 /* Senza avvisi non lascia uno spazio doppio. */
 #cons-avvisi:empty { margin-top: calc(-1 * var(--spazio-4)); }
+@media (max-width: 999px) { #cons-avvisi:empty { margin-top: calc(-1 * var(--spazio-2)); } }
 #cons-avvisi { display: flex; flex-direction: column; gap: var(--spazio-2); }
 #cons-avvisi > * { margin: 0; }
 #cons-avvisi strong { display: block; }
 #cons-avvisi p, #cons-dettaglio p.ap-avviso { margin: 0; }
-.ap-sintesi dd.ap-nota { font-size: 13px; font-weight: 400; }
+.ap-sintesi dd.ap-nota, .ap-sintesi dd > .ap-nota { font-size: 13px; font-weight: 400; }
 #sh-corpo { display: flex; flex-direction: column; gap: var(--spazio-3); }
 #sh-corpo > * { margin: 0; }
 .ap-fogli > .ap-scheda > .ap-nota { margin-top: var(--spazio-2); }

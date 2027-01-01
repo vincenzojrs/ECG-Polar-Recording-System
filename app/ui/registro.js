@@ -209,23 +209,21 @@
     const box = $("colonna-righe");
     // Le righe si ricreano: il focus resta sullo stesso pulsante, o almeno nella colonna.
     const focused = box.contains(document.activeElement) ? document.activeElement : null;
-    const chiave = focused?.closest("li").dataset.chiave;
+    const before = focused ? [...box.children].map((li) => li.dataset.chiave) : [];
     const shown = sideRows();
     menu.filtro(signal);
     message("colonna-vuota", sideEmpty(shown));
     // Con file persi il numero non si sa.
     const known = data && drawn && !notesLost() && data.da_decidere !== null && !data.incompleta;
-    const gone = shown.filter(struck).length;
-    menu.conta(known ? shown.length - gone : null, gone);
+    // Il conteggio è di tutto il tratto, qualunque sia il filtro.
+    const gone = viewRows().filter(struck).length;
+    menu.conta(known ? viewRows().length - gone : null, gone);
     // Le anomalie che il filtro nasconde vanno in export lo stesso.
     const hidden = viewRows().filter((row) => row.categoria !== "scartata" && !shown.includes(row)).length;
     menu.altre(hidden, true);
     box.replaceChildren(...shown.map(item));
     window.avvenimenti.giro(box, chosen);
-    if (!focused) return;
-    const row = box.querySelector(`[data-chiave="${chiave}"]`);
-    const again = row?.querySelector(`[data-azione="${focused.dataset.azione}"]`) ?? row?.querySelector(".voce-riga");
-    (again ?? $("colonna-titolo")).focus({ preventScroll: true });
+    if (focused) refocus(focused, before, box);
   }
 
   const anomalies = () =>
@@ -260,10 +258,9 @@
     legend();
   }
 
-  // La tabella si è ricreata: il focus che era lì torna sulla sua riga o, se non c'è più, su
+  // Un elenco si è ricreato: il focus che era lì torna sulla sua riga o, se non c'è più, su
   // quella vicina (la seguente, poi la precedente): stesso comando, altrimenti quello dell'ora.
-  function refocus(focused, before) {
-    const box = $("voci-righe");
+  function refocus(focused, before, box) {
     const at = before.indexOf(focused.closest("[data-chiave]").dataset.chiave);
     const row = [...before.slice(at), ...before.slice(0, at).reverse()]
       .map((chiave) => box.querySelector(`[data-chiave="${chiave}"]`))
@@ -309,7 +306,7 @@
     window.avvenimenti.giro($("voci-righe"), chosen);
     renderSide();
     legend();
-    if (focused) refocus(focused, before);
+    if (focused) refocus(focused, before, body);
   }
 
   // L'ultima lettura chiesta.
