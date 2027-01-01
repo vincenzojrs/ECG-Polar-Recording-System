@@ -111,9 +111,9 @@
     const gone = row.categoria === "scartata";
     // Un rilevato si elimina e basta: per correggerlo si crea una nota.
     if (short) {
-      const drop = window.avvenimenti.tasto("elimina", "discard", `Elimina l'anomalia ${of}`, (e) => !gone && choose("discard")(e));
-      drop.setAttribute("aria-pressed", String(gone));
-      return gone ? [window.avvenimenti.tasto("recupera", "undo", `Recupera l'anomalia ${of}`, choose("undo")), drop] : [drop];
+      return gone
+        ? [window.avvenimenti.tasto("recupera", "undo", `Recupera l'anomalia ${of}`, choose("undo"))]
+        : [window.avvenimenti.tasto("elimina", "discard", `Elimina l'anomalia ${of}`, choose("discard"))];
     }
     return gone
       ? [button("Recupera", `Recupera l'anomalia ${of}`, "undo", choose("undo"))]
@@ -399,9 +399,10 @@
       window.consultazione.notesChanged(target, next.annotazioni);
       if (target !== detail) return;
       await refresh();
-      // In colonna la riga resta al suo posto, e dopo "Recupera" resta la X.
+      // In colonna la riga resta al suo posto, con il comando opposto.
+      const opposite = action === "undo" ? "discard" : "undo";
       const focus =
-        rowButton(row, action, box) ?? (inSide(box) ? rowButton(row, "discard", box) : near && rowButton(near, "discard", box));
+        rowButton(row, action, box) ?? (inSide(box) ? rowButton(row, opposite, box) : near && rowButton(near, "discard", box));
       (focus ?? fallback(box)).focus();
     } catch (error) {
       if (target !== detail) return;

@@ -165,3 +165,25 @@ test("chi intanto è altrove non si vede portare via il focus", async () => {
   await p.avanti(6000);
   assert.equal(aFuoco(p), p.$("nav-registrazione"));
 });
+
+// I grafici vuoti bastano perché la colonna a fianco elenchi le voci.
+const grafico = () => {
+  const vuoto = { tratti: [], alto: 0, basso: 0 };
+  return { da_ms: 0, a_ms: 10000, battito: vuoto, rr: vuoto, hrv: vuoto, ecg: vuoto, segni: [], finestre: [], tacche: [], media: null, ecg_originale: false };
+};
+
+test("sull'anomalia eliminata resta solo il recupero, che prende il focus", async () => {
+  const voce = anomalia(1);
+  const decide_anomaly = ({ decisione }) => {
+    voce.categoria = decisione === "discard" ? "scartata" : "anomalia";
+    return { annotazioni: [] };
+  };
+  const p = await aperta([voce], { session_chart: grafico, decide_anomaly });
+  const comandi = () => p.$("colonna-righe").querySelectorAll("button").filter((b) => b.dataset.azione);
+  await p.premi(p.comando("hr-1", "discard", "colonna-righe"));
+  assert.deepEqual(comandi().map((b) => b.dataset.azione), ["undo"]);
+  assert.equal(aFuoco(p), comandi()[0]);
+  await p.premi(comandi()[0]);
+  assert.deepEqual(comandi().map((b) => b.dataset.azione), ["discard"]);
+  assert.equal(aFuoco(p), comandi()[0]);
+});

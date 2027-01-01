@@ -87,7 +87,6 @@
     g.font = font;
     const plotWidth = width - LEFT - RIGHT;
     const x = (ms) => LEFT + ((ms - chart.da_ms) / (chart.a_ms - chart.da_ms)) * plotWidth;
-    
     // Le due righe ci sono sempre: il grafico non cambia altezza.
     const top = PLOT_TOP;
     canvas.plotTop = top;
