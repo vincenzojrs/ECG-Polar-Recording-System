@@ -25,6 +25,7 @@ const READ_ONLY: &str = "Questa nota non si può modificare.";
 const NOISE_NOT_SAVED: &str = "Non riesco a scrivere annotations.csv: il rumore non è stato segnato. Controlla spazio e permessi, poi riprova.";
 const DECISION_NOT_SAVED: &str = "Non riesco a scrivere annotations.csv: la decisione non è stata salvata. Controlla spazio e permessi, poi riprova.";
 const DISCARD_NOT_SAVED: &str = "Non riesco a scrivere anomalies.csv: la decisione non è stata salvata. Controlla spazio e permessi, poi riprova.";
+const NOT_RECOVERABLE: &str = "Non posso recuperare questa anomalia: l'app oggi non la propone più e dello scarto restano solo ora e tipo. Resta tra le eliminate.";
 const CHANGED: &str = "La sessione aperta è cambiata: nessuna modifica.";
 
 /// Ciò che si fa di una proposta.
@@ -432,7 +433,11 @@ impl Library {
             match decision {
                 Decision::Undo => match (confirmed, gone) {
                     (Some(at), _) => drop(notes.remove(at)),
-                    (None, Some(at)) => drop(discarded.remove(at)),
+                    // Senza la proposta, togliere lo scarto la farebbe sparire.
+                    (None, Some(at)) => {
+                        proposal().map_err(|_| NOT_RECOVERABLE)?;
+                        discarded.remove(at);
+                    }
                     (None, None) => {}
                 },
                 Decision::Confirm if confirmed.is_some() => {}

@@ -900,6 +900,38 @@ fn scartare_vale_anche_su_una_confermata() {
     );
 }
 
+#[test]
+fn recupero_rifiutato_se_la_regola_non_propone_piu() {
+    let temp = TempDir::new();
+    let folder = peaks(&temp.0);
+    // Una conferma che la regola di oggi non proporrebbe.
+    let old = format!(
+        "{},anomaly_rr,,\"700 ms, mediana 1000 ms\",confirmed,1",
+        at(100)
+    );
+    fs::write(folder.join("annotations.csv"), format!("{HEADER}{old}\n")).unwrap();
+    let (library, detail) = open(&folder);
+    let key = &detail.chiave;
+    let undo =
+        |library: &Library, key: &str| library.decide(key, Signal::Rr, at(100), Decision::Undo);
+    library
+        .decide(key, Signal::Rr, at(100), Decision::Discard)
+        .unwrap();
+    let before = contents(&folder);
+
+    assert_eq!(
+        undo(&library, key).err().as_deref(),
+        Some("Non posso recuperare questa anomalia: l'app oggi non la propone più e dello scarto restano solo ora e tipo. Resta tra le eliminate.")
+    );
+
+    assert_eq!(contents(&folder), before);
+    let (library, detail) = open(&folder);
+    assert!(undo(&library, &detail.chiave).is_err());
+    let found = library.anomalies(&detail.chiave).unwrap();
+    assert_eq!(rows(&found.scartate), [(100, "Scartata", None, None)]);
+    assert_eq!(rows(&found.proposte), [HIGH, LOW]);
+}
+
 /// Lo scarto di una confermata scrive due file: se la scrittura di `blocked` fallisce, la
 /// conferma resta, anche alla riapertura, e riprovando lo scarto riesce.
 fn half_written(blocked: &str) {
