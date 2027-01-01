@@ -1,0 +1,82 @@
+"use strict";
+// Consultazione: le rimozioni dalla tabella degli avvenimenti. node --test app/ui-tests/*.test.js
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { pagina, istantanea } = require("./pagina.js");
+
+const riga = (dati) => ({
+  fine: null, dettaglio: "", proposta: null, punto: null, segnale: null, nota: null, codice: null, ...dati,
+});
+const nota = (id) => riga({
+  ms: id * 1000, ora: `00:00:0${id}`, voce: "Nota", famiglia: "tuoi", categoria: "annotazione",
+  nota: id, codice: "manual", dettaglio: `testo ${id}`,
+});
+const anomalia = (id) => riga({
+  ms: id * 1000, ora: `00:00:0${id}`, voce: "Battito alto", famiglia: "rilevati", categoria: "anomalia",
+  proposta: { segnale: "hr", inizio: id }, segnale: "hr",
+});
+
+// Una sessione aperta con queste voci; `extra` cambia ciò che il motore risponde.
+async function aperta(voci = [nota(1), nota(2)], extra = {}) {
+  const stato = { voci };
+  const annotazioni = () => stato.voci.filter((v) => v.nota !== null).map((v) => ({ id: v.nota, codice: v.codice }));
+  const motore = {
+    snapshot: () => istantanea(),
+    list_sessions: () => ({
+      cartella: "/dati/prova",
+      sessioni: [{ id: "s", nome: "prova", data: "1 gennaio", inizio: "00:00", durata: "1 h", stato: "Completata", note: [], apribile: true }],
+    }),
+    open_session: () => ({
+      chiave: "s", nome: "prova", data: "1 gennaio", giorno: "1 gennaio", inizio: "00:00:00", stato: "Completata",
+      titolo: "Completata", testo: "", altri: [], fuso: "UTC", fascia: "prova", durata: "1 h", battito_medio: 60,
+      interruzioni: 0, in_totale: null, ultimo_dato: null, fine_auto: null, non_annotabile: null,
+      annotazioni_illeggibili: false, annotazioni: annotazioni(),
+    }),
+    session_log: () => ({
+      voci: [...stato.voci], errore: null, incompleta: false, da_decidere: 0, eventi_persi: false,
+      scartate_perse: false, sola_lettura: null, annotazioni: annotazioni(),
+    }),
+    remove_session_annotation: ({ id }) => {
+      stato.voci = stato.voci.filter((v) => v.nota !== id);
+      return annotazioni();
+    },
+    close_session: () => null,
+    ...extra,
+  };
+  const p = await pagina(motore);
+  await p.premi(p.$("nav-consultazione"));
+  await p.premi(p.$("cons-righe").querySelector("button"));
+  await p.avanti(600);
+  p.stato = stato;
+  p.comando = (chiave, azione, box = "voci-righe") =>
+    p.$(box).querySelector(`[data-chiave="${chiave}"] [data-azione="${azione}"]`);
+  return p;
+}
+const ROTTO = "Non riesco a scrivere annotations.csv (disco pieno)";
+const rotta = { remove_session_annotation: () => { throw ROTTO; } };
+
+test("rimozione fallita premendo \"Apri\": l'errore compare nell'elenco", async () => {
+  const p = await aperta(undefined, rotta);
+  await p.premi(p.comando("nota-1", "rimuovi"));
+  await p.premi(p.$("cons-torna-elenco"));
+  await p.premi(p.$("cons-righe").querySelector("button"));
+  assert.equal(p.visibile("cons-errore"), ROTTO);
+  assert.equal(p.chiamate.filter((c) => c === "open_session").length, 1);
+});
+
+test("rimozione fallita premendo \"Chiudi sessione\" da Registrazione: l'errore compare", async () => {
+  const p = await aperta(undefined, rotta);
+  await p.premi(p.comando("nota-1", "rimuovi"));
+  await p.premi(p.$("nav-registrazione"));
+  await p.premi(p.$("chiudi-sessione"));
+  assert.equal(p.visibile("cons-errore"), ROTTO);
+  assert.ok(!p.chiamate.includes("close_session"));
+});
+
+test("rimozione fallita premendo \"Esporta\": l'errore compare e l'esportazione non si apre", async () => {
+  const p = await aperta(undefined, rotta);
+  await p.premi(p.comando("nota-1", "rimuovi"));
+  await p.premi(p.$("cons-esporta"));
+  assert.equal(p.visibile("cons-errore"), ROTTO);
+  assert.equal(p.$("finestra-esporta").open, false);
+});

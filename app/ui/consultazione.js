@@ -677,7 +677,7 @@
     const detail = loaded()?.detail;
     if (!detail || extracting) return;
     // La copia estratta è un'altra sessione: le rimozioni in attesa finiscono prima.
-    if (!(await window.avvenimenti.attese.subito())) return;
+    if (!(await flushRemovals())) return;
     clearError();
     const seq = openSeq;
     extracting = true;
@@ -713,9 +713,18 @@
   // `view` è la vista chiesta, `shown` quella disegnata; `point` il punto fissato.
   const freshState = (detail) => ({ loading: false, detail, chart: null, view: null, shown: null, point: null });
 
+  // Le rimozioni in attesa finiscono ora. Se una non riesce il comando non parte: si va in
+  // Consultazione, dove l'errore si legge anche sull'elenco.
+  async function flushRemovals() {
+    if (await window.avvenimenti.attese.subito()) return true;
+    showArea("consultazione");
+    showError(window.registro.removalFailure());
+    return false;
+  }
+
   // Con un'annotazione scritta a metà si chiede prima di lasciare la sessione.
   // Le rimozioni in attesa finiscono prima che la sessione cambi; se una fallisce si resta.
-  const mayLeave = async () => (await window.areaAnnotazioni.confirmLeave()) && window.avvenimenti.attese.subito();
+  const mayLeave = async () => (await window.areaAnnotazioni.confirmLeave()) && flushRemovals();
 
   // Vince sempre l'ultimo comando: una risposta superata non cambia la schermata.
   async function openWith(hint, command, args) {
@@ -915,6 +924,7 @@
     averages,
     showsRmssd: () => hrvMetric === "rmssd" && hrvFiltered,
     showError,
+    flushRemovals,
     clock,
   };
 })();

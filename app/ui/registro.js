@@ -30,6 +30,7 @@
   let failed = ""; // l'ultima lettura o azione non riuscita
   let filter = "all";
   let removalError = ""; // l'ultima rimozione non riuscita: una rilettura non la cancella
+  let lastFailure = ""; // la stessa, anche di una sessione non più a video
   let asked = 0;
   let busy = false;
   let drawn = null; // l'intervallo dei grafici disegnati, `{da_ms, a_ms}`
@@ -351,6 +352,7 @@
       window.areaAnnotazioni.removed(id);
       if (target === detail) await refresh();
     }, (error) => {
+      lastFailure = String(error);
       if (target !== detail) return;
       removalError = String(error);
       render();
@@ -503,5 +505,7 @@
     window.consultazione.goTo(row);
   });
 
-  window.registro = { session, refresh, viewChanged, points, instants, chooseAt, focusNote, settled };
+  const removalFailure = () => lastFailure;
+
+  window.registro = { removalFailure, session, refresh, viewChanged, points, instants, chooseAt, focusNote, settled };
 })();

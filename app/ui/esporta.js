@@ -92,7 +92,7 @@
     try {
       const session = detail;
       // Le rimozioni in attesa finiscono prima: il pacchetto non deve portarle.
-      if (!(await window.avvenimenti.attese.subito())) return;
+      if (!(await window.consultazione.flushRemovals())) return;
       // Senza la tabella non si sa quante anomalie restano fuori.
       const data = await window.registro.settled();
       const offset = typed();
