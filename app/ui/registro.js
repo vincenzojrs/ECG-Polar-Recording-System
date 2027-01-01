@@ -274,7 +274,25 @@
     legend();
   }
 
+  // La tabella si è ricreata: il focus che era lì torna sulla sua riga o, se non c'è più, su
+  // quella vicina (la seguente, poi la precedente): stesso comando, altrimenti quello dell'ora.
+  function refocus(focused, before) {
+    const box = $("voci-righe");
+    const at = before.indexOf(focused.closest("[data-chiave]").dataset.chiave);
+    const row = [...before.slice(at), ...before.slice(0, at).reverse()]
+      .map((chiave) => box.querySelector(`[data-chiave="${chiave}"]`))
+      .find(Boolean);
+    const action = (name) => row?.querySelector(`[data-azione="${name}"]`);
+    // "Ripristina" sta al posto di "Rimuovi".
+    const same = focused.dataset.azione === "ripristina" ? "rimuovi" : focused.dataset.azione;
+    (action(focused.dataset.azione) ?? action(same) ?? action("vai") ?? fallback(box)).focus();
+  }
+
   function render() {
+    // Solo se il focus è nella tabella: a chi è altrove non si toglie.
+    const body = $("voci-righe");
+    const focused = body.contains(document.activeElement) ? document.activeElement : null;
+    const before = focused ? [...body.children].map((tr) => tr.dataset.chiave) : [];
     message("voci-sommario", summary());
     // Anche in cima alla colonna: la tabella sta sotto i grafici.
     for (const id of ["voci-errore", "colonna-errore"]) message(id, removalError || failed || data?.errore || "");
@@ -299,6 +317,7 @@
     $("voci-righe").replaceChildren(...shown.map(line));
     renderSide();
     legend();
+    if (focused) refocus(focused, before);
   }
 
   // L'ultima lettura chiesta.
@@ -361,16 +380,8 @@
     rowButton(row, "ripristina", box)?.focus();
   }
 
-  // Le righe si rifanno quando un'attesa nasce o finisce; il focus non si perde.
-  attese.ascolta(() => {
-    const box = $("voci-righe");
-    const focused = box.contains(document.activeElement) ? document.activeElement : null;
-    const chiave = focused?.closest("[data-chiave]").dataset.chiave;
-    render();
-    if (!focused) return;
-    const again = box.querySelector(`[data-chiave="${chiave}"] [data-azione="${focused.dataset.azione}"]`);
-    (again ?? fallback(box)).focus();
-  });
+  // Le righe si rifanno quando un'attesa nasce o finisce.
+  attese.ascolta(render);
 
   async function decide(row, action, box) {
     if (busy) return;

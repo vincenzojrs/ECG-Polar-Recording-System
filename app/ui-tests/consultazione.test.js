@@ -124,3 +124,44 @@ test("X sulla nota in modifica senza modifiche: nessuna domanda", async () => {
   await p.avanti(6000);
   assert.ok(p.chiamate.includes("remove_session_annotation"));
 });
+
+// "Rimuovi" dalla tabella e i 5 secondi.
+async function rimuovi(p, id) {
+  await p.premi(p.comando(`nota-${id}`, "rimuovi"));
+  await p.avanti(6000);
+}
+const aFuoco = (p) => p.document.activeElement;
+
+test("dopo la rimozione il focus va allo stesso comando della riga vicina", async () => {
+  const p = await aperta([nota(1), nota(2), nota(3)]);
+  await rimuovi(p, 2);
+  assert.equal(aFuoco(p), p.comando("nota-3", "rimuovi"));
+  await rimuovi(p, 3);
+  assert.equal(aFuoco(p), p.comando("nota-1", "rimuovi"));
+});
+
+test("se la riga vicina non ha quel comando, il focus va al suo comando dell'ora", async () => {
+  const p = await aperta([nota(1), anomalia(2)]);
+  await rimuovi(p, 1);
+  assert.equal(aFuoco(p), p.comando("hr-2", "vai"));
+});
+
+test("a tabella vuota il focus va al filtro scelto", async () => {
+  const p = await aperta([nota(1)]);
+  await rimuovi(p, 1);
+  assert.equal(aFuoco(p), p.$("voci-filtri").querySelector('[data-filtro="all"]'));
+});
+
+test("rimozione non riuscita: il focus resta sulla riga", async () => {
+  const p = await aperta(undefined, rotta);
+  await rimuovi(p, 1);
+  assert.equal(aFuoco(p), p.comando("nota-1", "rimuovi"));
+});
+
+test("chi intanto è altrove non si vede portare via il focus", async () => {
+  const p = await aperta();
+  await p.premi(p.comando("nota-1", "rimuovi"));
+  p.$("nav-registrazione").focus();
+  await p.avanti(6000);
+  assert.equal(aFuoco(p), p.$("nav-registrazione"));
+});
