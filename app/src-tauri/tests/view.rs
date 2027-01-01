@@ -388,7 +388,7 @@ fn interrotta_durata_non_disponibile() {
     );
     assert_eq!(
         detail.ultimo_dato.as_deref(),
-        Some("Ultimo dato scritto: 02:41:07. Nessuna curva, evento o nota dopo.")
+        Some("Ultimo dato scritto: 02:41:07. Nessuna curva, avvenimento o nota dopo.")
     );
     assert_eq!(detail.fine, "02:41:07");
 }
@@ -912,7 +912,7 @@ fn con_eventi_persi_i_buchi_non_si_contano() {
     let gaps = detail.altri.iter().find(|a| a.titolo == "Buchi nei dati");
     assert_eq!(
         gaps.map(|a| &*a.testo),
-        Some("Interruzioni non disponibili: eventi illeggibili. Le curve restano spezzate: i buchi non si colmano.")
+        Some("Interruzioni non disponibili: avvenimenti illeggibili. Le curve restano spezzate: i buchi non si colmano.")
     );
 }
 

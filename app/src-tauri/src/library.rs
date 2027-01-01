@@ -19,7 +19,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 pub const SUPERSEDED: &str = "Richiesta superata da un comando successivo.";
 
 const NOT_SAVED: &str = "Non riesco a scrivere annotations.csv. La nota resta nel modulo: controlla spazio e permessi, poi riprova. I campioni non sono stati toccati.";
-const NOT_REMOVED: &str = "Non riesco a scrivere annotations.csv: la nota non è stata eliminata. Controlla spazio e permessi, poi riprova.";
+const NOT_REMOVED: &str = "Non riesco a scrivere annotations.csv. Controlla spazio e permessi, poi riprova.";
 const READ_ONLY: &str = "Questa nota non si può modificare.";
 
 const NOISE_NOT_SAVED: &str = "Non riesco a scrivere annotations.csv: il rumore non è stato segnato. Controlla spazio e permessi, poi riprova.";
@@ -404,7 +404,7 @@ impl Library {
         Ok(log::table(&night, error))
     }
 
-    /// Conferma, scarta o rimette com'era la proposta di `signal` che inizia a
+    /// Scarta o rimette com'era la proposta di `signal` che inizia a
     /// `start_ns`. Scartare una confermata a mano la toglie anche dalle annotazioni.
     pub fn decide(
         &self,
