@@ -201,6 +201,14 @@
     show(key(row));
   }
 
+  // Esc toglie il punto e la scelta.
+  function unchoose() {
+    if (chosen === null) return;
+    chosen = null;
+    render();
+    window.consultazione.drawCharts();
+  }
+
   // Dopo un'azione in colonna la scelta passa alla voce vicina, e con lei il cursore.
   function follow(row) {
     choose(row);
@@ -524,5 +532,5 @@
 
   const removalFailure = () => lastFailure;
 
-  window.registro = { notRemoved, removalFailure, session, refresh, viewChanged, points, instants, chooseAt, focusNote, settled };
+  window.registro = { notRemoved, removalFailure, session, refresh, unchoose, viewChanged, points, instants, chooseAt, focusNote, settled };
 })();

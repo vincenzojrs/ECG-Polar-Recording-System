@@ -303,9 +303,16 @@
     pick: (from, to, end) => window.areaAnnotazioni.pick(from, to, end),
     draft: () => window.areaAnnotazioni.draft(),
     open: (ms) => window.areaAnnotazioni.open(ms),
+    annotate: () => annotate(),
+    unchoose: () => window.registro.unchoose(),
+    active: () => isActive() && !showingList(),
   });
   const annotatable = () => (loaded()?.point ?? null) !== null && !loaded().detail.non_annotabile;
-  const annotate = () => annotatable() && window.areaAnnotazioni.open(loaded().point);
+  function annotate() {
+    if (!annotatable()) return false;
+    window.areaAnnotazioni.open(loaded().point);
+    return true;
+  }
 
   function renderCharts() {
     const state = loaded();
@@ -544,34 +551,6 @@
     state.point = ms;
     renderAnnotate();
     cursor.refresh();
-  }
-
-  // I tasti sui grafici. Nei campi restano del campo.
-  function onKey(e) {
-    const view = loaded()?.view;
-    if (!view || !isActive() || showingList()) return;
-    if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || document.querySelector("dialog[open]")) return;
-    if (e.target.closest?.("input, select, textarea")) return;
-    const point = loaded().point;
-    const center = Math.round((view.start + view.stop) / 2);
-    const direction = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
-    if (e.key === "Escape") {
-      if (point !== null) setPoint(null);
-      else zoom(window.vista.whole);
-    } else if (e.key.toLowerCase() === "a" && !e.shiftKey) {
-      if (!annotatable()) return;
-      annotate();
-    } else if (e.key === "Enter" && e.target.classList?.contains("chart")) {
-      // Come il clic.
-      if (!window.areaAnnotazioni.pick(center, null, view.stop)) setPoint(center);
-    } else if (direction && e.shiftKey) {
-      setPoint(window.vista.step(view, point ?? center, direction));
-    } else if (direction) {
-      setView(window.vista.shift(view, direction));
-    } else {
-      return;
-    }
-    e.preventDefault();
   }
 
   // L'elenco nuovo vale per la sessione a cui è stato chiesto, anche se non è più a video.
@@ -909,8 +888,6 @@
     }
     renderAverage(name);
   }
-
-  document.addEventListener("keydown", onKey);
 
   const { clock } = window.grafici;
   window.consultazione = {

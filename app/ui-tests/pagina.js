@@ -159,6 +159,7 @@ function documento() {
       queueMicrotask(() => this.emetti("close"));
     }
     requestSubmit() { this.emetti("submit"); }
+    setPointerCapture() {}
     getClientRects() { return this.isConnected && this.visibile ? [{}] : []; }
     getBoundingClientRect() { return { top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0 }; }
     scrollIntoView() {}
@@ -183,7 +184,9 @@ function documento() {
   }
 
   const body = radice.querySelector("body");
+  const ascolti = {};
   return {
+    ascolti,
     body,
     documentElement: Object.assign(radice, { clientWidth: 1200 }),
     get activeElement() {
@@ -194,7 +197,7 @@ function documento() {
     getElementById: (id) => radice.tutti().find((n) => n.id === id) ?? null,
     querySelector: (s) => radice.querySelector(s),
     querySelectorAll: (s) => radice.querySelectorAll(s),
-    addEventListener() {},
+    addEventListener(tipo, fai) { (ascolti[tipo] ??= []).push(fai); },
   };
 }
 
@@ -260,7 +263,23 @@ async function pagina(motore) {
   };
   // Ciò che si legge davvero: l'elemento non è nascosto, né lo è chi lo contiene.
   const visibile = (id) => ($(id).visibile ? $(id).textContent : "");
-  return { window: mondo, document, $, avanti, premi, visibile, chiamate };
+  // Un tasto premuto su ciò che ha il focus: sale fino al documento, come nella pagina.
+  const tasto = async (key, altro = {}) => {
+    let fermo = false;
+    const target = document.activeElement;
+    const evento = {
+      key, target, defaultPrevented: false, repeat: false, ...altro,
+      preventDefault() { evento.defaultPrevented = true; },
+      stopPropagation() { fermo = true; },
+    };
+    for (let nodo = target; nodo && !fermo; nodo = nodo.parent) {
+      for (const { fai } of nodo.ascolti.keydown ?? []) fai(evento);
+    }
+    if (!fermo) for (const fai of document.ascolti.keydown ?? []) fai(evento);
+    await avanti(0);
+    return evento;
+  };
+  return { window: mondo, document, $, avanti, premi, visibile, chiamate, tasto };
 }
 
 // La risposta di `snapshot` con la fascia pronta: `registrazione` cambia ciò che serve.
