@@ -52,8 +52,17 @@ async function aperta(voci = [nota(1), nota(2)], extra = {}) {
     p.$(box).querySelector(`[data-chiave="${chiave}"] [data-azione="${azione}"]`);
   return p;
 }
-const ROTTO = "Non riesco a scrivere annotations.csv (disco pieno)";
-const rotta = { remove_session_annotation: () => { throw ROTTO; } };
+const DISCO = "Non riesco a scrivere annotations.csv (disco pieno)";
+const ROTTO = `La nota non è stata eliminata: ${DISCO}`;
+const rotta = { remove_session_annotation: () => { throw `Nota non salvata. ${DISCO}`; } };
+
+test("rimozione fallita: in tabella e nella colonna si legge che la nota non è stata eliminata", async () => {
+  const p = await aperta(undefined, rotta);
+  await p.premi(p.comando("nota-1", "rimuovi"));
+  await p.avanti(6000);
+  assert.equal(p.$("voci-errore").textContent, ROTTO);
+  assert.equal(p.$("colonna-errore").textContent, ROTTO);
+});
 
 test("rimozione fallita premendo \"Apri\": l'errore compare nell'elenco", async () => {
   const p = await aperta(undefined, rotta);

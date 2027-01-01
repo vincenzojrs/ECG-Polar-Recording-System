@@ -35,16 +35,53 @@ test("\"Ferma registrazione\" non dipende dalle rimozioni di Consultazione", asy
   assert.ok(p.chiamate.includes("stop_recording"));
 });
 
-test("se la rimozione di una nota della registrazione fallisce, il comando non parte e si dice perché", async () => {
-  const { motore } = registratore({ remove_annotation: () => { throw "disco pieno"; } });
-  const p = await pagina(motore);
+// L'errore del motore e come si legge a schermo.
+const DISCO = "Non riesco a scrivere annotations.csv (disco pieno).";
+const NON_ELIMINATA = `La nota non è stata eliminata: ${DISCO}`;
+const discoPieno = { remove_annotation: () => { throw `Nota non salvata. ${DISCO}`; } };
+
+test("rimozione fallita: l'elenco delle note dice che la nota non è stata eliminata", async () => {
+  const p = await pagina(registratore(discoPieno).motore);
+  await p.premi(elimina(p));
+  await p.avanti(5000);
+  assert.equal(p.visibile("errore-annotazione"), NON_ELIMINATA);
+});
+
+test("rimozione fallita: un altro comando non parte e lo dice una volta sola", async () => {
+  const p = await pagina(registratore(discoPieno).motore);
+  await p.premi(elimina(p));
+  await p.premi(p.$("mostra-cartella"));
+  assert.ok(!p.chiamate.includes("reveal"));
+  const messaggio = `Il comando "Mostra nella cartella" non è partito. ${NON_ELIMINATA}`;
+  assert.equal(p.visibile("errore-file"), messaggio);
+  // La fascia di Consultazione non ripete l'errore dell'elenco.
+  await p.premi(p.$("nav-consultazione"));
+  await p.avanti(200);
+  assert.equal(p.visibile("avviso-reg-errore"), messaggio);
+});
+
+test("rimozione fallita: \"Ferma registrazione\" ferma al primo clic e avvisa che la nota resta", async () => {
+  const p = await pagina(registratore(discoPieno).motore);
   await p.premi(elimina(p));
   await p.premi(p.$("stop"));
-  assert.ok(!p.chiamate.includes("stop_recording"));
-  assert.equal(
-    p.visibile("errore-file"),
-    "Il comando \"Ferma registrazione\" non è partito: una nota non è stata eliminata. disco pieno",
-  );
+  const ordine = p.chiamate.filter((c) => c === "remove_annotation" || c === "stop_recording");
+  assert.deepEqual(ordine, ["remove_annotation", "stop_recording"]);
+  await p.avanti(600);
+  assert.equal(p.visibile("nota-rimasta"), NON_ELIMINATA);
+  assert.equal(p.visibile("errore-file"), "");
+  await p.premi(p.$("registra"));
+  await p.avanti(400);
+  assert.equal(p.visibile("nota-rimasta"), "");
+});
+
+test("falliscono la rimozione e lo stop: si leggono entrambi", async () => {
+  const p = await pagina(registratore({ ...discoPieno, stop_recording: () => { throw "stop non riuscito"; } }).motore);
+  await p.premi(elimina(p));
+  await p.premi(p.$("stop"));
+  await p.avanti(600);
+  assert.equal(p.visibile("nota-rimasta"), NON_ELIMINATA);
+  assert.equal(p.visibile("errore-file"), "stop non riuscito");
+  assert.equal(p.visibile("errore-annotazione"), "");
 });
 
 test("\"Ferma registrazione\" a mano elimina subito la nota in attesa, prima dello stop", async () => {

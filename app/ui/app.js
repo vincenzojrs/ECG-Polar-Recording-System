@@ -267,11 +267,11 @@ function noteRow({ id, ora_ms }) {
         // Il motore: la registrazione è già chiusa e la nota resta nel file. Non è un'attesa
         // fallita, che fermerebbe il prossimo "Avvia".
         if (!String(error).startsWith("Si annota solo durante la registrazione")) throw error;
-        $("nota-rimasta").hidden = false;
+        noteKept(CLOSED_FIRST);
         return;
       }
       drop();
-    }, (error) => noteError((removalFailed = String(error))));
+    }, (error) => noteError((removalFailed = window.registro.notRemoved(error))));
     undo?.focus();
   });
   remove.setAttribute("aria-label", `Elimina la nota delle ${at}`);
@@ -298,6 +298,13 @@ function noteRow({ id, ora_ms }) {
   $("elenco-annotazioni").prepend(row);
 }
 
+// L'avviso fisso di una nota rimasta nel file, visibile anche a registrazione chiusa.
+const CLOSED_FIRST = "La nota non è stata eliminata: la registrazione si è chiusa prima";
+function noteKept(message) {
+  text($("nota-rimasta"), message);
+  $("nota-rimasta").hidden = false;
+}
+
 let recordedBefore = false;
 function annotations(r) {
   // L'avviso di una nota rimasta vale fino alla registrazione successiva.
@@ -305,7 +312,7 @@ function annotations(r) {
   recordedBefore = r.attiva;
   // A registrazione chiusa nessuna rimozione può più riuscire: le attese si chiudono qui.
   if (!r.attiva) {
-    for (const id of rows.keys()) if (attese.ripristina(`reg:${id}`)) $("nota-rimasta").hidden = false;
+    for (const id of rows.keys()) if (attese.ripristina(`reg:${id}`)) noteKept(CLOSED_FIRST);
   }
   $("annotazione").classList.toggle("spento", !r.attiva);
   $("annotazione-spenta").hidden = r.attiva;
@@ -453,7 +460,8 @@ function render(view) {
   value("batteria", view.batteria, " %");
   draw(view.ecg);
   // Consultazione mostra anche gli errori scritti solo in questa pagina.
-  window.consultazione.tick(view, [$("errore-annotazione").textContent, failed].filter(Boolean).join(" "));
+  const noted = $("errore-annotazione").textContent;
+  window.consultazione.tick(view, [failed.includes(noted) ? "" : noted, failed].filter(Boolean).join(" "));
 }
 
 // Una risposta superata da una richiesta successiva si scarta: toglierebbe la riga
@@ -481,9 +489,12 @@ function command(button, name, args, next) {
       try {
         await saving;
         // Le note in attesa di essere rimosse vanno via ora: dopo, la sessione può essere
-        // finita o un'altra. Se una non riesce il comando non parte.
+        // finita o un'altra. Se una non riesce il comando non parte, tranne "Ferma": non poter
+        // fermare è il danno peggiore. Si ferma, e la nota resta nel file con il suo avviso.
         if (!(await attese.subito())) {
-          throw `Il comando "${$(button).textContent}" non è partito: una nota non è stata eliminata. ${removalFailed}`;
+          if (name !== "stop_recording") throw `Il comando "${$(button).textContent}" non è partito. ${removalFailed}`;
+          noteError("");
+          noteKept(removalFailed);
         }
         if (typeof name === "function") await name();
         else await invoke(name, args?.());

@@ -24,6 +24,10 @@
     eliminati: "Nessuna anomalia eliminata.",
   };
 
+  // Come si dice una rimozione non riuscita, qui e in Registrazione. Il "Nota non salvata."
+  // del motore, per una rimozione, porta fuori strada.
+  const notRemoved = (error) => `La nota non è stata eliminata: ${String(error).replace(/^Nota non salvata\. /, "")}`;
+
   let detail = null;
   let last = null; // l'ultima sessione mostrata
   let data = null; // la risposta del motore
@@ -371,9 +375,9 @@
       window.areaAnnotazioni.removed(id);
       if (target === detail) await refresh();
     }, (error) => {
-      lastFailure = String(error);
+      lastFailure = notRemoved(error);
       if (target !== detail) return;
-      removalError = String(error);
+      removalError = lastFailure;
       render();
       revealError(box, rowButton(row, "rimuovi", box));
     });
@@ -519,5 +523,5 @@
 
   const removalFailure = () => lastFailure;
 
-  window.registro = { removalFailure, session, refresh, viewChanged, points, instants, chooseAt, focusNote, settled };
+  window.registro = { notRemoved, removalFailure, session, refresh, viewChanged, points, instants, chooseAt, focusNote, settled };
 })();
