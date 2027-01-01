@@ -89,7 +89,17 @@ test("l'ordine è Annota, Notte intera, +, -, <, >, miniatura", () => {
   nav(root, {});
   delete global.document;
   delete global.ResizeObserver;
-  const names = (el) => (el.tag === "button" ? [el.textContent]
+  // I simboli sono disegnati, non scritti: al centro del pulsante per costruzione.
+  const label = (el) => {
+    if (!el.children.length) return el.textContent;
+    assert.equal(el.textContent, "");
+    assert.equal(el.attrs["aria-label"] !== undefined, true);
+    assert.match(el.className, /navigatore-simbolo/);
+    const [icona] = el.children;
+    assert.equal(icona.attrs["aria-hidden"], "true");
+    return icona.className.replace("avv-icona avv-icona--", "");
+  };
+  const names = (el) => (el.tag === "button" ? [label(el)]
     : el.className === "navigatore-striscia" ? ["miniatura"] : el.children.flatMap(names));
-  assert.deepEqual(names(root), ["Annota", "Notte intera", "+", "-", "<", ">", "miniatura"]);
+  assert.deepEqual(names(root), ["Annota", "Notte intera", "piu", "meno", "sinistra", "destra", "miniatura"]);
 });

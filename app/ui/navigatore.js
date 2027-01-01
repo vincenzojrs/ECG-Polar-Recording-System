@@ -67,6 +67,12 @@
       el.addEventListener("click", onClick);
       return el;
     };
+    // Il simbolo è disegnato (avvenimenti.css): un carattere non starebbe al centro.
+    const symbol = (icon, name, parent, onClick) => {
+      const el = button("", name, parent, onClick, "navigatore-simbolo");
+      element("span", `avv-icona avv-icona--${icon}`, el).setAttribute("aria-hidden", "true");
+      return el;
+    };
     const handle = (part, name, parent, className) => {
       const el = element("div", className, parent);
       el.tabIndex = 0;
@@ -88,10 +94,10 @@
     annotate.disabled = true;
     const tools = element("div", "navigatore-strumenti", root);
     const whole = button("Notte intera", "", tools, () => change(fit(state.night, state.night.origin, Infinity)));
-    const closer = button("+", "Dimezza il tratto mostrato", tools, () => change(zoom(state.night, state.view, 0.5, state.point)));
-    const wider = button("-", "Raddoppia il tratto mostrato", tools, () => change(zoom(state.night, state.view, 2, state.point)));
-    const previous = button("<", "Voce precedente", tools, () => step(-1));
-    const next = button(">", "Voce successiva", tools, () => step(1));
+    const closer = symbol("piu", "Dimezza il tratto mostrato", tools, () => change(zoom(state.night, state.view, 0.5, state.point)));
+    const wider = symbol("meno", "Raddoppia il tratto mostrato", tools, () => change(zoom(state.night, state.view, 2, state.point)));
+    const previous = symbol("sinistra", "Voce precedente", tools, () => step(-1));
+    const next = symbol("destra", "Voce successiva", tools, () => step(1));
     const track = element("div", "navigatore-striscia", root);
     const canvas = element("canvas", "", track);
     canvas.setAttribute("aria-hidden", "true");
