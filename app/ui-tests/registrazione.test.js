@@ -54,4 +54,40 @@ test("\"Ferma registrazione\" a mano elimina subito la nota in attesa, prima del
   await p.premi(p.$("stop"));
   const ordine = p.chiamate.filter((c) => c === "remove_annotation" || c === "stop_recording");
   assert.deepEqual(ordine, ["remove_annotation", "stop_recording"]);
+  assert.equal(p.visibile("nota-rimasta"), "");
+});
+
+const RIMASTA = "La nota non è stata eliminata: la registrazione si è chiusa prima";
+
+test("stop automatico entro i 5 secondi: la nota resta, si dice, e \"Avvia\" parte al primo clic", async () => {
+  const { stato, motore } = registratore();
+  const p = await pagina(motore);
+  await p.premi(elimina(p));
+  await p.avanti(1000);
+  stato.attiva = false;
+  await p.avanti(400);
+  assert.equal(p.visibile("nota-rimasta"), RIMASTA);
+  assert.equal(p.window.avvenimenti.attese.trascorso("reg:1"), null);
+  await p.avanti(10000);
+  // L'attesa è chiusa: il motore non viene più chiamato e il messaggio resta.
+  assert.ok(!p.chiamate.includes("remove_annotation"));
+  assert.equal(p.visibile("nota-rimasta"), RIMASTA);
+  await p.premi(p.$("registra"));
+  assert.ok(p.chiamate.includes("start_recording"));
+  await p.avanti(400);
+  assert.equal(p.visibile("nota-rimasta"), "");
+});
+
+test("la registrazione si chiude mentre la rimozione è già partita: la nota resta e si dice", async () => {
+  const { stato, motore } = registratore();
+  motore.remove_annotation = () => {
+    stato.attiva = false;
+    throw "Si annota solo durante la registrazione.";
+  };
+  const p = await pagina(motore);
+  await p.premi(elimina(p));
+  await p.avanti(5400);
+  assert.equal(p.visibile("nota-rimasta"), RIMASTA);
+  await p.premi(p.$("registra"));
+  assert.ok(p.chiamate.includes("start_recording"));
 });

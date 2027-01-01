@@ -261,7 +261,15 @@ function noteRow({ id, ora_ms }) {
     noteError("");
     attese.avvia(key, async () => {
       await saving;
-      await invoke("remove_annotation", { id });
+      try {
+        await invoke("remove_annotation", { id });
+      } catch (error) {
+        // Il motore: la registrazione è già chiusa e la nota resta nel file. Non è un'attesa
+        // fallita, che fermerebbe il prossimo "Avvia".
+        if (!String(error).startsWith("Si annota solo durante la registrazione")) throw error;
+        $("nota-rimasta").hidden = false;
+        return;
+      }
       drop();
     }, (error) => noteError((removalFailed = String(error))));
     undo?.focus();
@@ -290,7 +298,15 @@ function noteRow({ id, ora_ms }) {
   $("elenco-annotazioni").prepend(row);
 }
 
+let recordedBefore = false;
 function annotations(r) {
+  // L'avviso di una nota rimasta vale fino alla registrazione successiva.
+  if (r.attiva && !recordedBefore) $("nota-rimasta").hidden = true;
+  recordedBefore = r.attiva;
+  // A registrazione chiusa nessuna rimozione può più riuscire: le attese si chiudono qui.
+  if (!r.attiva) {
+    for (const id of rows.keys()) if (attese.ripristina(`reg:${id}`)) $("nota-rimasta").hidden = false;
+  }
   $("annotazione").classList.toggle("spento", !r.attiva);
   $("annotazione-spenta").hidden = r.attiva;
   $("annotazione-attiva").hidden = !r.attiva;
