@@ -81,9 +81,6 @@ button:disabled, select:disabled, input:disabled, fieldset:disabled select, fiel
 .dati { display: flex; flex-wrap: wrap; gap: var(--spazio-3) var(--spazio-5); margin-bottom: var(--spazio-3); }
 /* Una testata: etichetta sopra, valore sotto, l'eventuale dettaglio ancora sotto. */
 .valori dl + dl { margin-top: var(--spazio-2); }
-/* Nei box sintetici il dettaglio sta sulla riga del valore. */
-.box.valori { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0 var(--spazio-5); }
-.box.valori dl + dl { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--spazio-2); margin: 0; font-size: 13px; line-height: 30px; }
 .forte, .dati dd { font-weight: 600; font-variant-numeric: tabular-nums; }
 .dati .big { font-size: 14px; line-height: 20px; letter-spacing: 0; }
 .titolo-grafico { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--spazio-1) var(--spazio-4); margin-bottom: var(--spazio-2); }
@@ -127,8 +124,7 @@ dialog dd { margin-bottom: var(--spazio-3); }
 .testata-info > div { display: flex; flex-direction: column; align-items: flex-start; gap: var(--spazio-1); min-width: 0; }
 .testata-notte > p { margin: var(--spazio-2) 0 0; }
 #cons-avvisi > * { margin: 0 0 var(--spazio-4); }
-.box-sintetici { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--spazio-4); margin-bottom: var(--spazio-4); }
-.box-sintetici > .box { margin: 0; }
+.box-sintetici { margin: 0 0 var(--spazio-4); }
 .vuoto { display: flex; flex-direction: column; align-items: flex-start; gap: var(--spazio-3); padding: var(--spazio-7) var(--spazio-6); }
 .vuoto h2 { font-size: 20px; line-height: 28px; margin: 0; }
 /* Trascinare sul grafico sceglie un intervallo: non deve scorrere né selezionare testo. */
@@ -212,27 +208,10 @@ button.ora { min-width: var(--spazio-8); padding: 0; border: 0; background: none
   #voci-filtri > button { padding: 0 9px; }
 }
 
-/* Le voci dell'intervallo a fianco dei grafici, da 1000 px in su: sotto c'è la tabella. */
-#cons-fianco { display: none; }
+/* Il menu di destra (avvenimenti.css) a fianco dei grafici; l'altezza la dà consultazione.js. */
 @media (min-width: 1000px) {
   .grafici-fianco { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: var(--spazio-4); align-items: start; }
-  /* L'altezza è quella del primo grafico (consultazione.js): scorre solo l'elenco, e il messaggio d'errore non copre i pulsanti. */
-  #cons-fianco { display: flex; flex-direction: column; position: sticky; top: var(--spazio-3); overflow: auto; margin: 0; padding: var(--spazio-3); }
 }
-#fianco-voci { flex: 1 1 0; min-height: calc(2 * var(--spazio-9)); overflow-y: auto; list-style: none; margin: 0; padding: var(--spazio-2); }
-#fianco-voci li + li { margin-top: var(--spazio-2); }
-#fianco-voci li { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--spazio-3); overflow-wrap: anywhere; }
-.voce-riga { flex: 1 1 0; display: flex; align-items: center; justify-content: space-between; gap: var(--spazio-2); min-width: 0; min-height: 32px; padding: 0 var(--spazio-2); border: 0; border-radius: var(--raggio-scheda); background: none; text-align: left; font-size: 13px; font-variant-numeric: tabular-nums; }
-.voce-riga > :first-child { white-space: nowrap; }
-.voce-riga > :last-child { min-width: 0; text-align: right; }
-.voce-riga[aria-current="true"], .voce-riga[aria-current="true"]:hover { background: var(--accento-tenue); color: var(--accento-forte); font-weight: 600; }
-.voce.scartata .voce-riga { text-decoration: line-through; color: var(--testo-secondario); }
-#fianco-voci .azioni { flex-direction: row; flex-wrap: wrap; justify-content: flex-end; margin-left: auto; }
-#fianco-voci .azioni { gap: var(--spazio-2); }
-#fianco-voci .azioni button { padding: 0 var(--spazio-2); }
-/* Tondi da 24 px in una riga di 32: non toccano l'evidenziazione. */
-#fianco-voci .azioni button:is([data-azione="modifica"], [data-azione="annota"], [data-azione="undo"], [data-azione="discard"], [data-azione="rimuovi"]) { width: 24px; min-width: 24px; height: 24px; min-height: 24px; padding: 0; border-radius: 50%; font-size: 12px; line-height: 1; }
-#fianco-voci .azioni button[aria-pressed="true"] { background: var(--accento-tenue); border-color: var(--accento-contorno); color: var(--accento-forte); }
 
 /* Modulo dell'annotazione, in basso e sempre in vista. */
 .chart .bozza { min-width: 2px; border: 0 solid var(--accento); border-width: 0 2px; background: color-mix(in srgb, var(--accento) 20%, transparent); }

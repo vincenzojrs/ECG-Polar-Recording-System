@@ -36,6 +36,7 @@
   let editedIn = null; // l'elenco da cui è partito l'ultimo "Modifica"
   let chosen = null; // la voce scelta nella colonna, come `key`
   let marks = []; // i segni dei grafici disegnati: sospetto, assente e tuoi per la legenda
+  let signal = "tutte"; // il filtro della colonna per tipo di anomalia
 
   const rows = () => (data ? window.vista.rowsOf(data.voci, filter) : []);
   // Ciò che ritrova una riga dopo un nuovo disegno.
@@ -45,14 +46,20 @@
     return row.nota === null ? `riga-${data.voci.indexOf(row)}` : `nota-${row.nota}`;
   };
   // La tabella e la colonna hanno le stesse righe e le stesse azioni: `box` dice dove si è.
-  const sideRows = () => (data && drawn ? window.vista.inView(data.voci, drawn.da_ms, drawn.a_ms) : []);
-  const inSide = (box) => box === $("fianco-voci");
+  const viewRows = () => (data && drawn ? window.vista.inView(data.voci, drawn.da_ms, drawn.a_ms) : []);
+  // La voce scelta resta in colonna anche se il filtro la nasconderebbe.
+  const filtered = (found) => {
+    const kept = new Set(window.vista.ofSignal(found, signal));
+    return found.filter((row) => kept.has(row) || key(row) === chosen);
+  };
+  const sideRows = () => filtered(viewRows());
+  const inSide = (box) => box === $("colonna-righe");
   const listOf = (box) => (inSide(box) ? sideRows() : rows());
-  const boxOf = (e) => e.currentTarget.closest("#voci-righe, #fianco-voci");
+  const boxOf = (e) => e.currentTarget.closest("#voci-righe, #colonna-righe");
   const rowButton = (row, action, box = $("voci-righe")) => box.querySelector(`[data-chiave="${key(row)}"] [data-azione="${action}"]`);
   // Dove va il focus quando in un elenco non resta una riga a cui darlo.
   const fallback = (box) =>
-    inSide(box) ? $("fianco-titolo") : $("voci-filtri").querySelector(`[data-filtro="${filter}"]`);
+    inSide(box) ? $("colonna-titolo") : $("voci-filtri").querySelector(`[data-filtro="${filter}"]`);
 
   function message(id, content) {
     if ($(id).hidden !== !content) $(id).hidden = !content;
@@ -66,14 +73,6 @@
     if (name) element.setAttribute("aria-label", name);
     element.dataset.azione = action;
     element.addEventListener("click", onClick);
-    return element;
-  }
-
-  // In colonna il comando è un segno, con il nome intero accanto.
-  const PENCIL = "\u270E\uFE0E";
-  function icon(sign, name, action, onClick) {
-    const element = button(sign, name, action, onClick);
-    element.title = name;
     return element;
   }
 
@@ -91,7 +90,7 @@
       }
       const away = `Rimuovi nota delle ${row.ora}`;
       const confirm = (e) => e.detail <= 1 && ask(row.nota, row, boxOf(e));
-      const removal = short ? icon("\u2715", away, "rimuovi", confirm) : button("Rimuovi", away, "rimuovi", confirm);
+      const removal = short ? window.avvenimenti.tasto("elimina", "rimuovi", away, confirm) : button("Rimuovi", away, "rimuovi", confirm);
       const name = `Modifica nota delle ${row.ora}`;
       const change = async (e) => {
         // Il secondo clic di un doppio clic su una riga cade sui pulsanti della voce aperta.
@@ -102,7 +101,7 @@
         // Con "Continua a scrivere" resta l'elenco di prima.
         if (await window.areaAnnotazioni.edit(row)) editedIn = box;
       };
-      return [short ? icon(PENCIL, name, "modifica", change) : button("Modifica", name, "modifica", change), removal];
+      return [short ? window.avvenimenti.tasto("modifica", "modifica", name, change) : button("Modifica", name, "modifica", change), removal];
     }
     if (!row.proposta) return [];
     // Il secondo clic di un doppio clic non decide sulla riga che prende il posto.
@@ -110,9 +109,9 @@
     const gone = row.categoria === "scartata";
     // Un rilevato si elimina e basta: per correggerlo si crea una nota.
     if (short) {
-      const drop = icon("\u2715", `Elimina l'anomalia ${of}`, "discard", (e) => !gone && choose("discard")(e));
+      const drop = window.avvenimenti.tasto("elimina", "discard", `Elimina l'anomalia ${of}`, (e) => !gone && choose("discard")(e));
       drop.setAttribute("aria-pressed", String(gone));
-      return gone ? [icon("\u21BA", `Recupera l'anomalia ${of}`, "undo", choose("undo")), drop] : [drop];
+      return gone ? [window.avvenimenti.tasto("recupera", "undo", `Recupera l'anomalia ${of}`, choose("undo")), drop] : [drop];
     }
     return gone
       ? [button("Recupera", `Recupera l'anomalia ${of}`, "undo", choose("undo"))]
@@ -164,39 +163,32 @@
 
   // La riga scelta viene in vista nell'elenco della colonna, senza muovere la pagina.
   function show(chiave) {
-    const list = $("fianco-voci");
+    const list = $("colonna-righe");
     const found = list.querySelector(`[data-chiave="${chiave}"]`)?.getBoundingClientRect();
     if (!found) return;
     const box = list.getBoundingClientRect();
     list.scrollTop += Math.min(0, found.top - box.top) || Math.max(0, found.bottom - box.bottom);
   }
   const focusRow = (chiave) =>
-    $("fianco-voci").querySelector(`[data-chiave="${chiave}"] .voce-riga`)?.focus({ preventScroll: true });
+    $("colonna-righe").querySelector(`[data-chiave="${chiave}"] .voce-riga`)?.focus({ preventScroll: true });
 
-  // Una riga della colonna: ora, nome e i suoi comandi. Niente dettaglio a comparsa.
-  function item(row) {
-    const li = document.createElement("li");
-    li.dataset.chiave = key(row);
-    li.className = row.categoria === "scartata" ? "voce scartata" : "voce";
-    const head = button("", "", "scegli", () => {
-      choose(row);
-      // WebKit non dà il focus a un pulsante cliccato: senza, le frecce non andrebbero.
-      focusRow(key(row));
-      show(key(row));
-      window.consultazione.goTo(row);
+  // Una riga della colonna, come in EMGPAP. Niente dettaglio a comparsa.
+  const item = (row) =>
+    window.avvenimenti.riga({
+      chiave: key(row),
+      ora: row.ora,
+      tipo: row.voce,
+      scelta: key(row) === chosen,
+      sbarrata: row.categoria === "scartata",
+      comandi: actions(row, true),
+      scegli: () => {
+        choose(row);
+        // WebKit non dà il focus a un pulsante cliccato: senza, le frecce non andrebbero.
+        focusRow(key(row));
+        show(key(row));
+        window.consultazione.goTo(row);
+      },
     });
-    head.className = "voce-riga";
-    for (const content of [row.ora, row.voce]) {
-      const part = document.createElement("span");
-      part.textContent = content;
-      head.append(part);
-    }
-    li.append(head);
-    if (key(row) === chosen) head.setAttribute("aria-current", "true");
-    const found = actions(row, true);
-    if (found.length) li.append(actionBox(found));
-    return li;
-  }
 
   // Da una barretta sul grafico: la sua riga viene in vista.
   function chooseMark(row) {
@@ -229,20 +221,24 @@
   }
 
   function renderSide() {
-    const box = $("fianco-voci");
+    const box = $("colonna-righe");
     // Le righe si ricreano: il focus resta sullo stesso pulsante, o almeno nella colonna.
     const focused = box.contains(document.activeElement) ? document.activeElement : null;
     const chiave = focused?.closest("li").dataset.chiave;
     const shown = sideRows();
-    message("fianco-vuoto", sideEmpty(shown));
+    menu.filtro(signal);
+    message("colonna-vuota", sideEmpty(shown));
     // Con file persi il numero non si sa.
     const known = data && drawn && !notesLost() && data.da_decidere !== null && !data.incompleta;
-    const kept = shown.filter((row) => row.categoria !== "scartata").length;
-    message("fianco-titolo", known ? `Voci (${kept})` : "Voci");
+    menu.conta(known ? shown.length : null);
+    // Le anomalie che il filtro nasconde vanno in export lo stesso.
+    const hidden = viewRows().filter((row) => row.categoria !== "scartata" && !shown.includes(row)).length;
+    menu.altre(hidden, "Un'altra anomalia", "anomalie", "Altre");
     box.replaceChildren(...shown.map(item));
     if (!focused) return;
-    const again = box.querySelector(`[data-chiave="${chiave}"] [data-azione="${focused.dataset.azione}"]`);
-    (again ?? $("fianco-titolo")).focus({ preventScroll: true });
+    const row = box.querySelector(`[data-chiave="${chiave}"]`);
+    const again = row?.querySelector(`[data-azione="${focused.dataset.azione}"]`) ?? row?.querySelector(".voce-riga");
+    (again ?? $("colonna-titolo")).focus({ preventScroll: true });
   }
 
   const anomalies = () =>
@@ -280,7 +276,7 @@
   function render() {
     message("voci-sommario", summary());
     // Anche in cima alla colonna: la tabella sta sotto i grafici.
-    for (const id of ["voci-errore", "fianco-errore"]) message(id, failed || data?.errore || "");
+    for (const id of ["voci-errore", "colonna-errore"]) message(id, failed || data?.errore || "");
     message("voci-bloccata", data?.sola_lettura ?? "");
     // Ciò che non si legge non è "nessuna anomalia".
     const some = data?.voci.some((row) => row.categoria === "anomalia");
@@ -427,7 +423,7 @@
   }
 
   // Le voci di tutta la notte per il navigatore, senza le scartate: l'istante di ognuna.
-  const marked = () => (data?.voci ?? []).filter((row) => row.categoria === "anomalia" || row.categoria === "annotazione");
+  const marked = () => window.vista.ofSignal(data?.voci ?? [], signal).filter((row) => row.categoria === "anomalia" || row.categoria === "annotazione");
   const instantOf = (row) => row.punto?.ms ?? row.ms;
   const instants = () => marked().map(instantOf);
   function chooseAt(ms) {
@@ -449,6 +445,7 @@
     if (next && next !== last) {
       last = next;
       filter = "all";
+      signal = "tutte";
     }
     removing = null;
     ++asked;
@@ -471,6 +468,20 @@
     return Boolean(found);
   }
 
+  /* Il menu di destra, uguale in EMGPAP. */
+  const menu = window.avvenimenti.menu($("cons-fianco"), {
+    filtri: [["tutte", "Tutte"], ["hr", "Battito"], ["rr", "R-R"], ["rmssd", "HRV"]],
+    classeErrore: "msg alert",
+    scegli(value) {
+      signal = value;
+      // Il filtro vale anche per la voce scelta: con il nuovo può non comparire.
+      chosen = null;
+      renderSide();
+      // Le barrette restano tutte; cambia il contorno, e "<" e ">" seguono il filtro.
+      window.consultazione.drawCharts();
+    },
+  });
+
   for (const element of $("voci-filtri").children) {
     element.addEventListener("click", () => {
       filter = element.dataset.filtro;
@@ -481,10 +492,10 @@
   $("cons-voci").hidden = true;
   // In WebKit premere il mouse su un pulsante toglie il focus: il secondo clic di un doppio
   // clic lo farebbe perdere, e con lui le frecce.
-  $("fianco-voci").addEventListener("mousedown", (e) => e.detail > 1 && e.preventDefault());
+  $("colonna-righe").addEventListener("mousedown", (e) => e.detail > 1 && e.preventDefault());
   // Su e giù scorrono le voci senza cambiare l'intervallo, che cambierebbe l'elenco;
   // il punto fissato porta il cursore dei grafici sulla voce.
-  $("fianco-voci").addEventListener("keydown", (e) => {
+  $("colonna-righe").addEventListener("keydown", (e) => {
     const direction = { ArrowUp: -1, ArrowDown: 1 }[e.key];
     if (!direction || e.altKey || e.ctrlKey || e.metaKey) return;
     e.preventDefault();

@@ -78,6 +78,8 @@ pub struct Voce {
     pub categoria: Categoria,
     /// Manca agli eventi tecnici, che stanno solo in "Tutto".
     pub famiglia: Option<Famiglia>,
+    /// Il segnale di un'anomalia, per il filtro della colonna.
+    pub segnale: Option<Signal>,
     /// L'annotazione che si può modificare e rimuovere.
     pub nota: Option<u64>,
     /// Il tipo di `nota` com'è scritto nel file, per il modulo.
@@ -97,6 +99,7 @@ fn voce(night: &Night, ns: i64, name: &str, origine: Origine, categoria: Categor
         origine,
         categoria,
         famiglia: None,
+        segnale: None,
         nota: None,
         codice: None,
         proposta: None,
@@ -161,6 +164,7 @@ fn anomalies(night: &Night, all: impl Iterator<Item = Anomalia>) -> Vec<Voce> {
         let name = view::kind(a.segnale.kind());
         let mut row = voce(night, ns, &name, origin, category);
         row.famiglia = Some(Famiglia::Rilevati);
+        row.segnale = Some(a.segnale);
         row.fine = a.fine_ns.map(|ns| view::hms(&night.summary.zone, ns));
         row.dettaglio = match (a.valore, a.mediana) {
             (Some(value), Some(median)) => format!("{value}, mediana {median}"),

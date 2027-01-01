@@ -148,7 +148,108 @@
     }));
   }
 
-  const avvenimenti = { FAMIGLIE, nelTratto, conta, sfondo, sopra, motivo, miniatura, legenda };
+  function el(tag, className, content) {
+    const nodo = document.createElement(tag);
+    if (className) nodo.className = className;
+    if (content) nodo.textContent = content;
+    return nodo;
+  }
+
+  function bottone(className) {
+    const nodo = el("button", className);
+    nodo.type = "button";
+    return nodo;
+  }
+
+  // Le icone le disegna avvenimenti.css: un glifo di testo non sta mai al centro.
+  function icona(quale) {
+    const nodo = el("span", `avv-icona avv-icona--${quale}`);
+    nodo.setAttribute("aria-hidden", "true");
+    return nodo;
+  }
+
+  // Il menu di destra dentro `root`. `filtri` sono coppie [valore, nome]; `scegli(valore)`
+  // riceve il filtro cliccato. Gli id sono gli stessi nelle due app.
+  function menu(root, { filtri, classeErrore = "", scegli }) {
+    root.classList.add("avv-menu");
+    const conId = (id, nodo) => Object.assign(nodo, { id });
+    const nascosto = (nodo) => Object.assign(nodo, { hidden: true });
+
+    const riepilogo = el("div", "avv-riepilogo");
+    const intestazione = el("p", "avv-intestazione");
+    intestazione.append(icona("elenco"), el("span", "", "Riepilogo segnaposti"));
+    riepilogo.append(intestazione, conId("avv-legenda", el("div")));
+
+    const testa = el("div", "avv-testa");
+    const titolo = conId("colonna-titolo", el("h2", "avv-titolo", "Nel tratto visibile"));
+    titolo.setAttribute("tabindex", "-1");
+    const quante = conId("colonna-conta", el("span", "avv-quante"));
+    testa.append(titolo, quante);
+
+    const gruppo = el("div", "avv-filtri");
+    gruppo.setAttribute("role", "group");
+    gruppo.setAttribute("aria-label", "Voci in colonna");
+    const tasti = filtri.map(([valore, nome]) => {
+      const nodo = bottone("");
+      nodo.textContent = nome;
+      nodo.dataset.colonna = valore;
+      nodo.addEventListener("click", () => scegli(valore));
+      return nodo;
+    });
+    gruppo.append(...tasti);
+
+    const altre = conId("colonna-altre", nascosto(el("p", "avv-nota")));
+    const errore = conId("colonna-errore", nascosto(el("div", classeErrore)));
+    errore.setAttribute("role", "alert");
+    const vuota = conId("colonna-vuota", nascosto(el("p", "avv-nota")));
+    const righe = conId("colonna-righe", el("ul", "avv-righe"));
+    righe.setAttribute("aria-labelledby", "colonna-titolo");
+    root.replaceChildren(riepilogo, testa, gruppo, altre, errore, vuota, righe);
+
+    return {
+      filtro(valore) {
+        for (const nodo of tasti) nodo.setAttribute("aria-pressed", String(nodo.dataset.colonna === valore));
+      },
+      // Quante voci sono in elenco; `null` se non si sa.
+      conta(n) {
+        quante.textContent = n === null ? "" : `${n} ${n === 1 ? "voce" : "voci"}`;
+      },
+      // `n` voci del tratto che il filtro nasconde, per esempio ("Un altro segnaposto", "segnaposti", "Altri").
+      altre(n, una, molte, altri) {
+        altre.hidden = !n;
+        const chi = n === 1 ? `${una} del tratto, fuori dal filtro, andrà` : `${altri} ${n} ${molte} del tratto, fuori dal filtro, andranno`;
+        altre.textContent = n ? `${chi} comunque in export.` : "";
+      },
+    };
+  }
+
+  // Un pulsante tondo: `quale` è l'icona ("elimina", "modifica", "recupera").
+  function tasto(quale, azione, etichetta, fai) {
+    const nodo = bottone("avv-tasto");
+    nodo.dataset.azione = azione;
+    nodo.setAttribute("aria-label", etichetta);
+    nodo.title = etichetta;
+    nodo.append(icona(quale));
+    nodo.addEventListener("click", fai);
+    return nodo;
+  }
+
+  // Una riga dell'elenco: ora, tipo e i suoi comandi.
+  function riga({ chiave, ora, tipo, scelta, sbarrata, comandi, scegli }) {
+    const li = el("li", sbarrata ? "avv-riga avv-riga--eliminata" : "avv-riga");
+    li.dataset.chiave = chiave;
+    const voce = bottone("voce-riga");
+    voce.append(el("span", "", ora), el("span", "", tipo));
+    if (sbarrata) voce.append(el("span", "solo-lettori", "eliminato"));
+    if (scelta) voce.setAttribute("aria-current", "true");
+    voce.addEventListener("click", scegli);
+    const box = el("span", "avv-comandi");
+    box.append(...comandi);
+    li.append(voce, box);
+    return li;
+  }
+
+  const avvenimenti = { FAMIGLIE, nelTratto, conta, sfondo, sopra, motivo, miniatura, legenda, menu, tasto, riga };
   if (typeof module === "object") module.exports = avvenimenti;
   else window.avvenimenti = avvenimenti;
 })();

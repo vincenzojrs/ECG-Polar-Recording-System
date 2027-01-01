@@ -371,7 +371,7 @@
         $("cons-durata"),
         h?.durata ?? (h?.stato === "Interrotta" ? "non disponibile" : "In caricamento"),
       );
-      $("cons-durata").className = "forte";
+      $("cons-durata").className = "";
       $("cons-avvisi").replaceChildren();
 
       zoomError("");
@@ -385,7 +385,7 @@
       text($("cons-battito-medio"), "In caricamento");
       $("cons-interruzioni").className = "soft";
       text($("cons-interruzioni"), "In caricamento");
-      $("cons-in-totale-box").hidden = true;
+      text($("cons-in-totale"), "");
 
       renderAnnotate();
       renderCharts();
@@ -396,7 +396,7 @@
     text($("cons-titolo"), window.vista.sessionTitle(d));
 
     const durMissing = d.durata === null;
-    $("cons-durata").className = durMissing ? "soft" : "big";
+    $("cons-durata").className = durMissing ? "soft" : "";
     text($("cons-durata"), d.durata ?? "non disponibile");
 
     // Solo ciò che è un problema: una sessione normale non mostra nessun pannello.
@@ -427,18 +427,17 @@
     text($("cons-info-fine"), d.fine_auto ?? "");
     $("cons-mostra-sessione").hidden = false;
 
-    $("cons-battito-medio").className = d.battito_medio === null ? "soft" : "big";
+    $("cons-battito-medio").className = d.battito_medio === null ? "soft" : "";
     text(
       $("cons-battito-medio"),
       d.battito_medio === null ? "non disponibile" : `${d.battito_medio} bpm`,
     );
-    $("cons-interruzioni").className = d.interruzioni === null ? "soft" : "big";
+    $("cons-interruzioni").className = d.interruzioni === null ? "soft" : "";
     text(
       $("cons-interruzioni"),
       d.interruzioni === null ? "non disponibile" : String(d.interruzioni),
     );
-    $("cons-in-totale-box").hidden = d.in_totale === null;
-    text($("cons-in-totale"), d.in_totale ?? "");
+    text($("cons-in-totale"), d.in_totale === null ? "" : `${d.in_totale} in totale`);
 
     renderAnnotate();
     if (!sessionState.chart) zoomError("");
@@ -590,12 +589,14 @@
     if (width && width !== drawnWidth) drawCharts();
     drawnWidth = width;
   }).observe($("cons-vista-grafici"));
-  // La colonna delle voci è alta quanto il riquadro del primo grafico e, scorrendo, sta a metà finestra.
-  const firstCard = $("cons-vista-grafici").firstElementChild;
-  new ResizeObserver(() => {
-    const height = firstCard.offsetHeight;
-    Object.assign($("cons-fianco").style, { height: `${height}px`, top: `max(var(--spazio-3), calc(50vh - ${height / 2}px))` });
-  }).observe(firstCard);
+  // Il menu di destra è alto quanto i primi due grafici, Battito e R-R (mai più della
+  // finestra: lo dice avvenimenti.css).
+  const [first, second] = $("cons-vista-grafici").children;
+  const fit = new ResizeObserver(() => {
+    $("cons-fianco").style.height = `${second.offsetTop + second.offsetHeight - first.offsetTop}px`;
+  });
+  fit.observe(first);
+  fit.observe(second);
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", drawCharts);
 
   function render() {

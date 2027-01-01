@@ -300,3 +300,11 @@ test("copia già spostata: lo dicono il box Shift e la finestra Esporta", () => 
   assert.equal(vista.exportTimes("", "-30 s"), "Già spostata di -30 s. Nessun nuovo scarto nella box Shift temporale.");
   assert.equal(vista.exportTimes("+2 min", "-30 s"), "Già spostata di -30 s. Shift temporale di +2 min: si applica a tutto il pacchetto.");
 });
+
+test("colonna: il filtro per segnale riguarda solo le anomalie, le voci Tuoi restano", () => {
+  const anomalia = (segnale) => ({ famiglia: "rilevati", segnale });
+  const voci = [anomalia("hr"), anomalia("rr"), anomalia("rmssd"), { famiglia: "tuoi", segnale: null }];
+  assert.deepEqual(vista.ofSignal(voci, "tutte"), voci);
+  assert.deepEqual(vista.ofSignal(voci, "rr"), [voci[1], voci[3]]);
+  assert.deepEqual(vista.ofSignal(voci, "rmssd"), [voci[2], voci[3]]);
+});

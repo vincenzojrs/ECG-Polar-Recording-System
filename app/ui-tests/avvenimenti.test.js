@@ -83,3 +83,87 @@ test("nella miniatura solo le zone grigie", () => {
   avv.miniatura(g, [voce("sospetto", 10, 20), voce("tuoi", 30, 40), voce("assente", 50, 50)], (ms) => ms, 36, (t) => t);
   assert.deepEqual(fatti.filter(([k]) => k === "fillRect").map((f) => f.slice(2)), [[10, 0, 10, 36], [50, 0, 1, 36]]);
 });
+
+// Un DOM minimo: quanto serve al menu di destra.
+function dom() {
+  const nodo = (tag) => ({
+    tag, children: [], dataset: {}, attributi: {}, ascolti: {}, className: "", textContent: "", hidden: false,
+    classList: { add(c) { this.nodo.className = `${this.nodo.className} ${c}`.trim(); } },
+    append(...figli) { this.children.push(...figli); },
+    replaceChildren(...figli) { this.children = figli; },
+    setAttribute(k, v) { this.attributi[k] = v; },
+    addEventListener(tipo, fai) { this.ascolti[tipo] = fai; },
+  });
+  const crea = (tag) => {
+    const n = nodo(tag);
+    n.classList.nodo = n;
+    return n;
+  };
+  global.document = { createElement: crea };
+  return crea;
+}
+const tutti = (n) => [n, ...n.children.flatMap(tutti)];
+const per = (radice, id) => tutti(radice).find((n) => n.id === id);
+
+test("il menu ha riepilogo, titolo col conteggio, filtri, nota, errore, vuoto ed elenco, in quest'ordine", () => {
+  const radice = dom()("section");
+  const scelti = [];
+  const menu = avv.menu(radice, {
+    filtri: [["tutte", "Tutte"], ["lunga", "Lunghe"], ["breve", "Brevi"], ["punta", "Punte"]],
+    classeErrore: "ap-errore",
+    scegli: (valore) => scelti.push(valore),
+  });
+  assert.deepEqual(
+    tutti(radice).map((n) => n.id).filter(Boolean),
+    ["avv-legenda", "colonna-titolo", "colonna-conta", "colonna-altre", "colonna-errore", "colonna-vuota", "colonna-righe"],
+  );
+  assert.deepEqual(tutti(radice).filter((n) => n.textContent).map((n) => n.textContent),
+    ["Riepilogo segnaposti", "Nel tratto visibile", "Tutte", "Lunghe", "Brevi", "Punte"]);
+  assert.equal(per(radice, "colonna-errore").className, "ap-errore");
+  const filtri = tutti(radice).filter((n) => n.dataset.colonna);
+  filtri[2].ascolti.click();
+  assert.deepEqual(scelti, ["breve"]);
+  menu.filtro("breve");
+  assert.deepEqual(filtri.map((n) => n.attributi["aria-pressed"]), ["false", "false", "true", "false"]);
+});
+
+test("il conteggio e la nota di ciò che il filtro nasconde", () => {
+  const radice = dom()("section");
+  const menu = avv.menu(radice, { filtri: [["tutte", "Tutte"]], scegli() {} });
+  menu.conta(31);
+  assert.equal(per(radice, "colonna-conta").textContent, "31 voci");
+  menu.conta(1);
+  assert.equal(per(radice, "colonna-conta").textContent, "1 voce");
+  // Se non si sa, niente numero.
+  menu.conta(null);
+  assert.equal(per(radice, "colonna-conta").textContent, "");
+  const nota = per(radice, "colonna-altre");
+  menu.altre(0, "Un altro segnaposto", "segnaposti", "Altri");
+  assert.equal(nota.hidden, true);
+  menu.altre(1, "Un altro segnaposto", "segnaposti", "Altri");
+  assert.equal(nota.textContent, "Un altro segnaposto del tratto, fuori dal filtro, andrà comunque in export.");
+  menu.altre(28, "Un altro segnaposto", "segnaposti", "Altri");
+  assert.equal(nota.textContent, "Altri 28 segnaposti del tratto, fuori dal filtro, andranno comunque in export.");
+  assert.equal(nota.hidden, false);
+});
+
+test("una riga: ora, tipo e comandi tondi con il nome per esteso e l'icona senza testo", () => {
+  dom();
+  const fatto = [];
+  const croce = avv.tasto("elimina", "stato", "Elimina S1", () => fatto.push("via"));
+  assert.deepEqual([croce.dataset.azione, croce.attributi["aria-label"], croce.title, croce.type], ["stato", "Elimina S1", "Elimina S1", "button"]);
+  assert.equal(tutti(croce).some((n) => n.textContent), false);
+  assert.equal(croce.children[0].className, "avv-icona avv-icona--elimina");
+  croce.ascolti.click({});
+  assert.deepEqual(fatto, ["via"]);
+  const riga = avv.riga({ chiave: "s1", ora: "01:23:45", tipo: "Breve", scelta: true, sbarrata: true, comandi: [croce], scegli: () => fatto.push("scelta") });
+  assert.equal(riga.dataset.chiave, "s1");
+  assert.equal(riga.className, "avv-riga avv-riga--eliminata");
+  const [voceRiga, comandi] = riga.children;
+  assert.equal(voceRiga.className, "voce-riga");
+  assert.equal(voceRiga.attributi["aria-current"], "true");
+  assert.deepEqual(voceRiga.children.map((n) => n.textContent), ["01:23:45", "Breve", "eliminato"]);
+  assert.deepEqual(comandi.children, [croce]);
+  voceRiga.ascolti.click({});
+  assert.deepEqual(fatto, ["via", "scelta"]);
+});

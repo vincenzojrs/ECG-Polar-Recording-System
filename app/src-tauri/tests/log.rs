@@ -208,6 +208,8 @@ fn confermata_compare_una_volta_sola() {
         ]
     );
     assert!(rows.iter().all(|r| r.famiglia == Some(Famiglia::Rilevati)));
+    // La colonna filtra per segnale, anche dove non si può decidere.
+    assert!(rows.iter().all(|r| r.segnale == Some(Signal::Hr)));
     let row = &rows[0];
     assert_eq!(
         (&*row.voce, &*row.dettaglio, row.nota),

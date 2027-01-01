@@ -73,6 +73,11 @@
       return !gone && (filter === "all" || row.famiglia === filter);
     });
 
+  // Il filtro della colonna, per tipo di anomalia: "tutte", "hr", "rr" o "rmssd". Ciò che
+  // non è un'anomalia resta sempre.
+  const ofSignal = (rows, signal) =>
+    rows.filter((row) => signal === "tutte" || row.famiglia !== "rilevati" || row.segnale === signal);
+
   // Le voci della colonna a fianco dei grafici: quelle su cui si agisce, scartate comprese, con l'inizio o il
   // punto (`punto`, che per l'HRV sta a metà finestra) da `start` a `stop`, o con la
   // barretta che attraversa l'intervallo.
@@ -220,7 +225,7 @@
   // `true` allo stop, `null` se non cambia nulla e vale la scelta dell'utente.
   const cardsOpen = (was, recording) => (was === recording ? null : !recording);
 
-  const vista = { shiftSummary, exportTimes, cardsOpen, sessionTitle, notices, markAt, MARK_HIGH, stepRow, offsetSeconds, exportBlock, exportFailure, exportNotes, exportAverages, night, go, shift, whole, step, reveal, picked, rowsOf, inView, counts, summary, nextProposal, meanAt, seconds, windows };
+  const vista = { shiftSummary, exportTimes, cardsOpen, sessionTitle, notices, markAt, MARK_HIGH, stepRow, offsetSeconds, exportBlock, exportFailure, exportNotes, exportAverages, night, go, shift, whole, step, reveal, picked, rowsOf, ofSignal, inView, counts, summary, nextProposal, meanAt, seconds, windows };
   if (typeof module === "object") module.exports = vista;
   else window.vista = vista;
 })();

@@ -283,14 +283,11 @@
 
         <div id="cons-avvisi" role="status"></div>
 
-        <div class="box-sintetici">
-          <div class="card box"><dl><dt>Durata</dt><dd id="cons-durata"></dd></dl></div>
-          <div class="card box"><dl><dt>Battito medio</dt><dd id="cons-battito-medio"></dd></dl></div>
-          <div class="card box valori">
-            <dl><dt>Interruzioni</dt><dd id="cons-interruzioni"></dd></dl>
-            <dl id="cons-in-totale-box" hidden><dt>In totale</dt><dd id="cons-in-totale" class="forte"></dd></dl>
-          </div>
-        </div>
+        <dl class="box-sintetici">
+          <div class="box"><dt>Durata</dt><dd id="cons-durata"></dd></div>
+          <div class="box"><dt>Battito medio</dt><dd id="cons-battito-medio"></dd></div>
+          <div class="box"><dt>Interruzioni</dt><dd><span id="cons-interruzioni"></span> <small id="cons-in-totale"></small></dd></div>
+        </dl>
 
         <details id="cons-shift" class="card strumento" hidden>
           <summary>
@@ -419,12 +416,7 @@
             </section>
           </div>
 
-          <section id="cons-fianco" class="card colonna-voci" aria-labelledby="fianco-titolo">
-            <div id="avv-legenda"></div>
-            <h2 id="fianco-titolo" tabindex="-1">Voci</h2>
-            <p id="fianco-errore" class="msg alert" role="alert" hidden></p>
-            <p id="fianco-vuoto" class="soft" hidden></p>
-            <ul id="fianco-voci" aria-labelledby="fianco-titolo"></ul>
+          <section id="cons-fianco" aria-labelledby="colonna-titolo">
           </section>
         </div>
 
