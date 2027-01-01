@@ -8,15 +8,15 @@
   const $ = (id) => document.getElementById(id);
   // Il vuoto di un filtro di cui non si sa il numero.
   const UNKNOWN = {
-    all: "Voci non disponibili.",
+    all: "Avvenimenti non disponibili.",
     rilevati: "Anomalie non disponibili.",
     tuoi: "Note non disponibili.",
-    sospetto: "Eventi non disponibili.",
-    assente: "Eventi non disponibili.",
+    sospetto: "Avvenimenti non disponibili.",
+    assente: "Avvenimenti non disponibili.",
     eliminati: "Anomalie eliminate non disponibili.",
   };
   const EMPTY = {
-    all: "Nessun evento registrato.",
+    all: "Non ci sono avvenimenti.",
     rilevati: "Nessuna anomalia in questa notte.",
     tuoi: "Nessuna nota in questa sessione.",
     sospetto: "Nessun tratto sospetto.",
@@ -98,7 +98,7 @@
       };
       return [
         window.avvenimenti.tasto("modifica", "modifica", `Modifica nota delle ${row.ora}`, change),
-        window.avvenimenti.tasto("elimina", "rimuovi", `Rimuovi nota delle ${row.ora}`, () => remove(row, box)),
+        window.avvenimenti.tasto("elimina", "rimuovi", `Elimina la nota delle ${row.ora}`, () => remove(row, box)),
       ];
     }
     if (!row.proposta) return [];
@@ -192,17 +192,18 @@
   const interrupted = () => detail?.stato === "Interrotta";
 
   function summary() {
-    if (data) return window.vista.summary(data, notesLost(), interrupted());
+    // Nei 5 secondi la nota conta già tra gli eliminati, come nella colonna.
+    if (data) return window.vista.summary(data, notesLost(), interrupted(), data.voci.filter(waits).length);
     return failed ? "Anomalie non disponibili." : "Cerco le anomalie...";
   }
 
   // Ciò che non si legge, o non è ancora disegnato, non è "nessuna".
   function sideEmpty(shown) {
     if (!data) return summary();
-    if (!drawn) return chartFailed ? "Voci non disponibili." : "In caricamento";
+    if (!drawn) return chartFailed ? "Avvenimenti non disponibili." : "In caricamento";
     if (shown.length) return "";
     const unknown = notesLost() || data.da_decidere === null || data.incompleta;
-    return unknown ? "Voci non disponibili." : "Nessuna anomalia o nota in questo intervallo.";
+    return unknown ? "Avvenimenti non disponibili." : "Nessuna anomalia o nota in questo intervallo.";
   }
 
   function renderSide() {
@@ -262,9 +263,9 @@
   // quella vicina (la seguente, poi la precedente): stesso comando, altrimenti quello dell'ora.
   function refocus(focused, before, box) {
     const at = before.indexOf(focused.closest("[data-chiave]").dataset.chiave);
-    const row = [...before.slice(at), ...before.slice(0, at).reverse()]
-      .map((chiave) => box.querySelector(`[data-chiave="${chiave}"]`))
-      .find(Boolean);
+    const byKey = new Map([...box.children].map((row) => [row.dataset.chiave, row]));
+    const near = [...before.slice(at), ...before.slice(0, at).reverse()].find((chiave) => byKey.has(chiave));
+    const row = byKey.get(near);
     const action = (name) => name && row?.querySelector(`[data-azione="${name}"]`);
     const { azione } = focused.dataset;
     // "Ripristina" sta al posto di "Rimuovi".

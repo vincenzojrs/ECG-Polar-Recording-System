@@ -6,7 +6,7 @@
 
   const { METRIC_LABELS } = window.grafici;
   const SUPERSEDED = "Richiesta superata da un comando successivo.";
-  const COPY_FAILED = "Sessione salvata, copia con scarto non riuscita";
+  const COPY_FAILED = "Sessione salvata, copia con Shift temporale non riuscita";
   const WARN_TITLES = new Set([
     "File illeggibile",
     "Sessione interrotta",
@@ -110,7 +110,7 @@
   function updateVisibility() {
     const inSession = !showingList();
     $("cons-dettaglio").hidden = !inSession;
-    $("cons-intestazione").hidden = inSession;
+    $("cons-lista").hidden = inSession;
     $("cons-nessuna").hidden = inSession || !listingLoaded || listing !== null;
     $("cons-elenco-vuoto").hidden = inSession || !listingLoaded || !listing || listing.sessioni.length > 0;
     $("cons-elenco").hidden = inSession || !listingLoaded || !listing || listing.sessioni.length === 0;
@@ -128,34 +128,31 @@
       return;
     }
 
-    const n = listing.sessioni.length;
-    text($("cons-conteggio"), n === 1 ? "1 sessione" : `${n} sessioni`);
-    const first = listing.sessioni[0];
-    const lastText = first.data
-      ? first.inizio
-        ? `Ultima: ${first.data}, ${first.inizio}`
-        : `Ultima: ${first.data}`
-      : `Ultima: ${first.nome}`;
-    text($("cons-ultima"), lastText);
-    text($("cons-elenco-cartella"), listing.cartella);
+    text($("cons-elenco-cartella"), `Cartella: ${listing.cartella}`);
 
     // Le righe si ricreano: il focus resta sulla stessa sessione.
     const focused = $("cons-righe").contains(document.activeElement)
       ? document.activeElement.dataset.nome
       : null;
     liveCell = null;
+    const line = (tag, content, className) => {
+      const el = document.createElement(tag);
+      el.className = className;
+      el.textContent = content;
+      return el;
+    };
     const rows = listing.sessioni.map((riga) => {
       const tr = document.createElement("tr");
+      // Lo stesso titolo della notte aperta; senza data resta il nome della cartella.
+      const title = riga.data && riga.inizio ? window.vista.sessionTitle(riga) : riga.data ?? riga.nome;
+      const start = riga.inizio?.slice(0, 5);
 
       const th = document.createElement("th");
       th.scope = "row";
-      const main = document.createElement("strong");
-      main.className = riga.data ? "riga-data" : "riga-data path";
-      main.textContent = riga.data ?? riga.nome;
-      th.append(main);
-      if (riga.data && riga.inizio) {
-        th.append(`Inizio ${riga.inizio}`);
-      }
+      th.append(line("strong", title, "riga-data path"));
+      if (start) th.append(line("p", `Inizio ${start}`, "ap-nota"));
+      if (riga.stato !== "Completata") th.append(line("p", riga.stato, "ap-nota"));
+      if (riga.note.length) th.append(line("p", riga.note.join(", "), "ap-nota"));
       tr.append(th);
 
       const durationCell = tr.insertCell();
@@ -165,21 +162,15 @@
       } else {
         durationCell.textContent = riga.durata ?? "non disponibile";
       }
-      tr.insertCell().textContent = riga.stato;
-      tr.insertCell().textContent = riga.note.length ? riga.note.join(", ") : "-";
 
       const actionCell = tr.insertCell();
-      const btn = document.createElement("button");
+      const btn = line("button", "Apri", "ap-btn");
       btn.type = "button";
-      btn.textContent = "Apri";
       btn.disabled = !riga.apribile;
       btn.dataset.nome = riga.nome;
       // Con l'ora: nello stesso giorno le sessioni possono essere più d'una.
-      const when = riga.inizio ? `${riga.data}, inizio ${riga.inizio}` : riga.data;
-      btn.setAttribute(
-        "aria-label",
-        riga.data ? `Apri la sessione del ${when}` : `Apri la sessione ${riga.nome}`,
-      );
+      const name = riga.data ? [title, start && `inizio ${start}`].filter(Boolean).join(", ") : `la sessione ${riga.nome}`;
+      btn.setAttribute("aria-label", `Apri ${name}`);
       btn.addEventListener("click", () => openSession(riga));
       actionCell.append(btn);
       return tr;
@@ -201,7 +192,7 @@
     } else if (listing.sessioni.length === 0) {
       $("cons-apri-cartella-vuota").focus();
     } else {
-      $("cons-elenco-titolo").focus();
+      $("cons-titolo-pagina").focus();
     }
   }
 
@@ -832,7 +823,7 @@
     const ended = [r.errore, alsoCopy ? `${COPY_FAILED}.` : ""].filter(Boolean).join(" ");
     const lines = [
       ["avviso-reg-durata", r.attiva && r.durata !== null ? `Durata ${duration(r.durata)}` : ""],
-      ["avviso-reg-scarto", r.attiva && r.scarto !== null ? `Scarto ${signed(r.scarto)}` : ""],
+      ["avviso-reg-scarto", r.attiva && r.scarto !== null ? `Shift temporale ${signed(r.scarto)}` : ""],
       ["avviso-reg-dettaglio", r.attiva ? (problem ? countdown(r) : "") : ended],
     ];
     lines.push(["avviso-reg-errore", local]);

@@ -29,7 +29,7 @@ async function aperta(voci = [nota(1), nota(2)], extra = {}) {
       sessioni: [{ id: "s", nome: "prova", data: "01/01/2030", inizio: "00:00:00", durata: "1 h", stato: "Completata", note: [], apribile: true }],
     }),
     open_session: () => ({
-      chiave: "s", nome: "prova", data: "01/01/2030", giorno: "1 gennaio", inizio: "00:00:00", stato: "Completata",
+      chiave: "s", nome: "prova", data: "01/01/2030", inizio: "00:00:00", stato: "Completata",
       titolo: "Completata", testo: "", altri: [], fuso: "UTC", fascia: "prova", durata: "1 h", battito_medio: 60,
       interruzioni: 0, in_totale: null, ultimo_dato: null, fine_auto: null, non_annotabile: null,
       annotazioni_illeggibili: false, annotazioni: annotazioni(),
@@ -370,5 +370,86 @@ test("a parità di scelte Esporta chiede lo stesso pacchetto, con e senza il fil
     await p.premi(p.$("cons-esporta"));
     await p.premi(p.$("zip-conferma"));
     assert.deepEqual(inviate, [{ note: true, medie: null, scarto_s: 90, filtro }]);
+  }
+});
+
+test("nei 5 secondi il riassunto conta la nota tra gli eliminati, i filtri le righe mostrate", async () => {
+  const p = await aperta([nota(1), nota(2)]);
+  await p.premi(p.comando("nota-1", "rimuovi"));
+  assert.equal(p.$("voci-sommario").textContent, "1 in elenco, 1 eliminato");
+  assert.equal(p.$("voci-filtri").querySelector('[data-filtro="all"] span').textContent, "2");
+  await p.premi(p.comando("nota-1", "ripristina"));
+  assert.equal(p.$("voci-sommario").textContent, "2 in elenco");
+});
+
+test("ritrovare la riga con il focus in colonna non fa una ricerca per ogni riga", async () => {
+  const p = await aperta(Array.from({ length: 300 }, (_, i) => ({ ...nota(i), ms: i, nota: i })), { session_chart: grafico });
+  await p.premi(p.comando("nota-200", "vai", "colonna-righe"));
+  const colonna = p.$("colonna-righe");
+  let ricerche = 0;
+  const cerca = colonna.querySelector.bind(colonna);
+  colonna.querySelector = (s) => (ricerche++, cerca(s));
+  // Un'attesa qualunque rifà le righe senza spostare il focus.
+  p.window.avvenimenti.attese.avvia("altra", async () => {}, () => {});
+  await p.avanti(0);
+  assert.equal(aFuoco(p), p.comando("nota-200", "vai", "colonna-righe"));
+  assert.ok(ricerche < 10, `${ricerche} ricerche`);
+});
+
+test("una nuova nota è \"Nota\": le scelte hanno l'etichetta \"Tipo\" e nessuna è scelta", async () => {
+  const salvate = [];
+  const p = await aperta(undefined, {
+    session_chart: grafico,
+    save_session_annotation: (inviata) => (salvate.push(inviata.tipo), []),
+  });
+  p.window.areaAnnotazioni.open(1000);
+  const finestrella = p.$("cons-finestrella");
+  const scelte = finestrella.querySelector(".annota-scelte");
+  assert.equal(finestrella.querySelector(".annota-etichetta").textContent, "Tipo");
+  assert.deepEqual(scelte.children.map((b) => [b.textContent, b.getAttribute("aria-pressed")]),
+    [["Risveglio", "false"], ["Movimento", "false"]]);
+  finestrella.querySelector("form").emetti("submit");
+  await p.avanti(600);
+  assert.deepEqual(salvate, ["manual"]);
+});
+
+test("l'elenco: titoli della notte, stato solo se non è \"Completata\", \"Apri ZIP\" accanto ad \"Apri cartella\"", async () => {
+  const sessione = (dati) => ({ id: dati.nome, data: "15/01/2026", inizio: "22:46:12", durata: "8 h", stato: "Completata", note: [], apribile: true, ...dati });
+  const p = await pagina({
+    snapshot: () => istantanea(),
+    list_sessions: () => ({ cartella: "/dati/prova", sessioni: [
+      sessione({ nome: "a" }),
+      sessione({ nome: "b", stato: "Interrotta", inizio: "10:00:00", durata: null, note: ["1 interruzione"] }),
+      sessione({ nome: "rotta", data: null, inizio: null, durata: null, stato: "Illeggibile", apribile: false }),
+    ] }),
+  });
+  await p.premi(p.$("nav-consultazione"));
+  const righe = p.$("cons-righe").children;
+  const celle = righe.map((tr) => tr.children.map((c) => c.textContent));
+  assert.equal(celle[0].length, 3);
+  assert.equal(celle[0][0], "Notte tra il 15 e il 16 gennaio 2026Inizio 22:46");
+  assert.equal(celle[1][0], "15 gennaio 2026Inizio 10:00Interrotta1 interruzione");
+  assert.equal(celle[2][0], "rottaIlleggibile");
+  assert.equal(celle[1][1], "non disponibile");
+  assert.equal(righe[0].querySelector("button").getAttribute("aria-label"), "Apri Notte tra il 15 e il 16 gennaio 2026, inizio 22:46");
+  for (const dove of ["nessuna", "vuota", "elenco"]) {
+    const cartella = p.$(`cons-apri-cartella-${dove}`);
+    assert.equal(cartella.nextElementSibling, p.$(`cons-apri-zip-${dove}`), dove);
+  }
+});
+
+test("Esporta: scelte, Orari, Pacchetto, Salva in, pulsanti; il filtro degli R-R sta qui e non nello Shift", async () => {
+  const p = await aperta(undefined, esportatore([]));
+  await p.premi(p.$("cons-esporta"));
+  const finestra = p.$("finestra-esporta");
+  assert.ok(!p.$("cons-shift").textContent.includes(FILTRO));
+  const tutto = finestra.textContent;
+  const ordine = ["Esporta per Sleep Guardian", "Segnali originali", "Note e avvenimenti", "Medie mobili", FILTRO,
+    "Toglie quei valori dalla copia esportata.", "Orari", "Pacchetto", "Salva in", "Cambia...", "Annulla", "Esporta"];
+  let da = 0;
+  for (const testo of ordine) {
+    const at = tutto.indexOf(testo, da);
+    assert.ok(at >= 0, testo);
+    da = at + testo.length;
   }
 });

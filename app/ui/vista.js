@@ -106,12 +106,12 @@
   }
 
   // Il riassunto sul riquadro chiuso: le righe in elenco e, a parte, le eliminate.
-  function summary(data, notesLost, interrupted = false) {
+  function summary(data, notesLost, interrupted = false, waiting = 0) {
     // Il totale manca solo se non si leggono i file che danno le righe.
     const known = !(data.eventi_persi || notesLost || (data.scartate_perse && !interrupted));
-    const gone = rowsOf(data.voci, "eliminati").length;
+    const gone = rowsOf(data.voci, "eliminati").length + waiting;
     const via = gone ? `, ${several(gone, "eliminato", "eliminati")}` : "";
-    const rows = known ? `${rowsOf(data.voci, "all").length} in elenco${via}` : "Conteggio non disponibile";
+    const rows = known ? `${rowsOf(data.voci, "all").length - waiting} in elenco${via}` : "Conteggio non disponibile";
     return data.da_decidere === null ? `${rows}, anomalie: non disponibile` : rows;
   }
 
@@ -177,14 +177,14 @@
   // Il riassunto del box Shift. `typed` è il nuovo scarto scritto con il segno, vuoto se
   // zero e `null` se non si legge; `applied` quello già scritto nella copia.
   function shiftSummary(typed, applied) {
-    if (typed === null) return "Non disponibile";
-    if (!applied) return typed || "Nessuno scarto";
-    return `Già spostata di ${applied}${typed ? `, nuovo scarto ${typed}` : ""}`;
+    if (typed === null) return "Non valido";
+    if (!applied) return typed || "Nessuno";
+    return `Già spostata di ${applied}${typed ? `, nuovo shift ${typed}` : ""}`;
   }
 
   // La riga "Orari" della finestra Esporta.
   function exportTimes(typed, applied) {
-    const none = applied ? "Nessun nuovo scarto nella box Shift temporale." : "Come registrati: nessuno scarto nella box Shift temporale.";
+    const none = "Come registrati: nessuno shift temporale.";
     const now = typed ? `Shift temporale di ${typed}: si applica a tutto il pacchetto.` : none;
     return applied ? `Già spostata di ${applied}. ${now}` : now;
   }
@@ -201,13 +201,13 @@
   function exportFailure(error) {
     // Con la sessione cambiata va riaperta: la chiave di prima non vale più.
     if (/^La sessione (aperta )?è cambiata/.test(error)) return { text: "", retry: false };
-    const kept = "Le tue scelte sono ancora qui.";
+    const kept = "Riprova usa le stesse scelte.";
     // Il motivo di un file rovinato rassicura già sulla sessione.
     if (error.includes("la sessione non è cambiata")) return { text: kept, retry: true };
-    return { text: `La sessione di partenza è invariata e non è rimasto nessun file incompleto. ${kept}`, retry: true };
+    return { text: `La sessione è invariata e non è rimasto nessun file incompleto. ${kept}`, retry: true };
   }
 
-  // La voce "Note e anomalie", dalla risposta di `session_log` (`null` se non si è
+  // La scelta "Note e avvenimenti", dalla risposta di `session_log` (`null` se non si è
   // letta) e dalle righe di annotations.csv. Le proposte non scartate entrano come confermate.
   function exportNotes(data, annotations) {
     const lost = "Una parte dei dati non si può leggere: nel pacchetto possono mancare delle proposte.";

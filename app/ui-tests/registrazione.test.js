@@ -172,3 +172,44 @@ test("con due note rimaste l'avviso resta finché non sono eliminate entrambe", 
   await p.avanti(5000);
   assert.equal(p.visibile("nota-rimasta"), "");
 });
+
+test("la nota non eliminata si legge sia in Registrazione sia in Consultazione, anche dopo lo stop", async () => {
+  const p = await pagina(registratore(discoPieno).motore);
+  await p.premi(elimina(p));
+  await p.premi(p.$("stop"));
+  await p.avanti(600);
+  assert.equal(p.visibile("nota-rimasta"), NON_ELIMINATA);
+  await p.premi(p.$("nav-consultazione"));
+  await p.avanti(200);
+  assert.equal(p.visibile("avviso-reg-errore"), NON_ELIMINATA);
+});
+
+test("un nome non salvato su una nota da eliminare non trattiene \"Ferma registrazione\"", async () => {
+  const guasti = { ...discoPieno, rename_annotation: () => { throw `Nota non salvata. ${DISCO}`; } };
+  for (const attesa of [0, 5000]) {
+    const p = await pagina(registratore(guasti).motore);
+    const campo = p.$("elenco-annotazioni").querySelector("input");
+    campo.focus();
+    campo.value = "bozza";
+    await p.premi(elimina(p));
+    // In attesa, oppure già fallita allo scadere.
+    await p.avanti(attesa);
+    await p.premi(p.$("stop"));
+    assert.ok(p.chiamate.includes("stop_recording"), `dopo ${attesa} ms`);
+  }
+});
+
+test("eliminare una nota sposta il focus senza far saltare la pagina", async () => {
+  for (const note of [[NOTA, { id: 2, ora_ms: 2_000_000, nome: "" }], [NOTA]]) {
+    const { stato, motore } = registratore();
+    stato.annotazioni = note;
+    motore.remove_annotation = ({ id }) => (stato.annotazioni = stato.annotazioni.filter((n) => n.id !== id));
+    const p = await pagina(motore);
+    await p.premi(elimina(p));
+    assert.equal(p.document.activeElement.dataset.azione, "ripristina");
+    assert.equal(p.document.activeElement.opzioniFocus?.preventScroll, true, "Ripristina");
+    await p.avanti(5000);
+    assert.equal(p.document.activeElement.opzioniFocus?.preventScroll, true, "allo scadere");
+    assert.notEqual(p.document.activeElement, p.document.body);
+  }
+});

@@ -12,7 +12,7 @@ function text(element, value) {
 function value(id, content, unit = "") {
   const element = $(id);
   const missing = content === null;
-  element.className = missing ? "soft" : "big";
+  element.className = missing ? "ap-nota" : "ap-valore";
   text(element, missing ? "non disponibile" : content + unit);
 }
 
@@ -100,7 +100,7 @@ function offset() {
   $("errore-scarto").hidden = seconds !== null;
   if (seconds === null) {
     $("riquadro-scarto").open = true;
-    text($("errore-scarto"), "Scarto non valido: scrivi numeri interi senza segno, con minuti e secondi da 0 a 59.");
+    text($("errore-scarto"), "Shift temporale non valido: scrivi numeri interi senza segno, con minuti e secondi da 0 a 59.");
     // Il riquadro sta sotto: su una finestra bassa il messaggio resterebbe fuori vista.
     $("errore-scarto").scrollIntoView({ block: "nearest" });
     throw "";
@@ -207,7 +207,8 @@ function saveName(input, id) {
 // Con un nome non salvato il primo "Ferma" non ferma; il secondo ferma e lo dice.
 function holdStop() {
   const unsaved = [...rows.values()].filter(({ input }) => input.value !== input.dataset.saved);
-  const fresh = unsaved.filter(({ input }) => !input.dataset.warned);
+  // Di una nota in attesa o che non si è riusciti a eliminare il nome non trattiene.
+  const fresh = unsaved.filter(({ input }) => !input.dataset.warned && !input.dataset.dropped);
   for (const { input } of fresh) {
     input.dataset.warned = "si";
     noteError(input.dataset.error, input);
@@ -219,6 +220,7 @@ function holdStop() {
 function button(label, onClick) {
   const element = document.createElement("button");
   element.type = "button";
+  element.className = "ap-btn ap-btn--compatto";
   element.textContent = label;
   element.addEventListener("click", onClick);
   return element;
@@ -236,6 +238,7 @@ function noteRow({ id, ora_ms }) {
   const row = document.createElement("li");
   const at = time(ora_ms);
   const input = document.createElement("input");
+  input.className = "nome-nota";
   input.setAttribute("aria-label", `Nome della nota delle ${at}`);
   input.placeholder = "Nome";
   input.autocomplete = "off";
@@ -245,7 +248,10 @@ function noteRow({ id, ora_ms }) {
   input.addEventListener("keydown", (e) => e.key === "Enter" && saveName(input, id));
   // Chi scrive il nome vuole la nota: la sua rimozione in attesa si annulla.
   const key = `reg:${id}`;
-  input.addEventListener("input", () => attese.ripristina(key));
+  input.addEventListener("input", () => {
+    delete input.dataset.dropped;
+    attese.ripristina(key);
+  });
 
   // Senza domande: la riga resta barrata 5 secondi, poi la nota va via.
   const drop = () => {
@@ -256,7 +262,7 @@ function noteRow({ id, ora_ms }) {
     noteError("");
     // L'avviso fisso resta finché rimane nel file almeno una delle sue note.
     if (keptNotes.delete(id) && !keptNotes.size) $("nota-rimasta").hidden = true;
-    if (held) (next?.querySelector("input") ?? $("segna")).focus();
+    if (held) (next?.querySelector("input") ?? $("segna")).focus({ preventScroll: true });
   };
   const remove = button("Elimina", (e) => {
     // Il secondo clic di un doppio clic non conta.
@@ -276,9 +282,11 @@ function noteRow({ id, ora_ms }) {
       drop();
     }, (error) => {
       failedNow.push(id);
+      // Chi l'ha eliminata non ne vuole più il nome: se non è salvato, non trattiene "Ferma".
+      input.dataset.dropped = "si";
       noteError((removalFailed = window.registro.notRemoved(error)));
     });
-    undo?.focus();
+    undo?.focus({ preventScroll: true });
   });
   remove.setAttribute("aria-label", `Elimina la nota delle ${at}`);
 
@@ -291,11 +299,11 @@ function noteRow({ id, ora_ms }) {
     remove.hidden = waiting !== null;
     if (waiting !== null) {
       undo = window.avvenimenti.ripristino(waiting, `Ripristina la nota delle ${at}`, () => {
-        if (attese.ripristina(key)) remove.focus();
+        if (attese.ripristina(key)) remove.focus({ preventScroll: true });
       });
       row.append(undo);
     }
-    if (held) (undo ?? remove).focus();
+    if (held) (undo ?? remove).focus({ preventScroll: true });
   };
 
   row.append(at, input, remove);
@@ -418,7 +426,7 @@ function render(view) {
   const focused = document.activeElement;
   // Da leggere prima: allo stop le righe delle annotazioni vengono tolte.
   const annotating = $("annotazione-attiva").contains(focused);
-  $("stato").className = `msg stato-pannello ${view.stato.livello}`;
+  $("stato").className = `ap-scheda stato-pannello ${view.stato.livello}`;
   text($("livello"), { info: "Informazione", warn: "Attenzione", alert: "Allarme" }[view.stato.livello]);
   text($("titolo"), view.stato.titolo);
   text($("testo"), view.stato.testo);
@@ -472,7 +480,10 @@ function render(view) {
   draw(view.ecg);
   // Consultazione mostra anche gli errori scritti solo in questa pagina.
   const noted = $("errore-annotazione").textContent;
-  window.consultazione.tick(view, [failed.includes(noted) ? "" : noted, failed].filter(Boolean).join(" "));
+  // La nota rimasta nel file si legge anche lì.
+  const kept = $("nota-rimasta").hidden ? "" : $("nota-rimasta").textContent;
+  const onPage = [kept, failed.includes(noted) || noted === kept ? "" : noted, failed];
+  window.consultazione.tick(view, onPage.filter(Boolean).join(" "));
 }
 
 // Una risposta superata da una richiesta successiva si scarta: toglierebbe la riga

@@ -102,6 +102,7 @@ function documento() {
     vicino(passo) { return this.parent?.children[this.parent.children.indexOf(this) + passo] ?? null; }
     get nextElementSibling() { return this.vicino(1); }
     get previousElementSibling() { return this.vicino(-1); }
+    get firstElementChild() { return this.children[0] ?? null; }
     getAttribute(k) {
       if (k === "id") return this.id ?? null;
       if (k === "hidden" || k === "open") return this[k] ? "" : null;

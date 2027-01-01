@@ -27,3 +27,17 @@ test("senza avvisi lo spazio sotto la testata è uno solo, anche sotto i 1000 px
   assert.equal(gap.length, 2);
   assert.deepEqual(su, gap);
 });
+
+const leggiPagina = () => fs.readFileSync(path.join(__dirname, "..", "ui", "index.html"), "utf8");
+
+test("ogni errore ha lo stesso posto di stile (ap-errore) e \"Non è per diagnosi\" chiude il menu", async () => {
+  const { pagina } = require("./pagina.js");
+  const p = await pagina({});
+  const errori = p.document.querySelectorAll('[role="alert"]').filter((e) => !e.closest(".annota"));
+  assert.ok(errori.length > 5);
+  assert.deepEqual(errori.filter((e) => !e.classList.contains("ap-errore")).map((e) => e.id), []);
+  const piede = p.document.querySelector("aside").children.at(-1);
+  assert.ok(piede.classList.contains("ap-piede"));
+  assert.equal(piede.textContent.trim(), "Non è per diagnosi");
+  assert.ok(!leggiPagina().includes("Qualcosa non ha funzionato"));
+});

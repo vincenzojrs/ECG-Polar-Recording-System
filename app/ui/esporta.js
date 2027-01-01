@@ -1,7 +1,7 @@
 "use strict";
 
 // Esporta in Consultazione: il riquadro Shift e la finestra che crea il pacchetto ZIP
-// per SleepGuardian.
+// per Sleep Guardian.
 (() => {
   const { invoke, Channel } = window.__TAURI__.core;
   const $ = (id) => document.getElementById(id);
@@ -76,7 +76,7 @@
     value("sh-fine", found.nuova_fine);
     $("sh-somma").hidden = !found.gia_applicato;
     if (found.gia_applicato) {
-      text($("sh-somma-testo"), `Questa sessione è già una copia con scarto ${found.gia_applicato}. Un nuovo scarto si somma a quello. Sleep Guardian legge lo scarto dalla sessione e non lo applica una seconda volta. In totale ${found.in_totale}.`);
+      text($("sh-somma-testo"), `Questa sessione è già una copia con shift ${found.gia_applicato}. Un nuovo shift si somma a quello. Sleep Guardian legge lo shift dalla sessione e non lo applica una seconda volta. In totale ${found.in_totale}.`);
     }
   }
 
@@ -105,7 +105,6 @@
       job = {
         chiave: session.chiave,
         offset,
-        filtro: $("sh-filtro").checked,
         notes,
         averages,
         name: found?.pacchetto ?? null,
@@ -137,16 +136,16 @@
       `Segnali originali: ${signals()}`,
       job.offset && `Shift temporale: ${signed(job.offset)}`,
       opzioni.filtro && FILTER,
-      opzioni.note && `Note e anomalie: ${job.notes.text}`,
+      opzioni.note && `Note e avvenimenti: ${job.notes.text}`,
       opzioni.medie && `Medie mobili: ${job.averages.text}`,
     ].filter(Boolean);
   }
 
   const TITLES = {
-    scelta: ["Esporta per SleepGuardian", "SleepGuardian riceve un solo file con tutti i dati. Scegli che cosa aggiungere ai segnali originali; la sessione di partenza resta invariata."],
+    scelta: ["Esporta per Sleep Guardian", "Sleep Guardian riceve un solo file con tutti i dati. Scegli che cosa aggiungere ai segnali originali: la sessione resta invariata."],
     corso: ["Esportazione in corso...", "Preparo il pacchetto. La sessione di partenza resta invariata."],
     fallita: ["Esportazione non riuscita", ""], // il testo dipende dal motivo
-    riuscita: ["Esportazione riuscita", "La sessione di partenza è invariata. Importa questo file in SleepGuardian."],
+    riuscita: ["Esportazione riuscita", "La sessione di partenza è invariata. Importa questo file in Sleep Guardian. Se esporti e importi di nuovo, la registrazione si aggiorna senza doppioni."],
   };
   const BUTTONS = {
     scelta: ["Annulla", "Esporta"],
@@ -156,7 +155,8 @@
   };
 
   function progress(percent) {
-    $("zip-progresso").value = percent;
+    $("zip-progresso").setAttribute("aria-valuenow", percent);
+    $("zip-progresso").firstElementChild.style.width = `${percent}%`;
     text($("zip-percentuale"), `${percent}%`);
   }
 
@@ -167,18 +167,17 @@
     const failure = next === "fallita" ? window.vista.exportFailure(reason) : null;
     show("zip-testo", failure ? failure.text : TITLES[next][1]);
     const invalid = choosing && job.offset === null;
-    show("zip-errore", invalid ? "Scarto non valido: correggilo nella box Shift temporale prima di esportare." : reason);
+    show("zip-errore", invalid ? "Shift temporale non valido: correggilo nel riquadro Shift temporale prima di esportare." : reason);
     $("zip-scelte").hidden = $("zip-orari-box").hidden = !choosing;
     if (choosing) {
       text($("zip-segnali"), `Sempre inclusi: ${signals()}`);
       $("zip-orari-box").hidden = invalid;
       text($("zip-orari"), window.vista.exportTimes(job.offset ? signed(job.offset) : "", job.applied));
     }
-    show("zip-filtro", choosing && job.filtro ? FILTER : "");
     $("zip-avanzamento").hidden = next !== "corso";
     // La cartella si cambia anche dopo un errore, prima di "Riprova".
     $("zip-destinazione").hidden = next === "corso";
-    $("zip-cambia").hidden = next === "riuscita";
+    $("zip-cambia").hidden = $("zip-cartella-box").hidden = next === "riuscita";
     text($("zip-cartella"), job.folder);
     $("zip-pacchetto-box").hidden = !job.name;
     text($("zip-pacchetto-etichetta"), next === "fallita" ? "Pacchetto non creato" : "Pacchetto");
@@ -244,7 +243,7 @@
         note: $("zip-note").checked,
         medie: $("zip-medie").checked ? job.averages.medie : null,
         scarto_s: job.offset,
-        filtro: job.filtro,
+        filtro: $("zip-filtro").checked,
       };
       await run();
     } else if (phase === "fallita") {
@@ -293,7 +292,7 @@
     last = detail;
     $("sh-verso").value = "+";
     for (const id of ["ore", "minuti", "secondi"]) $(`sh-${id}`).value = "0";
-    $("sh-filtro").checked = false;
+    $("zip-filtro").checked = false;
     $("cons-shift").open = false;
     $("sh-somma").hidden = true;
   }
