@@ -746,6 +746,8 @@ pub(crate) fn anomalies(night: &Night, error: Option<String>) -> Anomalie {
     // Ciò che è scritto resta in tabella anche se la regola non lo propone più.
     for note in confirmed {
         if let Some(signal) = Signal::from_kind(&note.kind) {
+            // Uno scarto fermato a metà: la confermata è ancora scritta e vale lei.
+            discarded.retain(|&d| d != (signal, note.start_ns));
             let mut found = written(signal, note.start_ns, note);
             found.stato = "Confermata a mano";
             proposte.push(found);

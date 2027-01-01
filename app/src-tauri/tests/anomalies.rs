@@ -900,6 +900,75 @@ fn scartare_vale_anche_su_una_confermata() {
     );
 }
 
+/// Lo scarto di una confermata scrive due file: se la scrittura di `blocked` fallisce, la
+/// conferma resta, anche alla riapertura, e riprovando lo scarto riesce.
+fn half_written(blocked: &str) {
+    let temp = TempDir::new();
+    let folder = peaks(&temp.0);
+    // Una confermata che la regola propone e una che non propone più.
+    let old = format!(
+        "{},anomaly_rr,,\"700 ms, mediana 1000 ms\",confirmed,1",
+        at(100)
+    );
+    fs::write(folder.join("annotations.csv"), format!("{HEADER}{old}\n")).unwrap();
+    let (library, detail) = open(&folder);
+    let key = &detail.chiave;
+    decide(&library, key, 300, Decision::Confirm).unwrap();
+    let confirmed = read(&folder, "annotations.csv");
+    let both = [(Signal::Hr, at(300)), (Signal::Rr, at(100))];
+
+    // Una cartella al posto del file temporaneo: quel file non si scrive.
+    let obstacle = folder.join(format!(".{blocked}.tmp"));
+    fs::create_dir(&obstacle).unwrap();
+    for (signal, start) in both {
+        let failed = library.decide(key, signal, start, Decision::Discard);
+        assert!(failed.err().unwrap().contains(blocked));
+    }
+    assert_eq!(read(&folder, "annotations.csv"), confirmed);
+
+    let old = (100, "Confermata a mano", Some("700 ms"), Some("1000 ms"));
+    let high = (300, "Confermata a mano", Some("82 bpm"), Some("60 bpm"));
+    let (again, reopened) = open(&folder);
+    for (library, key) in [(&library, key), (&again, &reopened.chiave)] {
+        let found = library.anomalies(key).unwrap();
+        assert_eq!(rows(&found.proposte), [old, high, LOW]);
+        assert_eq!(rows(&found.scartate), []);
+    }
+    assert!(packaged(&folder, 0)
+        .unwrap()
+        .contains(&confirmed[HEADER.len()..]));
+
+    fs::remove_dir(&obstacle).unwrap();
+    // Senza riaprire la sessione.
+    for (signal, start) in both {
+        library
+            .decide(key, signal, start, Decision::Discard)
+            .unwrap();
+    }
+    let found = library.anomalies(key).unwrap();
+    assert_eq!(rows(&found.proposte), [LOW]);
+    assert_eq!(found.scartate.len(), 2);
+    assert_eq!(read(&folder, "annotations.csv"), HEADER);
+    assert_eq!(
+        read(&folder, "anomalies.csv"),
+        format!(
+            "{DISCARDED}{},anomaly_hr\n{},anomaly_rr\n",
+            at(300),
+            at(100)
+        )
+    );
+}
+
+#[test]
+fn scarto_di_una_confermata_se_anomalies_non_si_scrive() {
+    half_written("anomalies.csv");
+}
+
+#[test]
+fn scarto_di_una_confermata_se_annotations_non_si_scrive() {
+    half_written("annotations.csv");
+}
+
 /// `annotations.csv` del pacchetto creato con lo scarto `offset_s`.
 fn packaged(folder: &Path, offset_s: i64) -> Option<String> {
     let options = Options {

@@ -436,7 +436,8 @@ impl Library {
                     (None, None) => {}
                 },
                 Decision::Confirm if confirmed.is_some() => {}
-                Decision::Discard if gone.is_some() => {}
+                // Con la confermata ancora scritta lo scarto si era fermato a metà: si finisce.
+                Decision::Discard if gone.is_some() && confirmed.is_none() => {}
                 Decision::Confirm if gone.is_some() => return Err(decided.into()),
                 Decision::Confirm => {
                     notes.push(confirmed_note(night, &proposal()?));
@@ -450,7 +451,9 @@ impl Library {
                             proposal()?;
                         }
                     }
-                    discarded.push((kind.into(), start_ns));
+                    if gone.is_none() {
+                        discarded.push((kind.into(), start_ns));
+                    }
                 }
             }
             Ok(())
@@ -563,6 +566,12 @@ impl Library {
         }
         let mut next = Night::clone(&night);
         change(&night, &mut next.annotations, &mut next.discarded)?;
+        // Prima le scartate: se ci si ferma a metà, la conferma resta scritta e vale lei.
+        if next.discarded != night.discarded {
+            let content = write_anomalies(folder, &next.discarded)
+                .map_err(|_| DISCARD_NOT_SAVED.to_string())?;
+            next.discarded_file = Some(content);
+        }
         if next.annotations != night.annotations {
             // Le righe non toccate tornano com'erano.
             let rows = next.annotations.iter().map(|n| match n.row.as_str() {
@@ -571,21 +580,29 @@ impl Library {
                 ),
                 row => row.into(),
             });
-            let content = write_annotations(folder, rows).map_err(|_| failed.to_string())?;
-            next.annotations_file = Some(content);
+            match write_annotations(folder, rows) {
+                Ok(content) => next.annotations_file = Some(content),
+                Err(_) => {
+                    // Le scartate sono già su disco: in memoria come lì, o non si
+                    // potrebbe riprovare senza riaprire la sessione.
+                    next.annotations = night.annotations.clone();
+                    self.keep(&night, next);
+                    return Err(failed.into());
+                }
+            }
         }
-        if next.discarded != night.discarded {
-            let content = write_anomalies(folder, &next.discarded)
-                .map_err(|_| DISCARD_NOT_SAVED.to_string())?;
-            next.discarded_file = Some(content);
-        }
+        Ok(self.keep(&night, next))
+    }
+
+    /// `next` prende il posto di `night`, la sessione com'è ora su disco.
+    fn keep(&self, night: &Arc<Night>, next: Night) -> Arc<Night> {
         let next = Arc::new(next);
         let mut inner = self.lock();
         // Se intanto la sessione è stata chiusa o cambiata, in memoria non c'è altro da fare.
-        if inner.night.as_ref().is_some_and(|n| Arc::ptr_eq(n, &night)) {
+        if inner.night.as_ref().is_some_and(|n| Arc::ptr_eq(n, night)) {
             inner.night = Some(next.clone());
         }
-        Ok(next)
+        next
     }
 
     /// Chiude la sessione e annulla le aperture ancora in corso.
