@@ -33,6 +33,8 @@ test("\"Ferma registrazione\" non dipende dalle rimozioni di Consultazione", asy
   notteRotta(p);
   await p.premi(p.$("stop"));
   assert.ok(p.chiamate.includes("stop_recording"));
+  // Il comando non l'ha toccata: aspetta ancora i suoi 5 secondi.
+  assert.notEqual(p.window.avvenimenti.attese.trascorso("notte:altra:7"), null);
 });
 
 // L'errore del motore e come si legge a schermo.
