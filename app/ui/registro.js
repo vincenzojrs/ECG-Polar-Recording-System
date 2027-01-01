@@ -289,7 +289,8 @@
     const action = (name) => row?.querySelector(`[data-azione="${name}"]`);
     // "Ripristina" sta al posto di "Rimuovi".
     const same = focused.dataset.azione === "ripristina" ? "rimuovi" : focused.dataset.azione;
-    (action(focused.dataset.azione) ?? action(same) ?? action("vai") ?? fallback(box)).focus();
+    // Succede anche da sé, allo scadere: la pagina resta dov'è l'utente.
+    (action(focused.dataset.azione) ?? action(same) ?? action("vai") ?? fallback(box)).focus({ preventScroll: true });
   }
 
   function render() {

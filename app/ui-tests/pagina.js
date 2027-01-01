@@ -139,7 +139,8 @@ function documento() {
       const form = this.closest("form");
       if (this.tag === "button" && form?.getAttribute("method") === "dialog") form.closest("dialog").close(this.value);
     }
-    focus() {
+    focus(opzioni) {
+      this.opzioniFocus = opzioni;
       if (!this.isConnected || !this.visibile || this.disabled) return;
       const prima = attivo;
       attivo = this;

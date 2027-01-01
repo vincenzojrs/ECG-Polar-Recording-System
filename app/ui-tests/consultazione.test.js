@@ -161,6 +161,15 @@ test("a tabella vuota il focus va al filtro scelto", async () => {
   assert.equal(aFuoco(p), p.$("voci-filtri").querySelector('[data-filtro="all"]'));
 });
 
+test("allo scadere il focus si sposta senza far scorrere la pagina", async () => {
+  for (const voci of [[nota(1), nota(2)], [nota(1)]]) {
+    const p = await aperta(voci);
+    await rimuovi(p, 1);
+    assert.notEqual(aFuoco(p), p.document.body);
+    assert.equal(aFuoco(p).opzioniFocus?.preventScroll, true);
+  }
+});
+
 test("rimozione non riuscita: il focus resta sulla riga", async () => {
   const p = await aperta(undefined, rotta);
   await rimuovi(p, 1);
