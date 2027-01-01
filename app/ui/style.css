@@ -212,7 +212,7 @@ button.ora { min-width: var(--spazio-8); padding: 0; border: 0; background: none
 
 /* Il menu di destra (avvenimenti.css) a fianco dei grafici; l'altezza la dà consultazione.js. */
 @media (min-width: 1000px) {
-  .grafici-fianco { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: var(--spazio-4); align-items: start; }
+  .grafici-fianco { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: var(--spazio-4); align-items: start; }
 }
 
 /* Modulo dell'annotazione, in basso e sempre in vista. */

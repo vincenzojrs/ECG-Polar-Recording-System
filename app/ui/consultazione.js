@@ -590,10 +590,13 @@
     drawnWidth = width;
   }).observe($("cons-vista-grafici"));
   // Il menu di destra è alto quanto i primi due grafici, Battito e R-R (mai più della
-  // finestra: lo dice avvenimenti.css).
+  // finestra). Con l'altezza avvenimenti.css lo centra sopra il navigatore; essendo
+  // `sticky` non esce dalla zona dei grafici.
   const [first, second] = $("cons-vista-grafici").children;
   const fit = new ResizeObserver(() => {
-    $("cons-fianco").style.height = `${second.offsetTop + second.offsetHeight - first.offsetTop}px`;
+    const height = `${second.offsetTop + second.offsetHeight - first.offsetTop}px`;
+    $("cons-fianco").style.height = height;
+    $("cons-fianco").style.setProperty("--avv-alto", height);
   });
   fit.observe(first);
   fit.observe(second);
