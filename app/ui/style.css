@@ -59,6 +59,10 @@ button:disabled, select:disabled, input:disabled, fieldset:disabled select, fiel
 #scarto { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--spazio-2); }
 #scarto label { display: flex; flex-direction: column; gap: var(--spazio-1); }
 #scarto select, #scarto input { width: 100%; margin: 0; }
+/* Shift temporale: i quattro campi in orizzontale con l'etichetta sopra, come in EMGPAP. */
+.shift-campi { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--spazio-2); width: 100%; }
+.shift-campi label { display: flex; flex-direction: column; gap: var(--spazio-1); min-width: 0; font-size: 12px; color: var(--testo-secondario); }
+.shift-campi select, .shift-campi input { width: 100%; min-width: 0; margin: 0; font-size: 14px; }
 /* Pannello principale e annotazione: affiancati se c'è spazio, come nel wireframe. */
 .testa { display: flex; flex-wrap: wrap; gap: var(--spazio-4); margin-bottom: var(--spazio-4); }
 .testa > * { margin: 0; min-width: 0; }
@@ -77,7 +81,9 @@ button:disabled, select:disabled, input:disabled, fieldset:disabled select, fiel
 .dati { display: flex; flex-wrap: wrap; gap: var(--spazio-3) var(--spazio-5); margin-bottom: var(--spazio-3); }
 /* Una testata: etichetta sopra, valore sotto, l'eventuale dettaglio ancora sotto. */
 .valori dl + dl { margin-top: var(--spazio-2); }
-.box.valori dl + dl { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--spazio-2); font-size: 13px; }
+/* Nei box sintetici il dettaglio sta sulla riga del valore. */
+.box.valori { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0 var(--spazio-5); }
+.box.valori dl + dl { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--spazio-2); margin: 0; font-size: 13px; line-height: 30px; }
 .forte, .dati dd { font-weight: 600; font-variant-numeric: tabular-nums; }
 .dati .big { font-size: 14px; line-height: 20px; letter-spacing: 0; }
 .titolo-grafico { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--spazio-1) var(--spazio-4); margin-bottom: var(--spazio-2); }

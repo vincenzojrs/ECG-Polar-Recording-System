@@ -319,6 +319,8 @@ pub struct Detail {
     pub data: String,
     pub inizio: String,
     pub fine: String,
+    /// Il campo "Fine" della testata, solo dopo uno stop automatico.
+    pub fine_auto: Option<String>,
     pub fuso: String,
     pub stato: String,
     pub titolo: String,
@@ -487,10 +489,6 @@ fn states(night: &Night, unreadable: &BTreeSet<&str>) -> Vec<Avviso> {
     }
     if !unreadable.is_empty() {
         add("File illeggibile", unreadable_text(night, unreadable));
-    }
-    if let Some(ns) = summary.auto_stop_ns {
-        let at = hms(&summary.zone, ns);
-        add("Perché è finita", format!("Stop automatico alle {at} dopo 15 minuti continui di dati non validi. Il rumore registrato resta nei file."));
     }
     let count = summary.interruptions.count;
     if count > 0 && events_lost(night) {
@@ -919,6 +917,12 @@ pub fn detail(night: &Night) -> Detail {
         data: zoned(zone, start).strftime("%d/%m/%Y").to_string(),
         inizio: hms(zone, start),
         fine: hms(zone, end),
+        fine_auto: summary.auto_stop_ns.map(|ns| {
+            format!(
+                "Stop automatico alle {} - 15 min di dati non validi",
+                hms(zone, ns)
+            )
+        }),
         // Il fuso ricavato dallo scarto non ha un nome.
         fuso: name.unwrap_or_else(|| format!("UTC{}", zoned(zone, start).strftime("%:z"))),
     }

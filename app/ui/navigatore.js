@@ -83,7 +83,9 @@
     root.classList.add("navigatore", "navigatore-nascosto");
     root.setAttribute("role", "group");
     root.setAttribute("aria-label", "Navigatore dei grafici");
-    // Una riga: strumenti, miniatura e, a destra, "Annota".
+    // Una riga: "Annota", strumenti e miniatura.
+    const annotate = button("Annota", "", root, () => on.annotate(), "navigatore-annota");
+    annotate.disabled = true;
     const tools = element("div", "navigatore-strumenti", root);
     const whole = button("Notte intera", "", tools, () => change(fit(state.night, state.night.origin, Infinity)));
     const closer = button("+", "Dimezza il tratto mostrato", tools, () => change(zoom(state.night, state.view, 0.5, state.point)));
@@ -103,8 +105,6 @@
       on.point(ms);
       on.jump?.(ms);
     };
-    const annotate = button("Annota", "", root, () => on.annotate(), "navigatore-annota");
-    annotate.disabled = true;
 
     function change(view) {
       if (view.start !== state.view.start || view.stop !== state.view.stop) on.view(view);

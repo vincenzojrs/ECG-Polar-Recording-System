@@ -439,13 +439,14 @@ fn stop_automatico_dice_perche() {
     let mut night = night(at("2026-01-13T22:15:00"), at("2026-01-14T03:47:12"));
     night.summary.auto_stop_ns = night.summary.end_ns;
     let detail = detail(&night);
+    // Non è un riquadro: sta nel campo "Fine" della testata.
     assert_eq!(
         (&*detail.titolo, detail.livello),
-        ("Perché è finita", "info")
+        ("Completata", "info")
     );
     assert_eq!(
-        detail.testo,
-        "Stop automatico alle 03:47:12 dopo 15 minuti continui di dati non validi. Il rumore registrato resta nei file."
+        detail.fine_auto.as_deref(),
+        Some("Stop automatico alle 03:47:12 - 15 min di dati non validi")
     );
 }
 
@@ -471,14 +472,14 @@ fn piu_stati_insieme() {
     let others: Vec<_> = found.altri.iter().map(|a| &*a.titolo).collect();
     assert_eq!(
         others,
-        ["File illeggibile", "Perché è finita", "Buchi nei dati"]
+        ["File illeggibile", "Buchi nei dati"]
     );
     assert_eq!(
         found.altri[0].testo,
         "I file 000_ecg.csv e 001_hr.csv non si possono leggere. Gli altri dati restano disponibili. Nessun file è stato modificato."
     );
     assert_eq!(
-        found.altri[2].testo,
+        found.altri[1].testo,
         "2 interruzioni, 4 min 30 s in totale. Le curve restano spezzate: i buchi non si colmano."
     );
 }

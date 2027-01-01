@@ -376,6 +376,7 @@
 
       for (const id of ["stato", "fascia", "fuso"]) text($(`cons-info-${id}`), "In caricamento");
       text($("cons-info-cartella"), h?.nome ?? "In caricamento");
+      $("cons-info-fine-box").hidden = true;
       $("cons-mostra-sessione").hidden = true;
 
       $("cons-battito-medio").className = "soft";
@@ -420,6 +421,8 @@
     text($("cons-info-fascia"), d.fascia);
     text($("cons-info-fuso"), d.fuso);
     text($("cons-info-cartella"), d.nome);
+    $("cons-info-fine-box").hidden = !d.fine_auto;
+    text($("cons-info-fine"), d.fine_auto ?? "");
     $("cons-mostra-sessione").hidden = false;
 
     $("cons-battito-medio").className = d.battito_medio === null ? "soft" : "big";

@@ -68,3 +68,28 @@ test("il salto a una voce non cambia lo zoom: a video resta la vista, se no la c
   assert.deepEqual(nav.reveal(night, hour, at(5 * HOUR)), view(4.5 * HOUR, HOUR));
   assert.deepEqual(nav.reveal(night, hour, at(0)), view(0, HOUR));
 });
+
+// Un DOM finto quanto basta per sapere in che ordine il pannello mette i comandi.
+function finto() {
+  const node = (tag) => ({
+    tag, children: [], attrs: {}, dataset: {}, style: {}, textContent: "", className: "",
+    classList: { add() {}, toggle() {} },
+    append(...c) { this.children.push(...c); },
+    setAttribute(k, v) { this.attrs[k] = v; },
+    addEventListener() {},
+  });
+  return node;
+}
+
+test("l'ordine è Annota, Notte intera, +, -, <, >, miniatura", () => {
+  const node = finto();
+  global.document = { createElement: node };
+  global.ResizeObserver = class { observe() {} };
+  const root = node("div");
+  nav(root, {});
+  delete global.document;
+  delete global.ResizeObserver;
+  const names = (el) => (el.tag === "button" ? [el.textContent]
+    : el.className === "navigatore-striscia" ? ["miniatura"] : el.children.flatMap(names));
+  assert.deepEqual(names(root), ["Annota", "Notte intera", "+", "-", "<", ">", "miniatura"]);
+});
