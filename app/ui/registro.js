@@ -1,24 +1,26 @@
 "use strict";
 
-// La tabella di Consultazione (eventi, annotazioni e anomalie della sessione aperta) e la
-// colonna a fianco dei grafici, con le azioni sulle righe. Le righe arrivano in ordine da Rust.
+// La tabella di Consultazione (gli avvenimenti della notte), la colonna a fianco dei grafici
+// con la legenda e le azioni sulle righe. Le righe arrivano in ordine da Rust.
 (() => {
   const { invoke } = window.__TAURI__.core;
   const $ = (id) => document.getElementById(id);
   // Il vuoto di un filtro di cui non si sa il numero.
   const UNKNOWN = {
     all: "Voci non disponibili.",
-    evento: "Eventi non disponibili.",
-    annotazione: "Annotazioni non disponibili.",
-    anomalia: "Anomalie non disponibili.",
-    scartata: "Anomalie scartate non disponibili.",
+    rilevati: "Anomalie non disponibili.",
+    tuoi: "Note non disponibili.",
+    sospetto: "Eventi non disponibili.",
+    assente: "Eventi non disponibili.",
+    eliminati: "Anomalie eliminate non disponibili.",
   };
   const EMPTY = {
     all: "Nessun evento registrato.",
-    evento: "Nessun evento registrato.",
-    annotazione: "Nessuna annotazione in questa sessione.",
-    anomalia: "Nessuna anomalia in questa notte.",
-    scartata: "Nessuna anomalia scartata.",
+    rilevati: "Nessuna anomalia in questa notte.",
+    tuoi: "Nessuna nota in questa sessione.",
+    sospetto: "Nessun tratto sospetto.",
+    assente: "Nessun tratto assente.",
+    eliminati: "Nessuna anomalia eliminata.",
   };
 
   let detail = null;
@@ -33,6 +35,7 @@
   let chartFailed = false;
   let editedIn = null; // l'elenco da cui è partito l'ultimo "Modifica"
   let chosen = null; // la voce scelta nella colonna, come `key`
+  let marks = []; // i segni dei grafici disegnati: sospetto, assente e tuoi per la legenda
 
   const rows = () => (data ? window.vista.rowsOf(data.voci, filter) : []);
   // Ciò che ritrova una riga dopo un nuovo disegno.
@@ -86,10 +89,10 @@
           button("Annulla", "", "annulla", (e) => ask(null, row, boxOf(e))),
         ];
       }
-      const away = `Rimuovi annotazione delle ${row.ora}`;
+      const away = `Rimuovi nota delle ${row.ora}`;
       const confirm = (e) => e.detail <= 1 && ask(row.nota, row, boxOf(e));
       const removal = short ? icon("\u2715", away, "rimuovi", confirm) : button("Rimuovi", away, "rimuovi", confirm);
-      const name = `Modifica annotazione delle ${row.ora}`;
+      const name = `Modifica nota delle ${row.ora}`;
       const change = async (e) => {
         // Il secondo clic di un doppio clic su una riga cade sui pulsanti della voce aperta.
         if (e.detail > 1) return;
@@ -105,31 +108,16 @@
     // Il secondo clic di un doppio clic non decide sulla riga che prende il posto.
     const choose = (action) => (e) => e.detail <= 1 && decide(row, action, boxOf(e));
     const gone = row.categoria === "scartata";
+    // Un rilevato si elimina e basta: per correggerlo si crea una nota.
     if (short) {
-      const drop = icon("\u2715", `Scarta l'anomalia ${of}`, "discard", (e) => !gone && choose("discard")(e));
+      const drop = icon("\u2715", `Elimina l'anomalia ${of}`, "discard", (e) => !gone && choose("discard")(e));
       drop.setAttribute("aria-pressed", String(gone));
-      if (gone) return [icon("\u21BA", `Recupera l'anomalia ${of}`, "undo", choose("undo")), drop];
-      // Dove non si annota resta solo lo scarto.
-      if (detail.non_annotabile) return [drop];
-      const note = icon(PENCIL, `Annota l'anomalia ${of}`, "annota", (e) => {
-        if (e.detail > 1) return;
-        const box = boxOf(e);
-        follow(row);
-        window.areaAnnotazioni.propose(row.ms, row.punto?.fine_ms ?? null, () => {
-          const again = rowButton(row, "annota", box);
-          again?.focus();
-          return Boolean(again);
-        });
-      });
-      return [note, drop];
+      return gone ? [icon("\u21BA", `Recupera l'anomalia ${of}`, "undo", choose("undo")), drop] : [drop];
     }
     return gone
       ? [button("Recupera", `Recupera l'anomalia ${of}`, "undo", choose("undo"))]
-      : [button("Scarta", `Scarta l'anomalia ${of}`, "discard", choose("discard"))];
+      : [button("Elimina", `Elimina l'anomalia ${of}`, "discard", choose("discard"))];
   }
-
-  // Le proposte non scartate valgono come confermate.
-  const shownOrigin = (row) => (row.origine === "Suggerita" ? "Confermata" : row.origine);
 
   function timeButton(row) {
     const time = button(row.ora, `Vai alle ${row.ora} nei grafici`, "vai", () => window.consultazione.goTo(row));
@@ -151,7 +139,7 @@
     th.scope = "row";
     th.append(timeButton(row));
     tr.append(th);
-    for (const cell of [row.fine ?? "-", row.voce, row.dettaglio || "-", shownOrigin(row)]) {
+    for (const cell of [row.fine ?? "-", row.voce, row.dettaglio || "-"]) {
       tr.insertCell().textContent = cell;
     }
     const last = tr.insertCell();
@@ -237,7 +225,7 @@
     if (!drawn) return chartFailed ? "Voci non disponibili." : "In caricamento";
     if (shown.length) return "";
     const unknown = notesLost() || data.da_decidere === null || data.incompleta;
-    return unknown ? "Voci non disponibili." : "Nessuna anomalia o annotazione in questo intervallo.";
+    return unknown ? "Voci non disponibili." : "Nessuna anomalia o nota in questo intervallo.";
   }
 
   function renderSide() {
@@ -257,12 +245,36 @@
     (again ?? $("fianco-titolo")).focus({ preventScroll: true });
   }
 
+  const anomalies = () =>
+    (data?.voci ?? []).filter((row) => row.famiglia === "rilevati" && row.categoria !== "scartata");
+
+  // La legenda conta il tratto visibile: le anomalie dalle righe, il resto dai segni.
+  function legend() {
+    let counts = null;
+    if (drawn) {
+      const events = [
+        ...anomalies().map((row) => ({ famiglia: "rilevati", da_ms: row.ms, a_ms: row.punto?.fine_ms ?? null })),
+        // Un file perso ha un segno per ogni grafico che serviva: si conta una volta.
+        ...new Map(marks.filter((mark) => mark.famiglia !== "rilevati")
+          .map((mark) => [`${mark.famiglia} ${mark.da_ms} ${mark.testo}`, mark])).values(),
+      ];
+      counts = window.avvenimenti.conta(events, drawn.da_ms, drawn.a_ms);
+      if (!data || data.da_decidere === null || data.incompleta) counts.rilevati = null;
+      if (notesLost()) counts.tuoi = null;
+      if (!data || data.eventi_persi) counts.sospetto = counts.assente = null;
+    }
+    for (const id of ["avv-legenda", "avv-legenda-riga"]) window.avvenimenti.legenda($(id), counts);
+  }
+
   // I grafici sono stati ridisegnati. La colonna si rifà solo se l'intervallo è cambiato.
   function viewChanged(chart, failed = false) {
-    if (chart?.da_ms === drawn?.da_ms && chart?.a_ms === drawn?.a_ms && failed === chartFailed) return;
+    marks = chart?.segni ?? [];
+    const same = chart?.da_ms === drawn?.da_ms && chart?.a_ms === drawn?.a_ms && failed === chartFailed;
+    if (same) return legend();
     drawn = chart ? { da_ms: chart.da_ms, a_ms: chart.a_ms } : null;
     chartFailed = failed;
     renderSide();
+    legend();
   }
 
   function render() {
@@ -289,6 +301,7 @@
     $("voci-box").hidden = shown.length === 0;
     $("voci-righe").replaceChildren(...shown.map(line));
     renderSide();
+    legend();
   }
 
   // L'ultima lettura chiesta.
@@ -398,18 +411,15 @@
     }
   }
 
-  // Le barrette sopra il grafico `name`.
-  function points(name, chart) {
-    // Quelle HRV sono calcolate sull'RMSSD degli R-R filtrati.
-    if (name === "hrv" && !(chart.metric === "rmssd" && chart.filtrati)) return [];
-    return (data?.voci ?? [])
-      .filter((row) => row.categoria === "anomalia" && row.punto?.grafico === name)
-      .filter((row) => row.ms <= chart.a_ms && (row.punto.fine_ms ?? row.ms) >= chart.da_ms)
+  // Le barrette delle anomalie, le stesse su ogni grafico, qualunque sia il segnale d'origine.
+  function points(chart) {
+    return anomalies()
+      .filter((row) => row.ms <= chart.a_ms && (row.punto?.fine_ms ?? row.ms) >= chart.da_ms)
       .map((row) => ({
         da_ms: row.ms,
-        a_ms: row.punto.fine_ms ?? row.ms,
+        a_ms: row.punto?.fine_ms ?? null,
         // Dove va il cursore con un clic: il punto, tenuto nel tratto visibile.
-        ms: Math.max(chart.da_ms, Math.min(chart.a_ms, row.punto.ms)),
+        ms: Math.max(chart.da_ms, Math.min(chart.a_ms, row.punto?.ms ?? row.ms)),
         selected: key(row) === chosen,
         label: [row.voce, row.dettaglio].filter(Boolean).join(", "),
         choose: () => chooseMark(row),

@@ -111,7 +111,7 @@
     const alert = element("div", "annota-errore", form);
     alert.setAttribute("role", "alert");
     alert.hidden = true;
-    const failure = element("strong", "", alert, "Annotazione non salvata");
+    const failure = element("strong", "", alert, "Nota non salvata");
     const message = element("p", "", alert);
 
     const actions = element("div", "annota-azioni", form);

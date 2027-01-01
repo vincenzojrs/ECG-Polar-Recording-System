@@ -57,7 +57,7 @@
     chosen = { inizio: times?.from ?? null, fine: times?.to ?? null };
     marked = times ?? { from: row.ms, to: row.punto?.fine_ms ?? null };
     finestra.open({
-      title: row ? "Modifica annotazione" : "Nuova annotazione",
+      title: row ? "Modifica nota" : "Nuova nota",
       inizio: row ? row.ora : clock(times.from),
       fine: row ? row.fine ?? "" : times.to === null ? "" : clock(times.to),
       tipo: row ? row.codice : "awakening",
@@ -96,15 +96,6 @@
     // Ciò che si sta scrivendo resta.
     if (isOpen()) return finestra.focus();
     fill(null, { from: Math.floor(ms / 1000) * 1000, to: null });
-    show();
-  }
-
-  // Una nuova annotazione con gli orari di un'anomalia, che resta com'è.
-  async function propose(from, to, focus) {
-    if (!detail || detail.non_annotabile || locked()) return;
-    if (!(await confirmLeave())) return;
-    fill(null, window.vista.picked(from, to, Infinity));
-    back = focus;
     show();
   }
 
@@ -165,7 +156,7 @@
       window.consultazione.notesChanged(target, notes);
       if (target !== detail) return;
       hide();
-      notice(`Annotazione delle ${inizio} salvata: è nella tabella e sui grafici.`);
+      notice(`Nota delle ${inizio} salvata: è nella tabella e sui grafici.`);
       await window.registro.refresh();
       giveBack(id);
     } catch (error) {
@@ -208,5 +199,5 @@
 
   window.addEventListener("resize", place);
 
-  window.areaAnnotazioni = { session, open, propose, edit, pick, removed, place, isOpen, confirmLeave, draft: () => draft };
+  window.areaAnnotazioni = { session, open, edit, pick, removed, place, isOpen, confirmLeave, draft: () => draft };
 })();

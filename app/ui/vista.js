@@ -65,9 +65,13 @@
     return { from: start * 1000, to: stop > start ? stop * 1000 : null };
   }
 
-  // Le righe della tabella sotto un filtro: "all" o una categoria.
+  // Le righe della tabella sotto un filtro: "all", una famiglia o "eliminati".
   const rowsOf = (rows, filter) =>
-    rows.filter((row) => (filter === "all" ? row.categoria !== "scartata" : row.categoria === filter));
+    rows.filter((row) => {
+      const gone = row.categoria === "scartata";
+      if (filter === "eliminati") return gone;
+      return !gone && (filter === "all" || row.famiglia === filter);
+    });
 
   // Le voci della colonna a fianco dei grafici: quelle su cui si agisce, scartate comprese, con l'inizio o il
   // punto (`punto`, che per l'HRV sta a metà finestra) da `start` a `stop`, o con la
@@ -81,17 +85,18 @@
   }
 
   // Le righe di ogni filtro dalla risposta di `session_log`; `null` dove un file non si
-  // legge e quindi il numero non si sa: non è zero. Di una sessione interrotta le scartate
+  // legge e quindi il numero non si sa: non è zero. Di una sessione interrotta le eliminate
   // non si cercano: mancano solo loro, non le righe di "Tutto".
   function counts(data, notesLost, interrupted = false) {
     const lost = {
-      evento: data.eventi_persi,
-      annotazione: notesLost,
-      anomalia: data.da_decidere === null,
-      scartata: data.scartate_perse,
+      rilevati: data.da_decidere === null,
+      tuoi: notesLost,
+      sospetto: data.eventi_persi,
+      assente: data.eventi_persi,
+      eliminati: data.scartate_perse,
     };
     lost.all = data.eventi_persi || notesLost || (!interrupted && (data.da_decidere === null || data.scartate_perse));
-    const names = ["all", "evento", "annotazione", "anomalia", "scartata"];
+    const names = ["all", "rilevati", "tuoi", "sospetto", "assente", "eliminati"];
     return Object.fromEntries(names.map((name) => [name, lost[name] ? null : rowsOf(data.voci, name).length]));
   }
 
@@ -187,15 +192,15 @@
     return { text: `La sessione di partenza è invariata e non è rimasto nessun file incompleto. ${kept}`, retry: true };
   }
 
-  // La voce "Annotazioni e anomalie", dalla risposta di `session_log` (`null` se non si è
+  // La voce "Note e anomalie", dalla risposta di `session_log` (`null` se non si è
   // letta) e dalle righe di annotations.csv. Le proposte non scartate entrano come confermate.
   function exportNotes(data, annotations) {
     const lost = "Una parte dei dati non si può leggere: nel pacchetto possono mancare delle proposte.";
     if (!data) return { any: annotations.length > 0, text: `annotations.csv. ${lost}` };
-    const notes = rowsOf(data.voci, "annotazione").length;
-    const anomalies = rowsOf(data.voci, "anomalia").length;
+    const notes = rowsOf(data.voci, "tuoi").length;
+    const anomalies = rowsOf(data.voci, "rilevati").length;
     const noise = annotations.some((note) => note.codice === "noise") ? ", rumore compreso" : "";
-    let text = `${several(notes, "annotazione", "annotazioni")}, ${several(anomalies, "anomalia", "anomalie")}${noise}.`;
+    let text = `${several(notes, "nota", "note")}, ${several(anomalies, "anomalia", "anomalie")}${noise}.`;
     if (data.incompleta || data.scartate_perse) text += ` ${lost}`;
     return { any: annotations.length + anomalies > 0, text };
   }

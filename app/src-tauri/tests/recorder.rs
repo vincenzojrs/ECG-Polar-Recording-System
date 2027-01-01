@@ -630,7 +630,7 @@ fn errore_di_scrittura_non_ferma_la_registrazione() {
     let temporary = folder.join(".annotations.csv.tmp");
     std::fs::create_dir(&temporary).unwrap();
     let error = recorder.annotate(at(3100)).unwrap_err();
-    assert!(error.starts_with("Annotazione non salvata"), "{error}");
+    assert!(error.starts_with("Nota non salvata"), "{error}");
     assert!(recorder.rename_annotation(id, "nome").is_err());
     assert!(recorder.remove_annotation(id).is_err());
     assert_eq!(read(&folder, "annotations.csv"), saved);

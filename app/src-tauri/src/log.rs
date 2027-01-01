@@ -4,7 +4,7 @@ use crate::anomalies::Signal;
 use crate::event_text;
 use crate::night::Night;
 use crate::sessions::State;
-use crate::view::{self, Annotazione, Anomalia};
+use crate::view::{self, Annotazione, Anomalia, Famiglia};
 use serde::Serialize;
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
@@ -76,6 +76,8 @@ pub struct Voce {
     pub dettaglio: String,
     pub origine: Origine,
     pub categoria: Categoria,
+    /// Manca agli eventi tecnici, che stanno solo in "Tutto".
+    pub famiglia: Option<Famiglia>,
     /// L'annotazione che si può modificare e rimuovere.
     pub nota: Option<u64>,
     /// Il tipo di `nota` com'è scritto nel file, per il modulo.
@@ -94,6 +96,7 @@ fn voce(night: &Night, ns: i64, name: &str, origine: Origine, categoria: Categor
         dettaglio: String::new(),
         origine,
         categoria,
+        famiglia: None,
         nota: None,
         codice: None,
         proposta: None,
@@ -118,6 +121,7 @@ pub fn table(night: &Night, error: Option<String>) -> Registro {
         };
         let name = view::kind(&n.kind);
         let mut row = voce(night, n.start_ns, &name, origin, Categoria::Annotazione);
+        row.famiglia = Some(Famiglia::Tuoi);
         row.fine = n.end_ns.map(|ns| view::hms(&night.summary.zone, ns));
         row.dettaglio = n.text.clone();
         if editable && n.quality == "manual" {
@@ -156,6 +160,7 @@ fn anomalies(night: &Night, all: impl Iterator<Item = Anomalia>) -> Vec<Voce> {
         let ns = a.inizio.parse().ok()?;
         let name = view::kind(a.segnale.kind());
         let mut row = voce(night, ns, &name, origin, category);
+        row.famiglia = Some(Famiglia::Rilevati);
         row.fine = a.fine_ns.map(|ns| view::hms(&night.summary.zone, ns));
         row.dettaglio = match (a.valore, a.mediana) {
             (Some(value), Some(median)) => format!("{value}, mediana {median}"),
@@ -189,6 +194,7 @@ fn events(night: &Night) -> Vec<Voce> {
     let mut rows = Vec::new();
     for s in &gaps {
         let mut found = row(s.from, "Interruzione");
+        found.famiglia = Some(Famiglia::Assente);
         found.dettaglio = match (s.close, s.end) {
             (Some(_), Some(end)) => {
                 found.fine = Some(time(end));
@@ -213,6 +219,7 @@ fn events(night: &Night) -> Vec<Voce> {
             Origine::Automatico,
             Categoria::Evento,
         );
+        found.famiglia = Some(Famiglia::Sospetto);
         found.fine = to.map(time);
         if let Some(lasted) = view::lasted(from, to) {
             found.dettaglio = format!("{} di dati non validi", view::duration(lasted));
@@ -224,12 +231,26 @@ fn events(night: &Night) -> Vec<Voce> {
         .filter(|s| !noise.iter().any(|n| n.0 == s.from))
     {
         let mut found = row(s.from, "Segnale non valido");
+        found.famiglia = Some(Famiglia::Sospetto);
         found.dettaglio = view::invalid_reason(s.open).into();
         if let (Some(_), Some(end)) = (s.close, s.end) {
             found.fine = Some(time(end));
             let lasted = view::duration(end.saturating_sub(s.from));
             found.dettaglio = format!("{}, {lasted}", found.dettaglio);
         }
+        rows.push(found);
+    }
+    // Un file che serve a due grafici è una voce sola.
+    let mut seen = Vec::new();
+    for (from, to, lost) in view::lost_tracts(night) {
+        if seen.contains(&(from, &lost.file)) {
+            continue;
+        }
+        seen.push((from, &lost.file));
+        let mut found = row(from, "File non disponibile");
+        found.famiglia = Some(Famiglia::Assente);
+        found.fine = Some(time(to));
+        found.dettaglio = lost.file.clone();
         rows.push(found);
     }
     // Le altre righe come nella tabella degli eventi; anche le chiusure rimaste sole.

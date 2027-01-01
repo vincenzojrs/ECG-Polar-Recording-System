@@ -77,16 +77,23 @@ test("la scelta sul grafico è di secondi interi e non esce dalla vista", () => 
 const proposal = (inizio, origine = "Suggerita") => ({
   categoria: origine === "Scartata" ? "scartata" : "anomalia",
   origine,
+  famiglia: "rilevati",
   proposta: { segnale: "hr", inizio },
 });
-const note = { categoria: "annotazione", origine: "A mano", proposta: null };
+const note = { categoria: "annotazione", famiglia: "tuoi", origine: "A mano", proposta: null };
 const table = [proposal("1"), note, proposal("2", "Scartata"), proposal("3", "Confermata"), proposal("4")];
 
-test("Tutto non comprende le scartate, gli altri filtri una categoria sola", () => {
+test("Tutto non comprende le eliminate, gli altri filtri una famiglia sola", () => {
   assert.deepEqual(vista.rowsOf(table, "all"), [table[0], note, table[3], table[4]]);
-  assert.deepEqual(vista.rowsOf(table, "anomalia"), [table[0], table[3], table[4]]);
-  assert.deepEqual(vista.rowsOf(table, "scartata"), [table[2]]);
-  assert.deepEqual(vista.rowsOf(table, "evento"), []);
+  assert.deepEqual(vista.rowsOf(table, "rilevati"), [table[0], table[3], table[4]]);
+  assert.deepEqual(vista.rowsOf(table, "eliminati"), [table[2]]);
+  assert.deepEqual(vista.rowsOf(table, "tuoi"), [note]);
+  assert.deepEqual(vista.rowsOf(table, "sospetto"), []);
+  // Gli eventi tecnici senza famiglia stanno solo in "Tutto".
+  const tecnico = { categoria: "evento", famiglia: null };
+  const rumore = { categoria: "evento", famiglia: "sospetto" };
+  assert.deepEqual(vista.rowsOf([tecnico, rumore], "all"), [tecnico, rumore]);
+  assert.deepEqual(vista.rowsOf([tecnico, rumore], "sospetto"), [rumore]);
 });
 
 test("dopo uno scarto tocca all'anomalia che segue, o a quella prima", () => {
@@ -98,22 +105,22 @@ test("dopo uno scarto tocca all'anomalia che segue, o a quella prima", () => {
 const answer = { voci: table, da_decidere: 2, eventi_persi: false, scartate_perse: false };
 
 test("i conteggi dei filtri e il sommario", () => {
-  assert.deepEqual(vista.counts(answer, false), { all: 4, evento: 0, annotazione: 1, anomalia: 3, scartata: 1 });
+  assert.deepEqual(vista.counts(answer, false), { all: 4, rilevati: 3, tuoi: 1, sospetto: 0, assente: 0, eliminati: 1 });
   assert.equal(vista.summary(answer, false), "4 voci");
 });
 
 test("ciò che non si legge non è zero: il conteggio non c'è", () => {
   const events = vista.counts({ ...answer, eventi_persi: true, da_decidere: null }, false);
-  assert.deepEqual([events.all, events.evento, events.anomalia, events.scartata], [null, null, null, 1]);
-  assert.equal(vista.counts({ ...answer, scartate_perse: true, da_decidere: null }, false).scartata, null);
-  assert.equal(vista.counts(answer, true).annotazione, null);
+  assert.deepEqual([events.all, events.sospetto, events.assente, events.rilevati, events.eliminati], [null, null, null, null, 1]);
+  assert.equal(vista.counts({ ...answer, scartate_perse: true, da_decidere: null }, false).eliminati, null);
+  assert.equal(vista.counts(answer, true).tuoi, null);
   assert.equal(vista.summary({ ...answer, da_decidere: null }, false), "4 voci, anomalie: non disponibile");
   assert.equal(vista.summary({ ...answer, eventi_persi: true, da_decidere: null }, false), "Voci: non disponibile, anomalie: non disponibile");
 });
 
 test("sessione interrotta: mancano solo anomalie e scartate, il resto si conta", () => {
   const data = { ...answer, voci: [note, proposal("3", "Confermata")], da_decidere: null, scartate_perse: true };
-  assert.deepEqual(vista.counts(data, false, true), { all: 2, evento: 0, annotazione: 1, anomalia: null, scartata: null });
+  assert.deepEqual(vista.counts(data, false, true), { all: 2, rilevati: null, tuoi: 1, sospetto: 0, assente: 0, eliminati: null });
   assert.equal(vista.summary(data, false, true), "2 voci, anomalie: non disponibile");
   // Gli altri file rovinati contano come sempre.
   assert.equal(vista.counts({ ...data, eventi_persi: true }, false, true).all, null);
@@ -146,21 +153,22 @@ test("perche' non si esporta: prima la sessione, poi la registrazione", () => {
 });
 
 test("annotazioni e anomalie del pacchetto: tutte le non scartate sono confermate", () => {
-  const voce = (categoria, origine) => ({ categoria, origine });
+  const famiglie = { annotazione: "tuoi", anomalia: "rilevati", scartata: "rilevati" };
+  const voce = (categoria, origine) => ({ categoria, origine, famiglia: famiglie[categoria] ?? null });
   const manual = { codice: "manual" };
   const noise = { codice: "noise" };
   const data = {
     voci: [voce("annotazione", "A mano"), voce("annotazione", "A mano"), voce("anomalia", "Confermata"), voce("anomalia", "Suggerita"), voce("scartata", "Scartata"), voce("evento", "Evento")],
   };
-  assert.deepEqual(vista.exportNotes(data, [manual, manual, manual]), { any: true, text: "2 annotazioni, 2 anomalie." });
+  assert.deepEqual(vista.exportNotes(data, [manual, manual, manual]), { any: true, text: "2 note, 2 anomalie." });
   // Anche senza annotations.csv le proposte entrano.
-  assert.deepEqual(vista.exportNotes({ voci: [voce("anomalia", "Suggerita")] }, []), { any: true, text: "0 annotazioni, 1 anomalia." });
-  assert.deepEqual(vista.exportNotes({ voci: [] }, []), { any: false, text: "0 annotazioni, 0 anomalie." });
+  assert.deepEqual(vista.exportNotes({ voci: [voce("anomalia", "Suggerita")] }, []), { any: true, text: "0 note, 1 anomalia." });
+  assert.deepEqual(vista.exportNotes({ voci: [] }, []), { any: false, text: "0 note, 0 anomalie." });
   // Solo rumore: annotations.csv si può includere.
-  assert.deepEqual(vista.exportNotes({ voci: [] }, [noise]), { any: true, text: "0 annotazioni, 0 anomalie, rumore compreso." });
+  assert.deepEqual(vista.exportNotes({ voci: [] }, [noise]), { any: true, text: "0 note, 0 anomalie, rumore compreso." });
   const lost = "Una parte dei dati non si può leggere: nel pacchetto possono mancare delle proposte.";
-  assert.equal(vista.exportNotes({ voci: [], incompleta: true }, [manual]).text, `0 annotazioni, 0 anomalie. ${lost}`);
-  assert.equal(vista.exportNotes({ voci: [], scartate_perse: true }, [manual]).text, `0 annotazioni, 0 anomalie. ${lost}`);
+  assert.equal(vista.exportNotes({ voci: [], incompleta: true }, [manual]).text, `0 note, 0 anomalie. ${lost}`);
+  assert.equal(vista.exportNotes({ voci: [], scartate_perse: true }, [manual]).text, `0 note, 0 anomalie. ${lost}`);
   // Tabella non letta: ciò che entra e ciò che non si sa.
   assert.deepEqual(vista.exportNotes(null, [manual]), { any: true, text: `annotations.csv. ${lost}` });
 });

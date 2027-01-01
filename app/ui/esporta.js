@@ -135,7 +135,7 @@
       `Segnali originali: ${signals()}`,
       job.offset && `Shift temporale: ${signed(job.offset)}`,
       opzioni.filtro && FILTER,
-      opzioni.note && `Annotazioni e anomalie: ${job.notes.text}`,
+      opzioni.note && `Note e anomalie: ${job.notes.text}`,
       opzioni.medie && `Medie mobili: ${job.averages.text}`,
     ].filter(Boolean);
   }

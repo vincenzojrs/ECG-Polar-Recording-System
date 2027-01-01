@@ -273,7 +273,7 @@
     window.grafici.paint(chartCanvas(name), $(`cons-stato-${name}`), name, state?.chart, {
       failed: state?.failed,
       fuso: state?.detail.fuso,
-      points: state?.chart ? window.registro.points(name, state.chart) : [],
+      points: state?.chart ? window.registro.points(state.chart) : [],
       note: name === "ecg" && state?.chart
         ? $(state.chart.ecg_originale ? "cons-ecg-originale" : "cons-ecg-ridotta").textContent
         : "",
@@ -348,6 +348,8 @@
       view,
       point,
       marks: window.registro.instants(),
+      // Le zone grigie della curva del battito in miniatura.
+      zones: (state.overview.segni ?? []).filter((m) => m.grafico === null || m.grafico === "battito"),
       clock: clockTime,
       annotate: annotatable(),
     });

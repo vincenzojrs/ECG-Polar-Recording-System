@@ -7,7 +7,7 @@ use polarpap::anomalies::Signal;
 use polarpap::library::{Decision, Library};
 use polarpap::log::{Categoria, Origine, Voce};
 use polarpap::session::{SessionWriter, Stream};
-use polarpap::view::Metric;
+use polarpap::view::{Famiglia, Metric};
 use std::path::{Path, PathBuf};
 
 const SECOND: i64 = 1_000_000_000;
@@ -84,6 +84,18 @@ fn righe_in_ordine_di_tempo() {
             (400, "Segnale non valido", "Contatto assente, 1 min 0 s"),
             (1100, "Interruzione", "Fascia non ricollegata"),
             (1200, "Fine", "Fermata a mano, sessione completata"),
+        ]
+    );
+    let families: Vec<_> = rows.iter().map(|r| r.famiglia).collect();
+    assert_eq!(
+        families,
+        [
+            None,
+            Some(Famiglia::Assente),
+            Some(Famiglia::Tuoi),
+            Some(Famiglia::Sospetto),
+            Some(Famiglia::Assente),
+            None,
         ]
     );
     let interruption = &rows[1];
@@ -195,6 +207,7 @@ fn confermata_compare_una_volta_sola() {
             (500, Origine::Suggerita, Categoria::Anomalia),
         ]
     );
+    assert!(rows.iter().all(|r| r.famiglia == Some(Famiglia::Rilevati)));
     let row = &rows[0];
     assert_eq!(
         (&*row.voce, &*row.dettaglio, row.nota),
@@ -261,6 +274,8 @@ fn rumore_e_automatico() {
             ]
         );
         let noise = &rows[0];
+        assert_eq!(noise.famiglia, Some(Famiglia::Sospetto));
+        assert_eq!(rows[1].famiglia, Some(Famiglia::Rilevati));
         assert_eq!(
             (noise.origine, noise.categoria, noise.nota),
             (Origine::Automatico, Categoria::Evento, None)
@@ -339,4 +354,44 @@ fn con_file_illeggibili_la_tabella_lo_dice() {
     assert_eq!(spoiled("000_ecg.csv"), (Some(0), false, false));
     assert_eq!(spoiled("000_events.csv"), (None, true, false));
     assert_eq!(spoiled("anomalies.csv"), (None, false, true));
+}
+
+#[test]
+fn un_file_illeggibile_e_una_riga_di_assente() {
+    let temp = TempDir::new();
+    let folder = session(&temp.0, 1200, |w| {
+        w.event(at(0), "recording_started", "").unwrap();
+        beats(w, 1200, &[]);
+    });
+    std::fs::write(folder.join("000_hr.csv"), "rovinato\n").unwrap();
+    let (library, key) = open(&folder);
+    let rows = library.log(&key).unwrap().voci;
+    let lost: Vec<_> = rows
+        .iter()
+        .filter(|r| r.famiglia == Some(Famiglia::Assente))
+        .map(|r| (&*r.voce, &*r.dettaglio, r.categoria))
+        .collect();
+    assert_eq!(
+        lost,
+        [("File non disponibile", "000_hr.csv", Categoria::Evento)]
+    );
+}
+
+#[test]
+fn un_file_per_due_grafici_e_una_riga_sola() {
+    let temp = TempDir::new();
+    let folder = session(&temp.0, 1200, |w| {
+        w.event(at(0), "recording_started", "").unwrap();
+        beats(w, 1200, &[]);
+    });
+    // Gli R-R servono al grafico R-R e a quello HRV.
+    std::fs::write(folder.join("000_rr.csv"), "rovinato\n").unwrap();
+    let (library, key) = open(&folder);
+    let rows = library.log(&key).unwrap().voci;
+    let lost: Vec<_> = rows
+        .iter()
+        .filter(|r| r.famiglia == Some(Famiglia::Assente))
+        .map(|r| &*r.dettaglio)
+        .collect();
+    assert_eq!(lost, ["000_rr.csv"]);
 }

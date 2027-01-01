@@ -19,8 +19,8 @@ use std::sync::{Arc, Mutex, MutexGuard};
 pub const SUPERSEDED: &str = "Richiesta superata da un comando successivo.";
 
 const NOT_SAVED: &str = "Non riesco a scrivere annotations.csv. La nota resta nel modulo: controlla spazio e permessi, poi riprova. I campioni non sono stati toccati.";
-const NOT_REMOVED: &str = "Non riesco a scrivere annotations.csv: l'annotazione non è stata rimossa. Controlla spazio e permessi, poi riprova.";
-const READ_ONLY: &str = "Questa annotazione non si può modificare.";
+const NOT_REMOVED: &str = "Non riesco a scrivere annotations.csv: la nota non è stata rimossa. Controlla spazio e permessi, poi riprova.";
+const READ_ONLY: &str = "Questa nota non si può modificare.";
 
 const NOISE_NOT_SAVED: &str = "Non riesco a scrivere annotations.csv: il rumore non è stato segnato. Controlla spazio e permessi, poi riprova.";
 const DECISION_NOT_SAVED: &str = "Non riesco a scrivere annotations.csv: la decisione non è stata salvata. Controlla spazio e permessi, poi riprova.";
@@ -314,7 +314,7 @@ impl Library {
         istanti: (Option<i64>, Option<i64>),
     ) -> Result<Vec<Annotazione>, String> {
         if !matches!(tipo, "awakening" | "movement" | "manual") {
-            return Err("Tipo di annotazione non valido.".into());
+            return Err("Tipo di nota non valido.".into());
         }
         let night = self.annotate(chiave, NOT_SAVED, false, |night, notes, _| {
             let at = id.map(|id| position(notes, id)).transpose()?;
@@ -663,7 +663,7 @@ fn missing_noise(night: &Night) -> Vec<(i64, i64)> {
 
 fn position(notes: &[Note], id: u64) -> Result<usize, String> {
     let found = notes.iter().position(|n| n.id == id);
-    found.ok_or_else(|| "Questa annotazione non c'è più.".into())
+    found.ok_or_else(|| "Questa nota non c'è più.".into())
 }
 
 /// La sessione che sta in `path`, se è una sola.

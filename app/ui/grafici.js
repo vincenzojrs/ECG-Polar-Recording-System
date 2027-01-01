@@ -15,7 +15,7 @@
   const PLOT = 130;
   const AXIS = 22;
   // Sopra il tracciato lo schema di etichette.js, uguale in EMGPAP: trattini, poi scritte.
-  const { BAR_TOP, BAR_HIGH: HIGH, PLOT_TOP, FONT_SIZE } = window.etichette;
+  const { BAR_HIGH: HIGH, PLOT_TOP, FONT_SIZE } = window.etichette;
 
   function text(el, value) {
     if (el.textContent !== value) el.textContent = value;
@@ -54,18 +54,20 @@
     canvas.plotTop = 6;
     canvas.marks = [];
     canvas.labels = [];
+    canvas.voci = [];
     canvas.setAttribute("aria-label", message);
   }
 
   // Il grafico `name` di `chart`; con una media, l'originale resta sottile sotto di lei.
-  // `points` sono le anomalie non scartate: barrette sopra il tracciato.
+  // `points` sono le anomalie non eliminate: barrette sopra il tracciato.
   function paint(canvas, status, name, chart, options) {
     const { failed, fuso, note = "", points = [] } = options;
     if (!chart) return placeholder(canvas, status, failed ? "Non disponibile" : "Caricamento...");
     const curve = chart[name];
     // Una media spenta arriva senza tratti.
     const mean = chart.media?.[name]?.tratti.length ? chart.media[name] : null;
-    const marks = chart.segni.filter((m) => m.grafico === null || m.grafico === name);
+    // Le anomalie salvate arrivano già con `points`.
+    const marks = chart.segni.filter((m) => m.famiglia !== "rilevati" && (m.grafico === null || m.grafico === name));
     if (curve.tratti.length === 0) {
       const lost = marks.filter((m) => m.tipo === "non_disponibile").map((m) => m.testo);
       return placeholder(canvas, status, ["Nessun dato", ...lost].join(". "));
@@ -85,23 +87,7 @@
     g.font = font;
     const plotWidth = width - LEFT - RIGHT;
     const x = (ms) => LEFT + ((ms - chart.da_ms) / (chart.a_ms - chart.da_ms)) * plotWidth;
-    const inside = (ms) => Math.max(LEFT, Math.min(LEFT + plotWidth, x(ms)));
-
-    // Le scritte stanno su una riga sola: quelle vicine diventano un numero.
-    const labels = window.etichette(
-      marks.map((mark) => {
-        // Una nota lunghissima si taglia prima di misurarla.
-        let label = mark.testo.slice(0, 200);
-        if (g.measureText(label).width > width - 4) {
-          while (label && g.measureText(`${label}...`).width > width - 4) label = label.slice(0, -1);
-          label += "...";
-        }
-        return { x: inside(mark.da_ms), w: g.measureText(label).width + 2, label: { label, type: mark.tipo } };
-      }),
-      width,
-      window.etichette.countWidth(g),
-    );
-    canvas.labels = labels;
+    
     // Le due righe ci sono sempre: il grafico non cambia altezza.
     const top = PLOT_TOP;
     canvas.plotTop = top;
@@ -123,6 +109,13 @@
 
     g.fillStyle = color("--superficie-quieta");
     g.fillRect(LEFT, top, plotWidth, PLOT);
+    // Gli avvenimenti, disegnati come in EMGPAP da avvenimenti.js.
+    const events = [
+      ...marks.map((m) => ({ famiglia: m.famiglia, da_ms: m.da_ms, a_ms: m.a_ms, testo: m.motivo ? `${m.testo}: ${m.motivo}` : m.testo })),
+      ...points.map((point) => ({ ...point, famiglia: "rilevati", testo: point.label })),
+    ];
+    const geo = { da: chart.da_ms, a: chart.a_ms, sinistra: LEFT, larghezza: plotWidth, alto: top, altezza: PLOT };
+    window.avvenimenti.sfondo(g, events, geo, color);
     g.strokeStyle = color("--bordo-comando");
     g.fillStyle = color("--testo-secondario");
     g.lineWidth = 1;
@@ -151,37 +144,6 @@
       free = at + half + 6;
     }
 
-    // Fondi dei segni, sotto la curva.
-    for (const mark of marks) {
-      const from = inside(mark.da_ms);
-      const span = Math.max(mark.a_ms === null ? 0 : inside(mark.a_ms) - from, 0);
-      if (mark.tipo === "interruzione") {
-        g.fillStyle = color("--superficie");
-        g.fillRect(from, top, span, PLOT);
-      } else if (mark.tipo === "annotazione" && mark.a_ms !== null) {
-        g.fillStyle = color("--accento-tenue");
-        g.fillRect(from, top, Math.max(span, 2), PLOT);
-        g.fillStyle = color("--accento");
-        g.fillRect(from, top, Math.max(span, 2), 4);
-      } else if (mark.tipo === "non_disponibile") {
-        g.fillStyle = color("--avviso-fondo");
-        g.fillRect(from, top, span, PLOT);
-        g.strokeStyle = color("--avviso-bordo");
-        g.setLineDash([2, 3]);
-        g.strokeRect(from, top + 0.5, span, PLOT - 1);
-        g.setLineDash([]);
-      } else if (mark.tipo === "non_valido") {
-        const wide = Math.max(span, 4);
-        g.save();
-        g.beginPath();
-        g.rect(from, top, wide, PLOT);
-        g.clip();
-        g.strokeStyle = color("--bordo-campo");
-        for (let at = from - PLOT; at < from + wide; at += 8) line(at, top + PLOT, at + PLOT, top);
-        g.restore();
-      }
-    }
-
     // La curva: di ogni colonna il minimo e il massimo; i tratti restano separati.
     const trace = ({ tratti }, stroke, thickness) => {
       g.strokeStyle = g.fillStyle = stroke;
@@ -205,40 +167,8 @@
     trace(curve, css.color, mean ? 1 : 1.2);
     if (mean) trace(mean, color("--accento"), 2.5);
 
-    // Larghe quanto l'anomalia, almeno 4 px.
-    canvas.marks = points.map((point) => {
-      const left = Math.min(inside(point.da_ms), LEFT + plotWidth - 4);
-      return { ...point, x: left, w: Math.max(4, inside(point.a_ms) - left), y: BAR_TOP };
-    });
-    g.lineWidth = 1;
-    g.fillStyle = g.strokeStyle = color("--accento-pieno");
-    for (const { x: left, y: at, w } of canvas.marks) g.fillRect(left, at, w, HIGH);
-    // La voce scelta è contornata, sopra le barrette vicine.
-    g.lineWidth = 2;
-    g.strokeStyle = color("--testo");
-    for (const mark of canvas.marks) {
-      if (mark.selected) g.strokeRect(mark.x - 1, mark.y - 1, mark.w + 2, HIGH + 2);
-    }
-
-    // Bordi di interruzioni e annotazioni di un istante, sopra la curva.
-    for (const mark of marks) {
-      if (mark.tipo === "interruzione") {
-        g.strokeStyle = color("--testo-secondario");
-        g.lineWidth = 1;
-        g.setLineDash([4, 3]);
-        for (const at of [mark.da_ms, mark.a_ms]) {
-          if (at !== null && at >= chart.da_ms && at <= chart.a_ms) line(x(at), top, x(at), top + PLOT);
-        }
-        g.setLineDash([]);
-      } else if (mark.tipo === "annotazione" && mark.a_ms === null) {
-        g.strokeStyle = color("--accento");
-        g.lineWidth = 2;
-        line(x(mark.da_ms), top, x(mark.da_ms), top + PLOT);
-      }
-    }
-
-    window.etichette.draw(g, labels, (group) =>
-      color(group.labels.some(({ type }) => type === "annotazione") ? "--accento-forte" : "--testo-secondario"));
+    const { barrette, scritte } = window.avvenimenti.sopra(g, events, geo, color);
+    Object.assign(canvas, { marks: barrette, labels: scritte, voci: events, geo });
 
     const title = name === "hrv" ? METRIC_LABELS[chart.metric] : { battito: "Battito, bpm", rr: "R-R, ms", ecg: "ECG, mV" }[name];
     const written = marks.length ? `. Segni: ${[...new Set(marks.map((m) => m.testo))].join(", ")}` : "";
@@ -401,11 +331,16 @@
           tip.style.left = `${Math.max(0, Math.min(element.clientWidth - tip.offsetWidth, mark.x + (mark.w - tip.offsetWidth) / 2))}px`;
         }
         const group = ready && grouped?.name === name ? window.etichette.at(element.labels, grouped.x, grouped.y) : null;
-        list.hidden = !group;
-        if (group) {
-          text(list, window.etichette.list(group));
-          list.style.top = `${PLOT_TOP}px`;
-          list.style.left = `${Math.max(0, Math.min(element.clientWidth - list.offsetWidth, group.left + (group.w - list.offsetWidth) / 2))}px`;
+        // Lo stesso riquadro per l'elenco di un numero e per il motivo di una zona grigia.
+        const why = !group && ready && !mark && grouped?.name === name && element.voci?.length
+          ? window.avvenimenti.motivo(element.voci, element.geo, grouped.x, grouped.y)
+          : null;
+        list.hidden = !group && !why;
+        if (group || why) {
+          text(list, group ? window.etichette.list(group) : why);
+          list.style.top = `${group ? PLOT_TOP : PLOT_TOP + 24}px`;
+          const centre = group ? group.left + group.w / 2 : grouped.x;
+          list.style.left = `${Math.max(0, Math.min(element.clientWidth - list.offsetWidth, centre - list.offsetWidth / 2))}px`;
         }
         line.hidden = hour.hidden = !ready || !next;
         value.hidden = line.hidden;

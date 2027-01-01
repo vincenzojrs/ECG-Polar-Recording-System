@@ -148,7 +148,7 @@ const EVENTS = {
   invalid_data_start: "Dati non validi",
   invalid_data_end: "Segnale di nuovo valido",
   write_error: "Errore di scrittura",
-  annotation: "Annotazione",
+  annotation: "Nota",
 };
 
 let shown = "";
@@ -213,7 +213,7 @@ function holdStop() {
     noteError(input.dataset.error, input);
   }
   if (fresh.length) throw "";
-  failed = unsaved.map(({ input }) => `Nome non salvato per l'annotazione delle ${input.dataset.at}: "${input.value}".`).join(" ");
+  failed = unsaved.map(({ input }) => `Nome non salvato per la nota delle ${input.dataset.at}: "${input.value}".`).join(" ");
 }
 
 function button(label, onClick) {
@@ -231,7 +231,7 @@ function noteRow({ id, ora_ms }) {
   const row = document.createElement("li");
   const at = time(ora_ms);
   const input = document.createElement("input");
-  input.setAttribute("aria-label", `Nome dell'annotazione delle ${at}`);
+  input.setAttribute("aria-label", `Nome della nota delle ${at}`);
   input.placeholder = "Nome";
   input.autocomplete = "off";
   input.dataset.saved = "";
@@ -245,7 +245,7 @@ function noteRow({ id, ora_ms }) {
     (asking ? confirm : remove).focus();
   };
   const remove = button("Elimina", () => ask(true));
-  remove.setAttribute("aria-label", `Elimina l'annotazione delle ${at}`);
+  remove.setAttribute("aria-label", `Elimina la nota delle ${at}`);
   const cancel = button("Annulla", () => ask(false));
   const confirm = button("Conferma eliminazione", async (e) => {
     // Il secondo clic di un doppio clic su "Elimina" non conferma.

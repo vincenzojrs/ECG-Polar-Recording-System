@@ -9,7 +9,8 @@ use polarpap::sessions::scan;
 use polarpap::sessions::{Interruptions, State, Summary};
 use polarpap::source::Source;
 use polarpap::view::{
-    bounds, chart, detail, draw, values as at_cursor, window, Averages, Chart, Curva, Metric,
+    bounds, chart, detail, draw, values as at_cursor, window, Averages, Chart, Curva, Famiglia,
+    Metric,
 };
 use std::io::Write;
 use std::process::{Command, Stdio};
@@ -404,7 +405,7 @@ fn interrotta_durata_non_disponibile() {
     );
     assert_eq!(
         detail.ultimo_dato.as_deref(),
-        Some("Ultimo dato scritto: 02:41:07. Nessuna curva, evento o annotazione dopo.")
+        Some("Ultimo dato scritto: 02:41:07. Nessuna curva, evento o nota dopo.")
     );
     assert_eq!(detail.fine, "02:41:07");
 }
@@ -440,10 +441,7 @@ fn stop_automatico_dice_perche() {
     night.summary.auto_stop_ns = night.summary.end_ns;
     let detail = detail(&night);
     // Non è un riquadro: sta nel campo "Fine" della testata.
-    assert_eq!(
-        (&*detail.titolo, detail.livello),
-        ("Completata", "info")
-    );
+    assert_eq!((&*detail.titolo, detail.livello), ("Completata", "info"));
     assert_eq!(
         detail.fine_auto.as_deref(),
         Some("Stop automatico alle 03:47:12 - 15 min di dati non validi")
@@ -470,10 +468,7 @@ fn piu_stati_insieme() {
     assert_eq!(found.interruzioni, Some(2));
     assert_eq!(found.in_totale.as_deref(), Some("4 min 30 s"));
     let others: Vec<_> = found.altri.iter().map(|a| &*a.titolo).collect();
-    assert_eq!(
-        others,
-        ["File illeggibile", "Buchi nei dati"]
-    );
+    assert_eq!(others, ["File illeggibile", "Buchi nei dati"]);
     assert_eq!(
         found.altri[0].testo,
         "I file 000_ecg.csv e 001_hr.csv non si possono leggere. Gli altri dati restano disponibili. Nessun file è stato modificato."
@@ -1443,4 +1438,70 @@ fn con_eventi_persi_un_tratto_non_valido_toglie_solo_l_istante_d_inizio() {
         .unwrap();
     // A 4000 colonne su una notte intera i punti vicini si uniscono: resta il primo.
     assert_eq!(values(&media.battito), [vec![60.5], vec![63.5]]);
+}
+
+#[test]
+fn ogni_segno_ha_la_sua_famiglia_e_il_rumore_e_uno_solo() {
+    let mut night = evening();
+    let start = night.summary.start_ns.unwrap();
+    let t = |second: i64| start + second * SECOND;
+    night.events = vec![
+        event(t(10), "disconnected", "Bluetooth turned off"),
+        event(t(20), "connected", ""),
+        event(t(100), "invalid_data_start", "reason=noise"),
+        event(t(160), "invalid_data_end", ""),
+        event(t(200), "invalid_data_start", "reason=no_contact"),
+        event(t(210), "invalid_data_end", ""),
+    ];
+    let note = |second, end: i64, kind: &str, quality: &str, text: &str| Note {
+        start_ns: t(second),
+        end_ns: Some(t(end)),
+        kind: kind.into(),
+        text: text.into(),
+        quality: quality.into(),
+        id: 0,
+        segment: "1".into(),
+        row: String::new(),
+    };
+    night.annotations = vec![
+        note(100, 160, "noise", "automatic", ""),
+        note(
+            300,
+            301,
+            "anomaly_hr",
+            "confirmed",
+            "90 bpm, mediana 60 bpm",
+        ),
+        note(400, 410, "manual", "manual", "tosse"),
+    ];
+    night.lost = vec![lost("000_rr.csv", "rr", 0, Some(t(500)))];
+    let found: Vec<_> = ten_minutes(&night)
+        .segni
+        .into_iter()
+        .map(|s| (s.famiglia, (s.da_ms - ms(start)) / 1000, s.testo, s.motivo))
+        .collect();
+    let row = |famiglia, da, testo: &str, motivo: Option<&str>| {
+        (famiglia, da, testo.to_string(), motivo.map(String::from))
+    };
+    assert_eq!(
+        found,
+        [
+            row(
+                Famiglia::Assente,
+                10,
+                "Interruzione",
+                Some("Il Bluetooth è stato spento")
+            ),
+            row(Famiglia::Sospetto, 100, "Rumore", None),
+            row(
+                Famiglia::Sospetto,
+                200,
+                "Dati non validi",
+                Some("Contatto assente")
+            ),
+            row(Famiglia::Rilevati, 300, "Anomalia battito", None),
+            row(Famiglia::Tuoi, 400, "tosse", None),
+            row(Famiglia::Assente, 500, "Non disponibile: 000_rr.csv", None),
+        ]
+    );
 }

@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="navigatore.css">
   <link rel="stylesheet" href="annota.css">
   <link rel="stylesheet" href="etichette.css">
+  <link rel="stylesheet" href="avvenimenti.css">
 </head>
 <body>
   <aside>
@@ -85,13 +86,13 @@
         </section>
 
         <section id="annotazione" class="card spento" aria-labelledby="titolo-annotazione">
-          <h2 id="titolo-annotazione">Annotazione</h2>
+          <h2 id="titolo-annotazione">Nota</h2>
           <p id="annotazione-spenta">Si attiva quando avvii la registrazione</p>
           <div id="annotazione-attiva" hidden>
             <p class="soft">Fissa subito l'ora. Il nome lo scrivi dopo.</p>
             <button id="segna" type="button">Segna adesso</button>
             <p id="errore-annotazione" class="msg alert" role="alert" hidden></p>
-            <ul id="elenco-annotazioni" aria-label="Annotazioni" hidden></ul>
+            <ul id="elenco-annotazioni" aria-label="Note" hidden></ul>
           </div>
         </section>
       </div>
@@ -328,6 +329,8 @@
         <p id="cons-errore-zoom" class="msg alert" role="alert" hidden></p>
         <p id="cons-punto" class="solo-lettori" role="status"></p>
 
+        <div id="avv-legenda-riga" class="avv-legenda--riga"></div>
+
         <div class="grafici-fianco">
           <div id="cons-vista-grafici">
             <section class="card">
@@ -417,6 +420,7 @@
           </div>
 
           <section id="cons-fianco" class="card colonna-voci" aria-labelledby="fianco-titolo">
+            <div id="avv-legenda"></div>
             <h2 id="fianco-titolo" tabindex="-1">Voci</h2>
             <p id="fianco-errore" class="msg alert" role="alert" hidden></p>
             <p id="fianco-vuoto" class="soft" hidden></p>
@@ -426,7 +430,7 @@
 
         <details id="cons-voci" class="card strumento">
           <summary>
-            <h2 id="voci-titolo">Eventi, annotazioni e anomalie</h2>
+            <h2 id="voci-titolo">Avvenimenti della notte</h2>
             <span id="voci-sommario" class="soft"></span>
             <svg class="freccia" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 7 9 11.5 13.5 7"></path></svg>
           </summary>
@@ -436,10 +440,11 @@
             <p id="voci-incompleta" class="msg warn" role="status" hidden></p>
             <div id="voci-filtri" class="selettore" role="group" aria-label="Voci mostrate">
               <button type="button" data-filtro="all" aria-pressed="true">Tutto <span></span></button>
-              <button type="button" data-filtro="evento" aria-pressed="false">Eventi <span></span></button>
-              <button type="button" data-filtro="annotazione" aria-pressed="false">Annotazioni <span></span></button>
-              <button type="button" data-filtro="anomalia" aria-pressed="false">Anomalie <span></span></button>
-              <button type="button" data-filtro="scartata" aria-pressed="false">Scartate <span></span></button>
+              <button type="button" data-filtro="rilevati" aria-pressed="false">Rilevati <span></span></button>
+              <button type="button" data-filtro="tuoi" aria-pressed="false">Tuoi <span></span></button>
+              <button type="button" data-filtro="sospetto" aria-pressed="false">Sospetto <span></span></button>
+              <button type="button" data-filtro="assente" aria-pressed="false">Assente <span></span></button>
+              <button type="button" data-filtro="eliminati" aria-pressed="false">Eliminati <span></span></button>
             </div>
             <p id="voci-vuoto" class="soft" hidden></p>
             <div id="voci-box" class="table-wrap" hidden>
@@ -450,7 +455,6 @@
                     <th scope="col">Fine</th>
                     <th scope="col">Voce</th>
                     <th scope="col">Dettaglio</th>
-                    <th scope="col">Origine</th>
                     <th scope="col">Azioni</th>
                   </tr>
                 </thead>
@@ -464,7 +468,7 @@
               <li>HRV - RMSSD (candidati): almeno il 50% della mediana della finestra di 5 minuti e di fino a 6 per lato, circa 1 ora.</li>
             </ul>
             <p class="soft">La mediana non attraversa interruzioni, cambi di collegamento e dati non validi. Servono almeno 10 valori (3 finestre per HRV). Battito e R-R fuori soglia a non più di 30 secondi l'uno dall'altro sono una sola proposta. Valori di partenza, non validati.</p>
-            <p class="soft">Sopra i grafici, una barretta blu per ogni anomalia. Quelle non scartate entrano nell'esportazione come confermate. HRV: battiti NN non verificati. Non per diagnosi.</p>
+            <p class="soft">Sopra i grafici, una barretta blu per ogni anomalia. Quelle non eliminate entrano nell'esportazione come confermate; per correggerne una, eliminala e crea una nota. HRV: battiti NN non verificati. Non per diagnosi.</p>
           </div>
         </details>
 
@@ -529,7 +533,7 @@
     <p id="zip-testo"></p>
     <div id="zip-scelte" class="scelte-esporta">
       <div class="scelta-esporta"><span></span><span><strong>Segnali originali</strong><span id="zip-segnali" class="soft"></span></span></div>
-      <label class="scelta-esporta"><input id="zip-note" type="checkbox" aria-describedby="zip-note-testo"><span><strong>Annotazioni e anomalie</strong><span id="zip-note-testo" class="soft"></span></span></label>
+      <label class="scelta-esporta"><input id="zip-note" type="checkbox" aria-describedby="zip-note-testo"><span><strong>Note e anomalie</strong><span id="zip-note-testo" class="soft"></span></span></label>
       <label class="scelta-esporta"><input id="zip-medie" type="checkbox" aria-describedby="zip-medie-testo"><span><strong>Medie mobili</strong><span id="zip-medie-testo" class="soft"></span></span></label>
     </div>
     <dl id="zip-orari-box"><dt>Orari</dt><dd id="zip-orari"></dd></dl>
@@ -550,8 +554,8 @@
     </div>
   </dialog>
   <dialog id="finestra-modulo" aria-labelledby="titolo-finestra-modulo">
-    <h2 id="titolo-finestra-modulo">Annotazione non salvata</h2>
-    <p>Ciò che hai scritto nell'annotazione andrà perso.</p>
+    <h2 id="titolo-finestra-modulo">Nota non salvata</h2>
+    <p>Ciò che hai scritto nella nota andrà perso.</p>
     <form method="dialog" class="row">
       <button value="" autofocus>Continua a scrivere</button>
       <button value="scarta">Scarta il testo</button>
@@ -559,6 +563,7 @@
   </dialog>
   <script src="vista.js"></script>
   <script src="etichette.js"></script>
+  <script src="avvenimenti.js"></script>
   <script src="grafici.js"></script>
   <script src="navigatore.js"></script>
   <script src="annota.js"></script>

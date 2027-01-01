@@ -28,7 +28,7 @@ fn position(annotations: &[Annotation], id: u32) -> Result<usize, String> {
     annotations
         .iter()
         .position(|a| a.id == id)
-        .ok_or_else(|| "Annotazione non trovata.".into())
+        .ok_or_else(|| "Nota non trovata.".into())
 }
 
 struct Recording {
@@ -440,7 +440,7 @@ impl Recorder {
         let mut annotations = r.annotations.clone();
         change(r.last_annotation, &mut annotations)?;
         r.writer.save_annotations(&annotations).map_err(|error| {
-            format!("Annotazione non salvata. Non riesco a scrivere annotations.csv ({error}): controlla spazio e permessi, poi riprova.")
+            format!("Nota non salvata. Non riesco a scrivere annotations.csv ({error}): controlla spazio e permessi, poi riprova.")
         })?;
         let newest = annotations.iter().map(|a| a.id).max().unwrap_or(0);
         r.last_annotation = r.last_annotation.max(newest);
