@@ -130,3 +130,45 @@ test("la registrazione si chiude mentre la rimozione è già partita: la nota re
   await p.premi(p.$("registra"));
   assert.ok(p.chiamate.includes("start_recording"));
 });
+
+// La prima rimozione di ogni nota fallisce, la seconda riesce; lo stop non riesce e la
+// registrazione resta aperta.
+function discoPienoUnaVolta(note) {
+  const viste = new Set();
+  const { stato, motore } = registratore({ stop_recording: () => { throw "stop non riuscito"; } });
+  stato.annotazioni = note;
+  motore.remove_annotation = ({ id }) => {
+    if (!viste.has(id)) {
+      viste.add(id);
+      throw `Nota non salvata. ${DISCO}`;
+    }
+    stato.annotazioni = stato.annotazioni.filter((n) => n.id !== id);
+  };
+  return motore;
+}
+const eliminaNota = (p, i) => p.$("elenco-annotazioni").querySelectorAll("li")[i].querySelector("button");
+
+test("l'avviso della nota rimasta sparisce quando un secondo \"Elimina\" riesce", async () => {
+  const p = await pagina(discoPienoUnaVolta([NOTA]));
+  await p.premi(elimina(p));
+  await p.premi(p.$("stop"));
+  await p.avanti(600);
+  assert.equal(p.visibile("nota-rimasta"), NON_ELIMINATA);
+  await p.premi(elimina(p));
+  await p.avanti(5000);
+  assert.equal(p.visibile("nota-rimasta"), "");
+});
+
+test("con due note rimaste l'avviso resta finché non sono eliminate entrambe", async () => {
+  const p = await pagina(discoPienoUnaVolta([NOTA, { id: 2, ora_ms: 2_000_000, nome: "" }]));
+  await p.premi(eliminaNota(p, 0));
+  await p.premi(eliminaNota(p, 1));
+  await p.premi(p.$("stop"));
+  await p.avanti(600);
+  await p.premi(eliminaNota(p, 0));
+  await p.avanti(5000);
+  assert.equal(p.visibile("nota-rimasta"), NON_ELIMINATA);
+  await p.premi(eliminaNota(p, 0));
+  await p.avanti(5000);
+  assert.equal(p.visibile("nota-rimasta"), "");
+});
