@@ -219,8 +219,27 @@ test("colonna: tiene la voce la cui barretta attraversa l'intervallo", () =>
 const avviso = (titolo) => ({ titolo, testo: `testo di ${titolo}` });
 const titoli = (detail) => vista.notices(detail).map((a) => a.titolo);
 
-test("testata: giorno e ora di inizio senza secondi", () =>
-  assert.equal(vista.sessionTitle({ giorno: "15-16 gennaio 2026", inizio: "23:00:07" }), "15-16 gennaio 2026 alle 23:00"));
+const titolo = (data, inizio) => vista.sessionTitle({ data, inizio });
+test("titolo: dalle 18:00 alle 04:59 è la notte, negli altri orari il giorno", () => {
+  assert.equal(titolo("15/01/2026", "17:59:59"), "15 gennaio 2026");
+  assert.equal(titolo("15/01/2026", "18:00:00"), "Notte tra il 15 e il 16 gennaio 2026");
+  assert.equal(titolo("15/01/2026", "22:46:00"), "Notte tra il 15 e il 16 gennaio 2026");
+  assert.equal(titolo("16/01/2026", "01:11:00"), "Notte tra il 15 e il 16 gennaio 2026");
+  assert.equal(titolo("16/01/2026", "04:59:59"), "Notte tra il 15 e il 16 gennaio 2026");
+  assert.equal(titolo("16/01/2026", "05:00:00"), "16 gennaio 2026");
+});
+test("titolo: a cavallo di un mese o di un anno", () => {
+  assert.equal(titolo("31/01/2026", "23:00:00"), "Notte tra il 31 gennaio e il 1 febbraio 2026");
+  assert.equal(titolo("01/03/2026", "02:00:00"), "Notte tra il 28 febbraio e il 1 marzo 2026");
+  assert.equal(titolo("31/12/2026", "23:00:00"), "Notte tra il 31 dicembre 2026 e il 1 gennaio 2027");
+  assert.equal(titolo("01/01/2027", "00:30:00"), "Notte tra il 31 dicembre 2026 e il 1 gennaio 2027");
+});
+test("titolo: l'apostrofo per l'8 e l'11", () => {
+  assert.equal(titolo("08/01/2026", "23:00:00"), "Notte tra l'8 e il 9 gennaio 2026");
+  assert.equal(titolo("07/01/2026", "23:00:00"), "Notte tra il 7 e l'8 gennaio 2026");
+  assert.equal(titolo("11/01/2026", "23:00:00"), "Notte tra l'11 e il 12 gennaio 2026");
+  assert.equal(titolo("10/01/2026", "23:00:00"), "Notte tra il 10 e l'11 gennaio 2026");
+});
 test("avvisi: una sessione normale non ne ha", () =>
   assert.deepEqual(titoli({ titolo: "Completata", testo: "", altri: [], interruzioni: 0 }), []));
 test("avvisi: lo stato del titolo e gli altri, nell'ordine", () =>

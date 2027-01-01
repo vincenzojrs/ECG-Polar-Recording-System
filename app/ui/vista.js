@@ -125,8 +125,23 @@
   // Ogni finestra HRV copre 5 minuti.
   const windows = (n) => `${n} finestre, ${n * 5} min`;
 
-  // Il titolo della testata: giorno e ora di inizio.
-  const sessionTitle = ({ giorno, inizio }) => `${giorno} alle ${inizio.slice(0, 5)}`;
+  const MONTHS = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre"];
+  // Dalle 18:00 alle 04:59 è la notte a cui appartiene l'inizio, negli altri orari il giorno.
+  // `data` è "gg/mm/aaaa", `inizio` "hh:mm:ss".
+  function sessionTitle({ data, inizio }) {
+    const [day, month, year] = data.split("/").map(Number);
+    const hour = Number(inizio.slice(0, 2));
+    const at = (shift) => new Date(Date.UTC(year, month - 1, day + shift));
+    const name = (date, part) =>
+      [date.getUTCDate(), part !== "" && MONTHS[date.getUTCMonth()], part === "anno" && date.getUTCFullYear()].filter(Boolean).join(" ");
+    if (hour >= 5 && hour < 18) return name(at(0), "anno");
+    const first = at(hour >= 18 ? 0 : -1);
+    const second = at(hour >= 18 ? 1 : 0);
+    const article = (date) => ([8, 11].includes(date.getUTCDate()) ? "l'" : "il ");
+    // Il mese e l'anno del primo giorno si scrivono solo se cambiano.
+    const part = first.getUTCFullYear() !== second.getUTCFullYear() ? "anno" : first.getUTCMonth() !== second.getUTCMonth() ? "mese" : "";
+    return `Notte tra ${article(first)}${name(first, part)} e ${article(second)}${name(second, "anno")}`;
+  }
 
   // Gli avvisi sopra i box. "Completata" è lo stato senza problemi; i buchi, se contati,
   // si leggono già nel box "Interruzioni".
