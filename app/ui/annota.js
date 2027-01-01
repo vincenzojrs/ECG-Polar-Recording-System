@@ -40,7 +40,7 @@
 
   // La finestrella, dentro `root`. `options`:
   // - `choices`: le scelte rapide, su una riga. `{label, tipo}` sceglie il tipo, che resta
-  //   evidenziato; senza `tipo` la parola va nel testo;
+  //   evidenziato, e premuta di nuovo lo toglie; senza `tipo` la parola va nel testo;
   // - `etichettaScelte`: il testo sopra le scelte ("Tipo", "Testo rapido");
   // - `placeholder`: il suggerimento della nota;
   // - `submit(values)`: "Salva" o Invio;
@@ -150,7 +150,7 @@
     function choose(choice) {
       if (locked) return;
       if (choice.tipo !== undefined) {
-        tipo = choice.tipo;
+        tipo = choice.tipo === tipo ? "" : choice.tipo;
         return chosen();
       }
       const next = insert(note.value, choice.label, note.selectionStart, note.selectionEnd);
