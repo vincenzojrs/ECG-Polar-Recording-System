@@ -184,9 +184,11 @@
 
   // La riga "Orari" della finestra Esporta.
   function exportTimes(typed, applied) {
-    const none = "Come registrati: nessuno shift temporale.";
-    const now = typed ? `Shift temporale di ${typed}: si applica a tutto il pacchetto.` : none;
-    return applied ? `Già spostata di ${applied}. ${now}` : now;
+    const whole = "si applica a tutto il pacchetto.";
+    if (!applied) return typed ? `Shift temporale di ${typed}: ${whole}` : "Come registrati: nessuno shift temporale.";
+    return typed
+      ? `Già spostata di ${applied}, nuovo shift temporale di ${typed}: ${whole}`
+      : `Già spostata di ${applied}: nessun nuovo shift temporale.`;
   }
 
   // Perché la sessione non si esporta; vuoto se si può.

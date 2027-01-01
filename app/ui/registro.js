@@ -359,6 +359,7 @@
       const notes = await invoke("remove_session_annotation", { chiave: target.chiave, id });
       window.consultazione.notesChanged(target, notes);
       window.areaAnnotazioni.removed(id);
+      window.notaEliminata(target.nome, row.ora, notes);
       if (target === detail) await refresh();
     }, (error) => {
       lastFailure = notRemoved(error);

@@ -233,6 +233,7 @@ const rows = new Map();
 const attese = window.avvenimenti.rimozioni();
 let removalFailed = "";
 const failedNow = []; // le note non eliminate quando un comando ha fatto partire le attese
+const unremoved = new Map(); // id e ora delle note la cui eliminazione è fallita
 attese.ascolta(() => rows.forEach(({ paint }) => paint()));
 function noteRow({ id, ora_ms }) {
   const row = document.createElement("li");
@@ -259,6 +260,7 @@ function noteRow({ id, ora_ms }) {
     const held = row.contains(document.activeElement);
     rows.delete(id);
     row.remove();
+    unremoved.delete(id);
     noteError("");
     // L'avviso fisso resta finché rimane nel file almeno una delle sue note.
     if (keptNotes.delete(id) && !keptNotes.size) $("nota-rimasta").hidden = true;
@@ -282,6 +284,7 @@ function noteRow({ id, ora_ms }) {
       drop();
     }, (error) => {
       failedNow.push(id);
+      unremoved.set(id, at);
       // Chi l'ha eliminata non ne vuole più il nome: se non è salvato, non trattiene "Ferma".
       input.dataset.dropped = "si";
       noteError((removalFailed = window.registro.notRemoved(error)));
@@ -314,24 +317,41 @@ function noteRow({ id, ora_ms }) {
 
 // L'avviso fisso di una nota rimasta nel file, visibile anche a registrazione chiusa.
 const CLOSED_FIRST = "La nota non è stata eliminata: la registrazione si è chiusa prima";
-const keptNotes = new Set(); // quelle di cui parla l'avviso
+const keptNotes = new Map(); // id e ora di quelle di cui parla l'avviso
 function noteKept(message, ...ids) {
-  for (const id of ids) keptNotes.add(id);
+  for (const id of ids) keptNotes.set(id, rows.get(id)?.input.dataset.at ?? unremoved.get(id));
   text($("nota-rimasta"), message);
   $("nota-rimasta").hidden = false;
 }
 
+// Consultazione ha eliminato la nota delle `at` dalla sessione `nome`: se è quella appena
+// registrata e a quell'ora non ne resta un'altra, l'avviso non la riguarda più.
+let recorded = "";
+window.notaEliminata = (nome, at, notes) => {
+  if (!keptNotes.size || recorded.split(/[\\/]/).pop() !== nome || notes.some((n) => n.inizio === at)) return;
+  for (const [id, kept] of keptNotes) if (kept === at) keptNotes.delete(id);
+  if (!keptNotes.size) $("nota-rimasta").hidden = true;
+};
+
 let recordedBefore = false;
 function annotations(r) {
+  recorded = r.originale ?? "";
   // L'avviso di una nota rimasta vale fino alla registrazione successiva.
   if (r.attiva && !recordedBefore) {
     $("nota-rimasta").hidden = true;
     keptNotes.clear();
+    unremoved.clear();
   }
   recordedBefore = r.attiva;
   // A registrazione chiusa nessuna rimozione può più riuscire: le attese si chiudono qui.
   if (!r.attiva) {
     for (const id of rows.keys()) if (attese.ripristina(`reg:${id}`)) noteKept(CLOSED_FIRST, id);
+    // Fallita prima della chiusura: l'elenco sparisce, l'avviso resta nel posto fisso.
+    if (unremoved.size) {
+      noteKept(removalFailed, ...unremoved.keys());
+      unremoved.clear();
+      if ($("errore-annotazione").textContent === removalFailed) noteError("");
+    }
   }
   $("annotazione").classList.toggle("spento", !r.attiva);
   $("annotazione-spenta").hidden = r.attiva;

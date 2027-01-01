@@ -34,7 +34,8 @@ main:has(> #area-registrazione:not([hidden])) > .avviso-reg { display: none; }
 #stato.alert { border-style: solid; }
 #annotazione { display: flex; flex-direction: column; align-items: stretch; gap: var(--spazio-2); }
 #annotazione-attiva { display: flex; flex-direction: column; gap: var(--spazio-2); }
-.spento { border-style: dashed; background: var(--superficie-quieta); color: var(--testo-secondario); box-shadow: none; }
+/* componenti.css viene dopo: a parità di peso vincerebbe .ap-scheda. */
+.ap-scheda.spento { border-style: dashed; background: var(--superficie-quieta); color: var(--testo-secondario); box-shadow: none; }
 /* L'elenco scorre nel riquadro: una notte di note non allunga il pannello accanto. */
 #elenco-annotazioni { list-style: none; margin: 0; padding: var(--spazio-1); max-height: 280px; overflow-y: auto; }
 #elenco-annotazioni li { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--spazio-2); min-height: calc(var(--spazio-8) + 2 * var(--spazio-2)); padding: var(--spazio-2) 0; border-top: 1px solid var(--filetto); font-variant-numeric: tabular-nums; }
@@ -47,6 +48,8 @@ main:has(> #area-registrazione:not([hidden])) > .avviso-reg { display: none; }
 .due > details:not([open]) { align-self: start; }
 #area-registrazione .ap-richiudibile > summary > .ap-sezione + .ap-freccia { margin-left: auto; }
 .dati { display: flex; flex-wrap: wrap; gap: var(--spazio-3) var(--spazio-5); }
+/* I dati della fascia non sono i numeri grandi del battito. */
+.dati .ap-valore { font-size: 14px; line-height: 20px; letter-spacing: 0; }
 #scelta-fascia { flex: 1 1 220px; }
 #comandi-fascia { align-items: flex-end; }
 .valori { display: flex; flex-direction: column; gap: var(--spazio-2); }

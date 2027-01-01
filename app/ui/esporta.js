@@ -165,9 +165,11 @@
     const choosing = next === "scelta";
     text($("zip-titolo"), TITLES[next][0]);
     const failure = next === "fallita" ? window.vista.exportFailure(reason) : null;
-    show("zip-testo", failure ? failure.text : TITLES[next][1]);
+    // Il motivo e che cosa resta stanno insieme, nello stesso riquadro.
+    job.message = failure ? [/[.!?]$/.test(reason) ? reason : `${reason}.`, failure.text].filter(Boolean).join(" ") : "";
+    show("zip-testo", TITLES[next][1]);
     const invalid = choosing && job.offset === null;
-    show("zip-errore", invalid ? "Shift temporale non valido: correggilo nel riquadro Shift temporale prima di esportare." : reason);
+    show("zip-errore", invalid ? "Shift temporale non valido: correggilo nel riquadro Shift temporale prima di esportare." : job.message);
     $("zip-scelte").hidden = $("zip-orari-box").hidden = !choosing;
     if (choosing) {
       text($("zip-segnali"), `Sempre inclusi: ${signals()}`);
@@ -222,7 +224,7 @@
     try {
       const folder = await invoke("choose_export_folder");
       if (folder !== null) own.folder = folder;
-      show("zip-errore", "");
+      show("zip-errore", own.message);
     } catch (error) {
       show("zip-errore", String(error));
     }

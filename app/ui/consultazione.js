@@ -164,9 +164,10 @@
       }
 
       const actionCell = tr.insertCell();
+      // Ciò che non si apre non ha il pulsante.
+      if (!riga.apribile) return tr;
       const btn = line("button", "Apri", "ap-btn");
       btn.type = "button";
-      btn.disabled = !riga.apribile;
       btn.dataset.nome = riga.nome;
       // Con l'ora: nello stesso giorno le sessioni possono essere più d'una.
       const name = riga.data ? [title, start && `inizio ${start}`].filter(Boolean).join(", ") : `la sessione ${riga.nome}`;

@@ -21,7 +21,7 @@ const anomalia = (id) => riga({
 // Una sessione aperta con queste voci; `extra` cambia ciò che il motore risponde.
 async function aperta(voci = [nota(1), nota(2)], extra = {}) {
   const stato = { voci };
-  const annotazioni = () => stato.voci.filter((v) => v.nota !== null).map((v) => ({ id: v.nota, codice: v.codice }));
+  const annotazioni = () => stato.voci.filter((v) => v.nota !== null).map((v) => ({ id: v.nota, codice: v.codice, inizio: v.ora }));
   const motore = {
     snapshot: () => istantanea(),
     list_sessions: () => ({
@@ -430,6 +430,8 @@ test("l'elenco: titoli della notte, stato solo se non è \"Completata\", \"Apri 
   assert.equal(celle[0][0], "Notte tra il 15 e il 16 gennaio 2026Inizio 22:46");
   assert.equal(celle[1][0], "15 gennaio 2026Inizio 10:00Interrotta1 interruzione");
   assert.equal(celle[2][0], "rottaIlleggibile");
+  // Come in EMGPAP: la sessione che non si apre non ha il pulsante.
+  assert.equal(righe[2].querySelector("button"), null);
   assert.equal(celle[1][1], "non disponibile");
   assert.equal(righe[0].querySelector("button").getAttribute("aria-label"), "Apri Notte tra il 15 e il 16 gennaio 2026, inizio 22:46");
   for (const dove of ["nessuna", "vuota", "elenco"]) {
@@ -451,5 +453,106 @@ test("Esporta: scelte, Orari, Pacchetto, Salva in, pulsanti; il filtro degli R-R
     const at = tutto.indexOf(testo, da);
     assert.ok(at >= 0, testo);
     da = at + testo.length;
+  }
+});
+
+const scelta = (p, nome) => p.$("cons-finestrella").querySelector(".annota-scelte").children.find((b) => b.textContent === nome);
+const salvare = async (p) => {
+  p.$("cons-finestrella").querySelector("form").emetti("submit");
+  await p.avanti(600);
+};
+const risveglio = { ...nota(1), codice: "awakening" };
+
+test("il tipo scelto si toglie premendolo di nuovo, anche modificando un risveglio: si salva \"manual\"", async () => {
+  for (const [voce, premi, atteso] of [
+    [null, 2, "manual"], [null, 1, "awakening"], [risveglio, 1, "manual"], [risveglio, 0, "awakening"],
+  ]) {
+    const salvate = [];
+    const p = await aperta(voce ? [voce] : undefined, {
+      session_chart: grafico,
+      save_session_annotation: (inviata) => (salvate.push(inviata.tipo), []),
+    });
+    if (voce) await p.premi(p.comando("nota-1", "modifica"));
+    else p.window.areaAnnotazioni.open(1000);
+    for (let i = 0; i < premi; i++) await p.premi(scelta(p, "Risveglio"));
+    await salvare(p);
+    assert.deepEqual(salvate, [atteso], `${voce ? "modifica" : "nuova"}, ${premi} volte`);
+  }
+});
+
+test("Esporta non riuscita: motivo e rassicurazione nello stesso riquadro, \"Riprova\" con le stesse scelte; un'altra sessione azzera il filtro", async () => {
+  const inviate = [];
+  const p = await aperta(undefined, {
+    session_chart: grafico,
+    ...esportatore(inviate),
+    export_package: ({ opzioni }) => {
+      inviate.push(JSON.parse(JSON.stringify(opzioni)));
+      throw "Spazio su disco insufficiente";
+    },
+    choose_export_folder: () => "/altrove",
+  });
+  p.$("cons-media-battito").checked = true;
+  p.$("cons-media-battito").emetti("change");
+  await p.avanti(600);
+  await p.premi(p.$("cons-esporta"));
+  p.$("zip-note").checked = false;
+  casellaFiltro(p).checked = true;
+  await p.premi(p.$("zip-conferma"));
+  const messaggio = "Spazio su disco insufficiente. La sessione è invariata e non è rimasto nessun file incompleto. Riprova usa le stesse scelte.";
+  assert.equal(p.visibile("zip-errore"), messaggio);
+  assert.equal(p.visibile("zip-testo"), "");
+  await p.premi(p.$("zip-cambia"));
+  assert.equal(p.visibile("zip-errore"), messaggio);
+  await p.premi(p.$("zip-conferma"));
+  assert.equal(inviate.length, 2);
+  assert.deepEqual(inviate[1], inviate[0]);
+  assert.equal(inviate[0].note, false);
+  assert.equal(inviate[0].filtro, true);
+  assert.notEqual(inviate[0].medie, null);
+  await p.premi(p.$("zip-chiudi"));
+  await p.premi(p.$("chiudi-sessione"));
+  await p.premi(p.$("cons-righe").querySelector("button"));
+  await p.avanti(600);
+  await p.premi(p.$("cons-esporta"));
+  assert.equal(casellaFiltro(p).checked, false);
+});
+
+// Una registrazione con la nota delle 00:00:01, che poi si rilegge in Consultazione.
+test("l'avviso della nota rimasta va via quando la si elimina in Consultazione", async () => {
+  for (const scadenza of [false, true]) {
+    let attiva = true;
+    // Due note alla stessa ora: finché ne resta una, l'avviso resta.
+    const p = await aperta([nota(1), nota(2), { ...nota(3), ora: "00:00:01" }], {
+      snapshot: () => istantanea({
+        attiva,
+        originale: attiva ? null : "/dati/prova/prova",
+        annotazioni: attiva ? [{ id: 9, ora_ms: new Date(2030, 0, 1, 0, 0, 1).getTime(), nome: "" }] : [],
+      }),
+      remove_annotation: () => { throw "Nota non salvata. disco pieno"; },
+      stop_recording: () => (attiva = false),
+    });
+    await p.premi(p.$("nav-registrazione"));
+    await p.avanti(200);
+    await p.premi(p.$("elenco-annotazioni").querySelector("button"));
+    // Fallita premendo "Ferma", oppure già allo scadere dei 5 secondi.
+    if (scadenza) await p.avanti(6000);
+    await p.premi(p.$("stop"));
+    await p.avanti(600);
+    assert.equal(p.visibile("nota-rimasta"), "La nota non è stata eliminata: disco pieno", `scadenza ${scadenza}`);
+    await p.premi(p.$("nav-consultazione"));
+    // La Registrazione è nascosta: si legge l'avviso in cima a Consultazione.
+    await p.avanti(200);
+    assert.equal(p.visibile("avviso-reg-errore"), "La nota non è stata eliminata: disco pieno");
+    // Un'altra nota non lo toglie.
+    await p.premi(p.comando("nota-2", "rimuovi"));
+    await p.avanti(6000);
+    assert.equal(p.visibile("avviso-reg-errore"), "La nota non è stata eliminata: disco pieno");
+    await p.premi(p.comando("nota-1", "rimuovi"));
+    await p.avanti(6000);
+    assert.equal(p.visibile("avviso-reg-errore"), "La nota non è stata eliminata: disco pieno", "ne resta una");
+    await p.premi(p.comando("nota-3", "rimuovi"));
+    await p.avanti(6000);
+    assert.ok(p.$("nota-rimasta").hidden);
+    assert.ok(p.$("avviso-registrazione").hidden, p.visibile("avviso-reg-errore"));
   }
 });

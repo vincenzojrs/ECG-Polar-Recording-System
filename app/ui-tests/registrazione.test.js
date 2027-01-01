@@ -213,3 +213,20 @@ test("eliminare una nota sposta il focus senza far saltare la pagina", async () 
     assert.notEqual(p.document.activeElement, p.document.body);
   }
 });
+
+test("un nome riscritto dopo un'eliminazione fallita trattiene di nuovo \"Ferma\" la prima volta", async () => {
+  const guasti = { ...discoPieno, rename_annotation: () => { throw `Nota non salvata. ${DISCO}`; } };
+  const p = await pagina(registratore(guasti).motore);
+  await p.premi(elimina(p));
+  await p.avanti(5000);
+  const campo = p.$("elenco-annotazioni").querySelector("input");
+  campo.value = "di nuovo";
+  campo.emetti("input");
+  await p.premi(p.$("stop"));
+  assert.ok(!p.chiamate.includes("stop_recording"));
+});
+
+test("l'errore delle note sta sotto l'elenco: comparendo non sposta \"Elimina\"", async () => {
+  const p = await pagina(registratore().motore);
+  assert.equal(p.$("elenco-annotazioni").nextElementSibling, p.$("errore-annotazione"));
+});

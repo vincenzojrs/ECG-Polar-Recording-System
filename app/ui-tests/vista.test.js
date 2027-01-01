@@ -304,8 +304,8 @@ test("copia già spostata: lo dicono il box Shift e la finestra Esporta", () => 
   assert.equal(vista.shiftSummary("+2 min", "-30 s"), "Già spostata di -30 s, nuovo shift +2 min");
   assert.equal(vista.exportTimes("", null), "Come registrati: nessuno shift temporale.");
   assert.equal(vista.exportTimes("+2 min", null), "Shift temporale di +2 min: si applica a tutto il pacchetto.");
-  assert.equal(vista.exportTimes("", "-30 s"), "Già spostata di -30 s. Come registrati: nessuno shift temporale.");
-  assert.equal(vista.exportTimes("+2 min", "-30 s"), "Già spostata di -30 s. Shift temporale di +2 min: si applica a tutto il pacchetto.");
+  assert.equal(vista.exportTimes("", "-30 s"), "Già spostata di -30 s: nessun nuovo shift temporale.");
+  assert.equal(vista.exportTimes("+2 min", "-30 s"), "Già spostata di -30 s, nuovo shift temporale di +2 min: si applica a tutto il pacchetto.");
 });
 
 test("colonna: il filtro per segnale riguarda solo le anomalie, le voci Tuoi restano", () => {

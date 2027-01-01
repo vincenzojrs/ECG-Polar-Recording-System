@@ -7,9 +7,13 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 
-const VIETATE = /(?<![\w.#-])(scart[oi]|segnapost[oi]|marcator[ei]|voc[ei]|annotazion[ei]|offset|rimuovi|rimoss[aoie]|SleepGuardian)(?![\w-])|Con lo scarto/i;
-// Una parola sola tutta minuscola è un identificatore: "rimuovi", "annotazione", "offset".
-const aSchermo = (testo) => VIETATE.test(testo) && !/^[a-z0-9_]+$/.test(testo);
+const VIETATE = /(?<![\w.#-])(scart[oi]|scartat[oaie]|segnapost[oi]|marcator[ei]|voc[ei]|event[oi]|annotazion[ei]|offset|rimuovi|rimoss[aoie]|SleepGuardian)(?![\w-])|Con lo scarto/i;
+// Testi letterali che restano: sono valori scambiati tra motore e interfaccia, non si leggono.
+const ECCEZIONI = new Set(["Scartata"]);
+// Nei sorgenti una parola sola tutta minuscola è un identificatore ("rimuovi", "offset"):
+// in index.html invece si legge.
+const aSchermo = (testo, sorgente = true) =>
+  VIETATE.test(testo) && !ECCEZIONI.has(testo) && !(sorgente && /^[a-z0-9_]+$/.test(testo));
 
 const base = path.join(__dirname, "..");
 const leggi = (nome) => fs.readFileSync(path.join(base, nome), "utf8");
@@ -32,19 +36,21 @@ test("nessuna parola vietata nei testi a schermo", () => {
   const script = fs.readdirSync(path.join(base, "ui")).filter((n) => n.endsWith(".js") && !copie[`ui/${n}`]);
   const motore = fs.readdirSync(path.join(base, "src-tauri/src")).filter((n) => n.endsWith(".rs"));
   const testi = [
-    ...pagina().map((t) => ["index.html", t]),
+    ...pagina().map((t) => ["index.html", t.trim()]),
     ...script.flatMap((n) => letterali(leggi(`ui/${n}`)).map((t) => [n, t])),
     ...motore.flatMap((n) => letterali(leggi(`src-tauri/src/${n}`).split("#[cfg(test)]\nmod ")[0]).map((t) => [n, t])),
   ];
   assert.ok(testi.length > 500);
-  assert.deepEqual(testi.filter(([, testo]) => aSchermo(testo)), []);
+  assert.deepEqual(testi.filter(([file, testo]) => aSchermo(testo, file !== "index.html")), []);
 });
 
 test("il controllo vede un testo vietato e lascia stare gli identificatori", () => {
-  for (const testo of ["Scarto non valido", "Voci non disponibili.", "Rimuovi nota delle 22:00", "SleepGuardian"]) {
+  for (const testo of ["Scarto non valido", "Voci non disponibili.", "Rimuovi nota delle 22:00", "SleepGuardian", "Nessun evento.", "Le scartate", "nota scartata"]) {
     assert.ok(aSchermo(testo), testo);
   }
   for (const testo of ["rimuovi", "annotazione", "#voci-righe", "annotations.csv", "Scarta il testo", "errore-scarto"]) {
     assert.ok(!aSchermo(testo), testo);
   }
+  // In index.html anche una parola sola, minuscola, si legge.
+  assert.ok(aSchermo("evento", false));
 });
