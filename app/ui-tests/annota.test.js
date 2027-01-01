@@ -84,8 +84,16 @@ test("premere di nuovo il tipo scelto lo toglie, anche in una nota che lo aveva 
   const premuti = () => gruppo.children.map((b) => b.attributi["aria-pressed"]);
   finestra.open({ title: "Modifica nota", inizio: "01:00:00", tipo: "risveglio" });
   assert.deepEqual(premuti(), ["false", "true"]);
-  gruppo.children[1].ascolti.click();
+  gruppo.children[1].ascolti.click({ detail: 1 });
   assert.deepEqual(premuti(), ["false", "false"]);
-  gruppo.children[0].ascolti.click();
+  gruppo.children[0].ascolti.click({ detail: 1 });
   assert.deepEqual(premuti(), ["true", "false"]);
+});
+
+test("il secondo clic di un doppio clic non toglie il tipo appena scelto", () => {
+  const { finestra, gruppo } = finestrella({ choices: scelte });
+  finestra.open({ title: "Nuova nota", inizio: "01:00:00", tipo: "" });
+  gruppo.children[1].ascolti.click({ detail: 1 });
+  gruppo.children[1].ascolti.click({ detail: 2 });
+  assert.equal(gruppo.children[1].attributi["aria-pressed"], "true");
 });

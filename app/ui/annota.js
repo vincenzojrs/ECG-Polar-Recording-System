@@ -111,7 +111,10 @@
       const el = button(choice.label, group);
       // Il cursore di scrittura resta nella nota.
       el.addEventListener("mousedown", (e) => e.preventDefault());
-      el.addEventListener("click", () => choose(choice));
+      // Il secondo clic di un doppio clic toglierebbe il tipo appena scelto.
+      el.addEventListener("click", (e) => {
+        if (choice.tipo === undefined || !(e.detail > 1)) choose(choice);
+      });
       return el;
     });
 

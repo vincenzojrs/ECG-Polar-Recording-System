@@ -1,14 +1,14 @@
 {
-  "origine": "b7fa05ba372f1d5379e8bdbd62b0ff80500d91da",
+  "origine": "02f0f4fcd5ac5acbf8879d9593e4efa3d9edf33f",
   "file": {
-    "ui-tests/annota.test.js": "a7810c644551e738b59112c924c960701e914c55cdbbcc753974a9d79e026ccd",
+    "ui-tests/annota.test.js": "accb5cad81826231568e53d2aabdef9f481622a2f2ab1d3cccef25957f9a766b",
     "ui-tests/avvenimenti.test.js": "4935d2f5d26ae6b1543ff98aa08f8b57b0776a0ed7f40a19e0bdd1c0a0611a06",
     "ui-tests/design.test.js": "c19a3a5b659270b62f9f9cbd65fa47a467e3714db40588cc0c8f44018e35c189",
     "ui-tests/etichette.test.js": "cbb511fe8b8526a53cadc5c86cfc1750e220f40500a6659f1cb619c26fe19b54",
     "ui-tests/gesti.test.js": "709ec2a11b217b9942efa8c86fa3a6c463cc1229e63e27e6d1d4b25d9b51801d",
     "ui-tests/navigatore.test.js": "6b3ddd90f1c49bd58b0d9210b75fdc4a0446ee99d3e57c430d2e96b9222de259",
     "ui/annota.css": "927860945f8b132b0fcb5e8d9a0b4f5a78c5c478bbe62dea7e62c35ce3426225",
-    "ui/annota.js": "fcc6b35984cbc0695f21687ef4e18a58eb16226c32bc1b112e94cf9545c5db85",
+    "ui/annota.js": "e9ef2620e5fd882dc234e8a32f7949da2d03793766f725387adcf0d9bdc105c0",
     "ui/avvenimenti.css": "0bfec6bf021d5bfd824a757e55bbffeadf416b60fbb398505ac344da4fa762cd",
     "ui/avvenimenti.js": "8f90a3a54d811e2d2bc648b5dd02d4d6fce3abaffc876a1550d712ca999541c7",
     "ui/componenti.css": "430f6908e197b7bacd0adc03aa60695f812b2d34875eeea4d1886637f4716bea",
