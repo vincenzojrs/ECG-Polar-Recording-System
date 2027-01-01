@@ -170,11 +170,9 @@ function events(r) {
 }
 
 // Senza un messaggio nuovo resta quello di un nome non ancora salvato.
-// L'invito a ripetere "Ferma" sta fuori da `dataset.error`: un nuovo tentativo non lo cancella.
 function noteError(message, input) {
   if (!message) input ??= [...rows.values()].find((row) => row.input.dataset.error)?.input;
   message ||= input?.dataset.error ?? "";
-  if (input?.dataset.warned) message += ' Premi di nuovo "Ferma registrazione" per fermare senza quel nome.';
   $("errore-annotazione").hidden = !message;
   text($("errore-annotazione"), message);
 }
@@ -185,7 +183,6 @@ let saving = Promise.resolve();
 function saveName(input, id) {
   const name = input.value;
   if (name === input.dataset.saved) {
-    delete input.dataset.warned;
     if (!input.dataset.error) return;
     delete input.dataset.error;
     return noteError("");
@@ -197,25 +194,19 @@ function saveName(input, id) {
       () => {
         input.dataset.saved = name;
         delete input.dataset.error;
-        delete input.dataset.warned;
         noteError("");
       },
       (error) => noteError((input.dataset.error = String(error)), input),
     );
 }
 
-// Con un nome non salvato il primo "Ferma" non ferma; il secondo ferma e lo dice.
-function holdStop() {
-  const unsaved = [...rows.values()].filter(({ input }) => input.value !== input.dataset.saved);
-  // Di una nota in attesa o che non si è riusciti a eliminare il nome non trattiene.
-  const fresh = unsaved.filter(({ input }) => !input.dataset.warned && !input.dataset.dropped);
-  for (const { input } of fresh) {
-    input.dataset.warned = "si";
-    noteError(input.dataset.error, input);
-  }
-  if (fresh.length) throw "";
-  failed = unsaved.map(({ input }) => `Nome non salvato per la nota delle ${input.dataset.at}: "${input.value}".`).join(" ");
-}
+// I campi il cui nome la chiusura ha trovato non salvato. Il testo si ricompone ogni volta:
+// un salvataggio ancora in corso che poi riesce lo toglie.
+const lost = new Set();
+const lostNames = () => [...lost]
+  .filter((input) => input.value !== input.dataset.saved)
+  .map((input) => `Nome non salvato per la nota delle ${input.dataset.at}: "${input.value}".`)
+  .join(" ");
 
 function button(label, onClick) {
   const element = document.createElement("button");
@@ -250,7 +241,6 @@ function noteRow({ id, ora_ms }) {
   // Chi scrive il nome vuole la nota: la sua rimozione in attesa si annulla.
   const key = `reg:${id}`;
   input.addEventListener("input", () => {
-    delete input.dataset.dropped;
     unremoved.delete(id);
     attese.ripristina(key);
   });
@@ -262,6 +252,7 @@ function noteRow({ id, ora_ms }) {
     rows.delete(id);
     row.remove();
     unremoved.delete(id);
+    lost.delete(input);
     noteError("");
     // L'avviso fisso resta finché rimane nel file almeno una delle sue note.
     if (keptNotes.delete(id) && !keptNotes.size) $("nota-rimasta").hidden = true;
@@ -288,8 +279,6 @@ function noteRow({ id, ora_ms }) {
     }, (error) => {
       failedNow.push(id);
       unremoved.set(id, at);
-      // Chi l'ha eliminata non ne vuole più il nome: se non è salvato, non trattiene "Ferma".
-      input.dataset.dropped = "si";
       noteError((removalFailed = window.registro.notRemoved(error)));
     });
     undo?.focus({ preventScroll: true });
@@ -333,7 +322,8 @@ function noteKept(message, ...ids) {
 // registrata e a quell'ora non ne resta un'altra, l'avviso non la riguarda più.
 let recorded = "";
 window.notaEliminata = (nome, at, notes) => {
-  if (!keptNotes.size || recorded.split(/[\\/]/).pop() !== nome || notes.some((n) => n.inizio === at)) return;
+  if (recorded.split(/[\\/]/).pop() !== nome || notes.some((n) => n.inizio === at)) return;
+  for (const input of lost) if (input.dataset.at === at) lost.delete(input);
   for (const [id, kept] of keptNotes) if (kept === at) keptNotes.delete(id);
   if (!keptNotes.size) $("nota-rimasta").hidden = true;
 };
@@ -346,10 +336,13 @@ function annotations(r) {
     $("nota-rimasta").hidden = true;
     keptNotes.clear();
     unremoved.clear();
+    lost.clear();
   }
   recordedBefore = r.attiva;
   // A registrazione chiusa nessuna rimozione può più riuscire: le attese si chiudono qui.
   if (!r.attiva) {
+    // Prima che le righe spariscano: il testo non salvato si deve poter rileggere.
+    for (const { input } of rows.values()) if (input.value !== input.dataset.saved) lost.add(input);
     for (const id of rows.keys()) if (attese.ripristina(`reg:${id}`)) noteKept(CLOSED_FIRST, id);
     // Fallita prima della chiusura: l'elenco sparisce, l'avviso resta nel posto fisso.
     if (unremoved.size) {
@@ -431,11 +424,6 @@ function recording(r, link) {
   const counts = `${r.campioni} campioni ECG, ${r.battiti} battiti`;
   text($("conteggi"), counts);
   $("conteggi").hidden = r.inizio_ms === null;
-  // Uno stop fallito non copre il nome perso; un testo già contenuto nell'altro non si ripete.
-  const stopped = r.errore ?? "";
-  const error = stopped.includes(failed) ? stopped : failed.includes(stopped) ? failed : `${stopped} ${failed}`;
-  $("errore-file").hidden = !error;
-  text($("errore-file"), error);
   const count = countdown(r);
   $("segnale").hidden = !count;
   text($("segnale"), count);
@@ -445,6 +433,13 @@ function recording(r, link) {
   outcome(r);
   failures(r.copie_fallite);
   annotations(r);
+  // Dopo le righe, che alla chiusura dicono quali nomi si sono persi.
+  // Un testo già contenuto nell'altro non si ripete.
+  const stopped = r.errore ?? "";
+  const both = stopped.includes(failed) ? stopped : failed.includes(stopped) ? failed : `${stopped} ${failed}`;
+  const error = [both, lostNames()].filter(Boolean).join(" ");
+  $("errore-file").hidden = !error;
+  text($("errore-file"), error);
 }
 
 function render(view) {
@@ -507,7 +502,7 @@ function render(view) {
   const noted = $("errore-annotazione").textContent;
   // La nota rimasta nel file si legge anche lì.
   const kept = $("nota-rimasta").hidden ? "" : $("nota-rimasta").textContent;
-  const onPage = [kept, failed.includes(noted) || noted === kept ? "" : noted, failed];
+  const onPage = [kept, failed.includes(noted) || noted === kept ? "" : noted, failed, lostNames()];
   window.consultazione.tick(view, onPage.filter(Boolean).join(" "));
 }
 
@@ -604,7 +599,7 @@ for (const [id, che] of [["mostra-cartella", "cartella"], ["mostra-originale", "
 command("registra", "start_recording", () => ({ scartoS: offset() }), "stop");
 // Prima si ritenta di salvare i nomi: questo ascolto precede quello del comando.
 $("stop").addEventListener("click", () => rows.forEach(({ input }, id) => saveName(input, id)));
-command("stop", "stop_recording", holdStop, "registra");
+command("stop", "stop_recording", null, "registra");
 
 // Blocco a parte: "Ferma" premuto subito dopo non va perso.
 let noting = false;

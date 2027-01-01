@@ -55,7 +55,7 @@ Nel riquadro "Nota" "Segna adesso" fissa l'ora; il nome si scrive dopo e si salv
    - la registrazione si chiude da sola entro i 5 secondi: "La nota non è stata eliminata: la registrazione si è chiusa prima";
    - l'eliminazione fallisce premendo "Ferma registrazione" (per esempio disco pieno): si ferma lo stesso al primo clic e l'avviso dice il motivo. Se la registrazione è rimasta aperta, l'avviso sparisce anche quando la nota viene poi eliminata davvero.
 4. Se l'eliminazione fallisce con un altro comando, quel comando non parte e il messaggio dice perché.
-5. Con un nome non ancora salvato il primo "Ferma registrazione" avvisa e non ferma; il secondo ferma.
+5. Con un nome non ancora salvato "Ferma registrazione" ferma al primo clic. Se il salvataggio non riesce, dopo lo stop si legge "Nome non salvato per la nota delle ...", con il testo, in Registrazione e in Consultazione, fino all'avvio successivo. Lo stesso quando la registrazione si chiude da sola.
 6. Uscendo dall'app durante i 5 secondi la nota resta.
 
 ## Prova della cartella e del conteggio

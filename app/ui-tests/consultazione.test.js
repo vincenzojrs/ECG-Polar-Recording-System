@@ -618,3 +618,27 @@ test("con lo Shift non valido il motivo resta anche dopo \"Cambia...\"", async (
   assert.equal(p.visibile("zip-errore"), motivo);
   assert.ok(p.$("zip-conferma").disabled);
 });
+
+test("il nome non salvato va via se poi la nota si elimina in Consultazione", async () => {
+  let attiva = true;
+  const p = await aperta(undefined, {
+    snapshot: () => istantanea({
+      attiva,
+      originale: attiva ? null : "/dati/prova/prova",
+      annotazioni: attiva ? [{ id: 9, ora_ms: new Date(2030, 0, 1, 0, 0, 1).getTime(), nome: "" }] : [],
+    }),
+    rename_annotation: () => { throw "Nota non salvata. disco pieno"; },
+    stop_recording: () => (attiva = false),
+  });
+  await p.premi(p.$("nav-registrazione"));
+  await p.avanti(200);
+  p.$("elenco-annotazioni").querySelector("input").value = "bozza";
+  await p.premi(p.$("stop"));
+  await p.avanti(600);
+  await p.premi(p.$("nav-consultazione"));
+  await p.avanti(200);
+  assert.match(p.visibile("avviso-reg-errore"), /"bozza"/);
+  await p.premi(p.comando("nota-1", "rimuovi"));
+  await p.avanti(6000);
+  assert.equal(p.visibile("avviso-reg-errore"), "");
+});

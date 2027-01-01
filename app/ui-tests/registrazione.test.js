@@ -214,18 +214,6 @@ test("eliminare una nota sposta il focus senza far saltare la pagina", async () 
   }
 });
 
-test("un nome riscritto dopo un'eliminazione fallita trattiene di nuovo \"Ferma\" la prima volta", async () => {
-  const guasti = { ...discoPieno, rename_annotation: () => { throw `Nota non salvata. ${DISCO}`; } };
-  const p = await pagina(registratore(guasti).motore);
-  await p.premi(elimina(p));
-  await p.avanti(5000);
-  const campo = p.$("elenco-annotazioni").querySelector("input");
-  campo.value = "di nuovo";
-  campo.emetti("input");
-  await p.premi(p.$("stop"));
-  assert.ok(!p.chiamate.includes("stop_recording"));
-});
-
 test("l'errore delle note sta sotto l'elenco: comparendo non sposta \"Elimina\"", async () => {
   const p = await pagina(registratore().motore);
   assert.equal(p.$("elenco-annotazioni").nextElementSibling, p.$("errore-annotazione"));
@@ -260,23 +248,110 @@ test("nota tenuta con \"Elimina\" e poi \"Ripristina\": allo stop nessun avviso 
   await p.premi(p.$("elenco-annotazioni").querySelector('[data-azione="ripristina"]'));
 }));
 
-// Il nome riscritto non si salva: la nota si tiene lo stesso, e ciò che manca è il nome.
-test("nota tenuta con un nome che non si salva: il secondo \"Ferma\" dice il nome, non l'eliminazione", async () => {
-  const guasti = { ...discoPieno, rename_annotation: () => { throw `Nota non salvata. ${DISCO}`; } };
-  const p = await pagina(registratore(guasti).motore);
-  await p.premi(elimina(p));
-  await p.avanti(5000);
+// Il nome che lo stop lascia fuori dal file, come si legge a schermo.
+const perso = (nome) => `Nome non salvato per la nota delle ${new Date(NOTA.ora_ms).toLocaleTimeString("it-IT")}: "${nome}".`;
+const volte = (testo, parte) => testo.split(parte).length - 1;
+const ferme = (p) => p.chiamate.filter((c) => c === "stop_recording").length;
+const rifiutato = () => { throw `Nota non salvata. ${DISCO}`; };
+const scrivi = (p, nome) => {
   const campo = p.$("elenco-annotazioni").querySelector("input");
-  campo.value = "tengo";
+  campo.focus();
+  campo.value = nome;
   campo.emetti("input");
-  await p.premi(p.$("stop"));
+  return campo;
+};
+
+// In Registrazione e poi in Consultazione il testo si legge una volta sola.
+async function siLegge(p, atteso) {
   await p.avanti(600);
-  await p.premi(p.$("stop"));
-  await p.avanti(600);
-  assert.ok(p.chiamate.includes("stop_recording"));
+  assert.equal(p.visibile("errore-file"), atteso);
+  assert.equal(p.visibile("errore-annotazione"), "");
   await p.premi(p.$("nav-consultazione"));
   await p.avanti(200);
-  const avviso = p.visibile("avviso-reg-errore");
-  assert.match(avviso, /^Nome non salvato per la nota delle .*"tengo"\.$/);
-  assert.ok(p.$("nota-rimasta").hidden);
+  assert.equal(p.visibile("avviso-reg-errore"), atteso);
+  await p.premi(p.$("nav-registrazione"));
+}
+
+test("\"Ferma registrazione\" ferma al primo clic anche con un nome non salvato, poi lo si legge", async () => {
+  for (const extra of [{ rename_annotation: rifiutato }, { ...discoPieno, rename_annotation: rifiutato }]) {
+    const p = await pagina(registratore(extra).motore);
+    // Anche dopo un'eliminazione fallita, con il nome riscritto.
+    if (extra.remove_annotation) {
+      await p.premi(elimina(p));
+      await p.avanti(5000);
+    }
+    scrivi(p, "bozza");
+    await p.premi(p.$("stop"));
+    assert.equal(ferme(p), 1);
+    await siLegge(p, perso("bozza"));
+    assert.ok(p.$("nota-rimasta").hidden);
+    assert.equal(ferme(p), 1);
+    // Con la registrazione successiva il testo va via.
+    await p.premi(p.$("registra"));
+    await p.avanti(600);
+    assert.equal(p.visibile("errore-file"), "");
+  }
+});
+
+test("la registrazione si chiude da sola, anche per errore di scrittura: il nome non salvato si legge", async () => {
+  for (const errore of [null, "Errore di scrittura: disco pieno."]) {
+    const { stato, motore } = registratore();
+    const chiusa = motore.snapshot;
+    motore.snapshot = () => {
+      const vista = chiusa();
+      if (!stato.attiva) vista.registrazione.errore = errore;
+      return vista;
+    };
+    const p = await pagina(motore);
+    scrivi(p, "mai salvato");
+    stato.attiva = false;
+    await p.avanti(600);
+    assert.equal(p.visibile("errore-file"), [errore, perso("mai salvato")].filter(Boolean).join(" "));
+    await p.premi(p.$("nav-consultazione"));
+    await p.avanti(200);
+    const avviso = p.$("avviso-registrazione").textContent;
+    assert.equal(volte(avviso, perso("mai salvato")), 1, avviso);
+  }
+});
+
+test("un salvataggio in corso allo stop automatico: se riesce il testo va via, se fallisce resta", async () => {
+  for (const riesce of [true, false]) {
+    let rispondi;
+    const { stato, motore } = registratore({
+      rename_annotation: () => new Promise((si, no) => (rispondi = riesce ? si : () => no("disco pieno"))),
+    });
+    const p = await pagina(motore);
+    scrivi(p, "in corso").emetti("blur");
+    await p.avanti(200);
+    stato.attiva = false;
+    await p.avanti(600);
+    assert.equal(p.visibile("errore-file"), perso("in corso"));
+    rispondi();
+    await p.avanti(600);
+    await siLegge(p, riesce ? "" : perso("in corso"));
+  }
+});
+
+test("il nome di una nota eliminata davvero non si riporta", async () => {
+  // A mano, con l'eliminazione in attesa; da sola, con l'eliminazione già partita.
+  const p = await pagina(registratore({ rename_annotation: rifiutato }).motore);
+  scrivi(p, "via");
+  await p.premi(elimina(p));
+  await p.premi(p.$("stop"));
+  await siLegge(p, "");
+
+  let eliminata;
+  const { stato, motore } = registratore({
+    rename_annotation: rifiutato,
+    remove_annotation: () => new Promise((si) => (eliminata = si)),
+  });
+  const q = await pagina(motore);
+  scrivi(q, "via");
+  await q.premi(elimina(q));
+  await q.avanti(5000);
+  stato.attiva = false;
+  await q.avanti(600);
+  eliminata();
+  await q.avanti(600);
+  await siLegge(q, "");
 });
