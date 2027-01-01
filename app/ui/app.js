@@ -227,6 +227,8 @@ function button(label, onClick) {
 // Una riga per annotazione, creata una volta sola: gli aggiornamenti non
 // toccano il campo in cui si scrive.
 const rows = new Map();
+const attese = window.avvenimenti.attese;
+attese.ascolta(() => rows.forEach(({ paint }) => paint()));
 function noteRow({ id, ora_ms }) {
   const row = document.createElement("li");
   const at = time(ora_ms);
@@ -238,33 +240,50 @@ function noteRow({ id, ora_ms }) {
   input.dataset.at = at;
   input.addEventListener("blur", () => saveName(input, id));
   input.addEventListener("keydown", (e) => e.key === "Enter" && saveName(input, id));
+  // Chi scrive il nome vuole la nota: la sua rimozione in attesa si annulla.
+  const key = `reg:${id}`;
+  input.addEventListener("input", () => attese.ripristina(key));
 
-  const ask = (asking) => {
-    remove.hidden = asking;
-    confirm.hidden = cancel.hidden = !asking;
-    (asking ? confirm : remove).focus();
-  };
-  const remove = button("Elimina", () => ask(true));
-  remove.setAttribute("aria-label", `Elimina la nota delle ${at}`);
-  const cancel = button("Annulla", () => ask(false));
-  const confirm = button("Conferma eliminazione", async (e) => {
-    // Il secondo clic di un doppio clic su "Elimina" non conferma.
-    if (e.detail > 1) return;
-    try {
-      await invoke("remove_annotation", { id });
-    } catch (error) {
-      return noteError(String(error));
-    }
+  // Senza domande: la riga resta barrata 5 secondi, poi la nota va via.
+  const drop = () => {
     const next = row.nextElementSibling ?? row.previousElementSibling;
+    const held = row.contains(document.activeElement);
     rows.delete(id);
     row.remove();
     noteError("");
-    (next?.querySelector("input") ?? $("segna")).focus();
+    if (held) (next?.querySelector("input") ?? $("segna")).focus();
+  };
+  const remove = button("Elimina", (e) => {
+    // Il secondo clic di un doppio clic non conta.
+    if (e.detail > 1) return;
+    noteError("");
+    attese.avvia(key, async () => {
+      await saving;
+      await invoke("remove_annotation", { id });
+      drop();
+    }, (error) => noteError(String(error)));
+    undo?.focus();
   });
-  confirm.hidden = cancel.hidden = true;
+  remove.setAttribute("aria-label", `Elimina la nota delle ${at}`);
 
-  row.append(at, input, remove, confirm, cancel);
-  rows.set(id, { row, input });
+  let undo = null;
+  const paint = () => {
+    const waiting = attese.trascorso(key);
+    const held = undo !== null && undo === document.activeElement;
+    undo?.remove();
+    undo = null;
+    remove.hidden = waiting !== null;
+    if (waiting !== null) {
+      undo = window.avvenimenti.ripristino(waiting, `Ripristina la nota delle ${at}`, () => {
+        if (attese.ripristina(key)) remove.focus();
+      });
+      row.append(undo);
+    }
+    if (held) (undo ?? remove).focus();
+  };
+
+  row.append(at, input, remove);
+  rows.set(id, { row, input, paint });
   // La più recente in alto, vicino a "Segna adesso".
   $("elenco-annotazioni").prepend(row);
 }
@@ -443,6 +462,9 @@ function command(button, name, args, next) {
       failed = "";
       try {
         await saving;
+        // Le note in attesa di essere rimosse vanno via ora: dopo, la sessione può essere
+        // finita o un'altra. Se una non riesce il comando non parte.
+        if (!(await attese.subito())) throw "";
         if (typeof name === "function") await name();
         else await invoke(name, args?.());
       } catch (error) {

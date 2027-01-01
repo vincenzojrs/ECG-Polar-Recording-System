@@ -214,11 +214,13 @@
       conta(n) {
         quante.textContent = n === null ? "" : `${n} ${n === 1 ? "voce" : "voci"}`;
       },
-      // `n` voci del tratto che il filtro nasconde, per esempio ("Un altro segnaposto", "segnaposti", "Altri").
-      altre(n, una, molte, altri) {
+      // `n` voci del tratto che il filtro nasconde; `femminile` per le anomalie.
+      altre(n, femminile = false) {
         altre.hidden = !n;
-        const chi = n === 1 ? `${una} del tratto, fuori dal filtro, andrà` : `${altri} ${n} ${molte} del tratto, fuori dal filtro, andranno`;
-        altre.textContent = n ? `${chi} comunque in export.` : "";
+        const chi = n === 1
+          ? `${femminile ? "Un'altra" : "Un altro"} fuori dal filtro andrà`
+          : `${femminile ? "Altre" : "Altri"} ${n} fuori dal filtro andranno`;
+        altre.textContent = n ? `${chi} in export.` : "";
       },
     };
   }
@@ -249,7 +251,81 @@
     return li;
   }
 
-  const avvenimenti = { FAMIGLIE, nelTratto, conta, sfondo, sopra, motivo, miniatura, legenda, menu, tasto, riga };
+  const ATTESA = 5000;
+
+  // Le rimozioni in attesa: 5 secondi per ripensarci, poi il comando vero. I comandi
+  // partono uno alla volta. `tempo` è l'orologio (`setTimeout`, `clearTimeout`, `now`).
+  function rimozioni({ tempo } = {}) {
+    const orologio = tempo ?? {
+      setTimeout: (fai, dopo) => setTimeout(fai, dopo),
+      clearTimeout: (id) => clearTimeout(id),
+      now: () => Date.now(),
+    };
+    const attese = new Map(); // chiave -> `{esegui, fallita, inizio, timer, partita}`
+    const ascoltatori = [];
+    const cambiato = () => ascoltatori.forEach((fai) => fai());
+    let coda = Promise.resolve();
+
+    function parti(chiave) {
+      const voce = attese.get(chiave);
+      if (voce.partita) return voce.partita;
+      orologio.clearTimeout(voce.timer);
+      const fine = (ok, errore) => {
+        attese.delete(chiave);
+        if (!ok) voce.fallita(errore);
+        cambiato();
+        return ok;
+      };
+      voce.partita = coda = coda.then(voce.esegui).then(() => fine(true), (errore) => fine(false, errore));
+      return voce.partita;
+    }
+
+    return {
+      ascolta: (fai) => ascoltatori.push(fai),
+      // `esegui()` torna una promessa; se è rifiutata la voce resta e `fallita` lo dice.
+      avvia(chiave, esegui, fallita) {
+        if (attese.has(chiave)) return;
+        const voce = { esegui, fallita, inizio: orologio.now() };
+        attese.set(chiave, voce);
+        voce.timer = orologio.setTimeout(() => parti(chiave), ATTESA);
+        cambiato();
+      },
+      // Falso se è tardi: il comando è già partito.
+      ripristina(chiave) {
+        const voce = attese.get(chiave);
+        if (!voce || voce.partita) return false;
+        orologio.clearTimeout(voce.timer);
+        attese.delete(chiave);
+        cambiato();
+        return true;
+      },
+      // Da quanti ms è in attesa, o `null`.
+      trascorso: (chiave) => (attese.has(chiave) ? orologio.now() - attese.get(chiave).inizio : null),
+      // Prima di cambiare sessione o di esportare: parte tutto. Vero se è riuscito tutto.
+      async subito() {
+        let riuscito = true;
+        while (attese.size) {
+          const esiti = await Promise.all([...attese.keys()].map(parti));
+          riuscito = riuscito && esiti.every(Boolean);
+        }
+        return riuscito;
+      },
+    };
+  }
+
+  // Il pulsante della riga in attesa; la barra che scorre la disegna avvenimenti.css.
+  function ripristino(trascorso, etichetta, fai) {
+    const nodo = bottone("avv-ripristina");
+    nodo.textContent = "Ripristina";
+    nodo.dataset.azione = "ripristina";
+    nodo.setAttribute("aria-label", etichetta);
+    nodo.style.setProperty("--trascorso", `-${Math.round(trascorso)}ms`);
+    // Il secondo clic di un doppio clic sulla X cade qui: non conta.
+    nodo.addEventListener("click", (evento) => evento.detail > 1 || fai());
+    return nodo;
+  }
+
+  const avvenimenti = { FAMIGLIE, nelTratto, conta, sfondo, sopra, motivo, miniatura, legenda, menu, tasto, riga, icona, rimozioni, ripristino, attese: rimozioni() };
   if (typeof module === "object") module.exports = avvenimenti;
   else window.avvenimenti = avvenimenti;
 })();

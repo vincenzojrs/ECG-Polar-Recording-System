@@ -102,6 +102,8 @@
   // `true` se la finestrella mostra `row`.
   async function edit(row) {
     if (locked()) return;
+    // Chi la modifica la vuole: la sua rimozione in attesa si annulla.
+    window.avvenimenti.attese.ripristina(`notte:${detail.chiave}:${row.nota}`);
     // La riga già aperta non si ricarica: ciò che si è scritto resta.
     if (!isOpen() || row.nota !== editing) {
       if (!(await confirmLeave())) return;
@@ -150,6 +152,7 @@
     finestra.error("");
     pending = target;
     finestra.lock(true);
+    if (id !== null) window.avvenimenti.attese.ripristina(`notte:${target.chiave}:${id}`);
     try {
       const notes = await invoke("save_session_annotation", { chiave: target.chiave, id, ...sent, ...exact });
       pending = null;

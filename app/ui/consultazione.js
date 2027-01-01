@@ -673,6 +673,8 @@
   async function extractSession() {
     const detail = loaded()?.detail;
     if (!detail || extracting) return;
+    // La copia estratta è un'altra sessione: le rimozioni in attesa finiscono prima.
+    if (!(await window.avvenimenti.attese.subito())) return;
     clearError();
     const seq = openSeq;
     extracting = true;
@@ -709,7 +711,8 @@
   const freshState = (detail) => ({ loading: false, detail, chart: null, view: null, shown: null, point: null });
 
   // Con un'annotazione scritta a metà si chiede prima di lasciare la sessione.
-  const mayLeave = () => window.areaAnnotazioni.confirmLeave();
+  // Le rimozioni in attesa finiscono prima che la sessione cambi; se una fallisce si resta.
+  const mayLeave = async () => (await window.areaAnnotazioni.confirmLeave()) && window.avvenimenti.attese.subito();
 
   // Vince sempre l'ultimo comando: una risposta superata non cambia la schermata.
   async function openWith(hint, command, args) {

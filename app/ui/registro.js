@@ -4,6 +4,7 @@
 // con la legenda e le azioni sulle righe. Le righe arrivano in ordine da Rust.
 (() => {
   const { invoke } = window.__TAURI__.core;
+  const attese = window.avvenimenti.attese; // le rimozioni nei loro 5 secondi
   const $ = (id) => document.getElementById(id);
   // Il vuoto di un filtro di cui non si sa il numero.
   const UNKNOWN = {
@@ -28,7 +29,7 @@
   let data = null; // la risposta del motore
   let failed = ""; // l'ultima lettura o azione non riuscita
   let filter = "all";
-  let removing = null; // l'annotazione in attesa di conferma
+  let removalError = ""; // l'ultima rimozione non riuscita: una rilettura non la cancella
   let asked = 0;
   let busy = false;
   let drawn = null; // l'intervallo dei grafici disegnati, `{da_ms, a_ms}`
@@ -56,6 +57,7 @@
   const inSide = (box) => box === $("colonna-righe");
   const listOf = (box) => (inSide(box) ? sideRows() : rows());
   const boxOf = (e) => e.currentTarget.closest("#voci-righe, #colonna-righe");
+  const pendingKey = (id) => `notte:${detail.chiave}:${id}`;
   const rowButton = (row, action, box = $("voci-righe")) => box.querySelector(`[data-chiave="${key(row)}"] [data-azione="${action}"]`);
   // Dove va il focus quando in un elenco non resta una riga a cui darlo.
   const fallback = (box) =>
@@ -79,18 +81,17 @@
   function actions(row, short = false) {
     const of = `${row.voce} delle ${row.ora}`;
     if (row.nota !== null) {
-      if (removing === row.nota) {
-        return [
-          button("Conferma rimozione", "", "conferma", (e) => {
-            // Il secondo clic di un doppio clic su "Rimuovi" non conferma.
-            if (e.detail <= 1) remove(row, boxOf(e));
-          }),
-          button("Annulla", "", "annulla", (e) => ask(null, row, boxOf(e))),
-        ];
+      const waiting = attese.trascorso(pendingKey(row.nota));
+      if (waiting !== null) {
+        return [window.avvenimenti.ripristino(waiting, `Ripristina la nota delle ${row.ora}`, () => {
+          const box = short ? $("colonna-righe") : $("voci-righe");
+          if (attese.ripristina(pendingKey(row.nota))) rowButton(row, "modifica", box)?.focus();
+        })];
       }
       const away = `Rimuovi nota delle ${row.ora}`;
-      const confirm = (e) => e.detail <= 1 && ask(row.nota, row, boxOf(e));
-      const removal = short ? window.avvenimenti.tasto("elimina", "rimuovi", away, confirm) : button("Rimuovi", away, "rimuovi", confirm);
+      // Il secondo clic di un doppio clic non rimuove ciò che prende il posto.
+      const drop = (e) => e.detail <= 1 && remove(row, boxOf(e));
+      const removal = short ? window.avvenimenti.tasto("elimina", "rimuovi", away, drop) : button("Rimuovi", away, "rimuovi", drop);
       const name = `Modifica nota delle ${row.ora}`;
       const change = async (e) => {
         // Il secondo clic di un doppio clic su una riga cade sui pulsanti della voce aperta.
@@ -156,7 +157,6 @@
     const next = key(row);
     if (next === chosen) return;
     chosen = next;
-    removing = null;
     render();
     window.consultazione.drawCharts();
   }
@@ -179,7 +179,7 @@
       ora: row.ora,
       tipo: row.voce,
       scelta: key(row) === chosen,
-      sbarrata: row.categoria === "scartata",
+      sbarrata: row.categoria === "scartata" || (row.nota !== null && attese.trascorso(pendingKey(row.nota)) !== null),
       comandi: actions(row, true),
       scegli: () => {
         choose(row);
@@ -233,7 +233,7 @@
     menu.conta(known ? shown.length : null);
     // Le anomalie che il filtro nasconde vanno in export lo stesso.
     const hidden = viewRows().filter((row) => row.categoria !== "scartata" && !shown.includes(row)).length;
-    menu.altre(hidden, "Un'altra anomalia", "anomalie", "Altre");
+    menu.altre(hidden, true);
     box.replaceChildren(...shown.map(item));
     if (!focused) return;
     const row = box.querySelector(`[data-chiave="${chiave}"]`);
@@ -276,7 +276,7 @@
   function render() {
     message("voci-sommario", summary());
     // Anche in cima alla colonna: la tabella sta sotto i grafici.
-    for (const id of ["voci-errore", "colonna-errore"]) message(id, failed || data?.errore || "");
+    for (const id of ["voci-errore", "colonna-errore"]) message(id, removalError || failed || data?.errore || "");
     message("voci-bloccata", data?.sola_lettura ?? "");
     // Ciò che non si legge non è "nessuna anomalia".
     const some = data?.voci.some((row) => row.categoria === "anomalia");
@@ -319,7 +319,6 @@
       if (target !== detail || order !== asked) return;
       data = found;
       failed = "";
-      removing = null;
       window.consultazione.notesChanged(target, found.annotazioni);
     } catch (error) {
       if (target !== detail || order !== asked) return;
@@ -328,14 +327,6 @@
     render();
     // Le barrette delle anomalie.
     window.consultazione.drawCharts();
-  }
-
-  // La riga chiede conferma; con `null` torna com'era.
-  function ask(id, row, box) {
-    removing = id;
-    failed = "";
-    render();
-    rowButton(row, id === null ? "rimuovi" : "conferma", box)?.focus();
   }
 
   // Oltre la fine dei grafici la colonna sale fuori dalla finestra: si riportano a video la colonna
@@ -347,33 +338,37 @@
     button?.scrollIntoView({ block: "nearest" });
   };
 
-  async function remove(row, box) {
-    if (busy) return;
-    busy = true;
+  // Senza domande: la riga resta barrata 5 secondi, poi la nota va via.
+  function remove(row, box) {
     const target = detail;
-    const list = listOf(box);
-    const at = list.indexOf(row);
-    try {
-      const notes = await invoke("remove_session_annotation", { chiave: target.chiave, id: row.nota });
+    const id = row.nota;
+    failed = removalError = "";
+    // Se la finestrella la sta modificando, si chiude.
+    window.areaAnnotazioni.removed(id);
+    attese.avvia(pendingKey(id), async () => {
+      const notes = await invoke("remove_session_annotation", { chiave: target.chiave, id });
       window.consultazione.notesChanged(target, notes);
-      window.areaAnnotazioni.removed(row.nota);
+      window.areaAnnotazioni.removed(id);
+      if (target === detail) await refresh();
+    }, (error) => {
       if (target !== detail) return;
-      await refresh();
-      // Il focus passa all'annotazione vicina, la successiva se c'è.
-      const near = [...list.slice(at + 1), ...list.slice(0, Math.max(at, 0)).reverse()].find((other) => other.nota !== null);
-      if (near && inSide(box)) follow(near);
-      ((near && rowButton(near, "modifica", box)) ?? fallback(box)).focus();
-    } catch (error) {
-      if (target !== detail) return;
-      failed = String(error);
+      removalError = String(error);
       render();
-      const button = rowButton(row, "conferma", box);
-      button?.focus();
-      revealError(box, button);
-    } finally {
-      busy = false;
-    }
+      revealError(box, rowButton(row, "rimuovi", box));
+    });
+    rowButton(row, "ripristina", box)?.focus();
   }
+
+  // Le righe si rifanno quando un'attesa nasce o finisce; il focus non si perde.
+  attese.ascolta(() => {
+    const box = $("voci-righe");
+    const focused = box.contains(document.activeElement) ? document.activeElement : null;
+    const chiave = focused?.closest("[data-chiave]").dataset.chiave;
+    render();
+    if (!focused) return;
+    const again = box.querySelector(`[data-chiave="${chiave}"] [data-azione="${focused.dataset.azione}"]`);
+    (again ?? fallback(box)).focus();
+  });
 
   async function decide(row, action, box) {
     if (busy) return;
@@ -447,7 +442,7 @@
       filter = "all";
       signal = "tutte";
     }
-    removing = null;
+    removalError = "";
     ++asked;
     $("cons-voci").hidden = !detail;
     render();
@@ -485,7 +480,6 @@
   for (const element of $("voci-filtri").children) {
     element.addEventListener("click", () => {
       filter = element.dataset.filtro;
-      removing = null;
       render();
     });
   }
