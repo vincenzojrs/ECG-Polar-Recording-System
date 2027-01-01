@@ -1,14 +1,15 @@
 "use strict";
 
 // Il navigatore dei grafici, in basso: la notte in piccolo con il riquadro del tratto
-// mostrato. Comune a PolarPAP ed EMGPAP: non sa nulla dell'app che lo ospita e va con
-// navigatore.css. Tempi in millisecondi; una vista è `{start, stop}`, una notte
-// `{origin, end}`.
+// mostrato. Non sa nulla dell'app che lo ospita e va con navigatore.css. Tempi in
+// millisecondi; una vista è `{start, stop}`, una notte `{origin, end}`.
+// Comune a Sleep Guardian, PolarPAP ed EMGPAP. L'originale è in Sleep Guardian,
+// docs/design/comuni: le copie non si modificano.
 (() => {
   const SHORTEST = 10000;
   // Altezze della striscia e delle ore sotto, come in navigatore.css.
   const STRIP = 36;
-  const HOURS = 14;
+  const HOURS = 16;
 
   // Il tratto lungo `length` da `start`: almeno 10 secondi e sempre dentro la notte.
   function fit({ origin, end }, start, length) {
@@ -96,8 +97,8 @@
     const whole = button("Notte intera", "", tools, () => change(fit(state.night, state.night.origin, Infinity)));
     const closer = symbol("piu", "Dimezza il tratto mostrato", tools, () => change(zoom(state.night, state.view, 0.5, state.point)));
     const wider = symbol("meno", "Raddoppia il tratto mostrato", tools, () => change(zoom(state.night, state.view, 2, state.point)));
-    const previous = symbol("sinistra", "Voce precedente", tools, () => step(-1));
-    const next = symbol("destra", "Voce successiva", tools, () => step(1));
+    const previous = symbol("sinistra", "Avvenimento precedente", tools, () => step(-1));
+    const next = symbol("destra", "Avvenimento successivo", tools, () => step(1));
     const track = element("div", "navigatore-striscia", root);
     const canvas = element("canvas", "", track);
     canvas.setAttribute("aria-hidden", "true");
@@ -154,7 +155,7 @@
       }
       if (point !== null) g.fillRect(x(point) - 1, 0, 2, STRIP);
       g.fillStyle = color("--testo-secondario");
-      g.font = `11px ${css.fontFamily}`;
+      g.font = `12px ${css.fontFamily}`;
       g.textBaseline = "middle";
       let free = 0;
       for (const tick of ticks) {

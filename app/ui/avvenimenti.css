@@ -1,24 +1,32 @@
-/* Gli avvenimenti della notte (avvenimenti.js): il menu di destra, la legenda e i box sintetici. Comune a PolarPAP ed EMGPAP: blocco autonomo, con i soli token di tokens.css. */
+/* Gli avvenimenti della notte (avvenimenti.js): il menu di destra e la legenda. Blocco autonomo, con i soli token di tokens.css. Comune a Sleep Guardian, PolarPAP ed EMGPAP. L'originale è in Sleep Guardian, docs/design/comuni: le copie non si modificano. */
 /* La legenda: quattro chip uguali, in cima al menu; sotto i 1000 px in una riga sopra il primo grafico. */
-.avv-legenda { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--spazio-1); width: 100%; margin: 0; font-size: 11px; line-height: 16px; color: var(--testo-secondario); }
+.avv-legenda { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--spazio-1); width: 100%; margin: 0; font-size: 12px; line-height: 16px; color: var(--testo-secondario); }
 .avv-voce { display: flex; flex-wrap: wrap; align-items: center; align-content: center; justify-content: center; column-gap: 3px; min-width: 0; padding: var(--spazio-2) 0; background: var(--superficie-quieta); border-radius: var(--raggio-scheda); white-space: nowrap; }
-.avv-conta { flex-basis: 100%; text-align: center; font-size: 20px; line-height: 26px; color: var(--testo); font-weight: 700; font-variant-numeric: tabular-nums; }
+.avv-conta { flex-basis: 100%; text-align: center; font-size: 20px; line-height: 26px; color: var(--testo); font-weight: 600; font-variant-numeric: tabular-nums; }
 .avv-segno { flex: none; width: 8px; height: 8px; }
 .avv-segno--rilevati { background: var(--accento-pieno); width: 3px; height: 10px; }
 .avv-segno--tuoi { height: 0; width: 0; border-left: 4px solid transparent; border-right: 4px solid transparent; border-top: 7px solid var(--accento); }
 .avv-segno--sospetto { background: repeating-linear-gradient(135deg, var(--bordo-campo) 0 1px, var(--superficie) 1px 3px); }
-.avv-segno--assente { background: var(--dato-passato); }
+.avv-segno--assente { background: var(--dato-passato); box-shadow: inset 1px 0 var(--bordo-campo), inset -1px 0 var(--bordo-campo); }
+/* In riga sta su una linea sola: nome e conteggio affiancati. */
+@media (max-width: 999px) {
+  .avv-legenda--riga .avv-voce { padding: var(--spazio-1) 0; }
+  .avv-legenda--riga .avv-conta { flex-basis: auto; margin-left: var(--spazio-2); font-size: 16px; line-height: 20px; }
+}
 @media (min-width: 1000px) { .avv-legenda--riga { display: none; } }
+/* Testo solo per i lettori di schermo, e ciò che è nascosto lo resta. */
+.solo-lettori { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.avv-menu [hidden] { display: none !important; }
 
-/* Il menu di destra, da 1000 px in su: sotto c'è la tabella. Resta in cima mentre si scorre; l'altezza la decide l'app, ma non finisce mai sotto il navigatore (190 px dal fondo). */
+/* Il menu di destra, da 1000 px in su: sotto c'è la tabella. Resta in cima mentre si scorre; l'altezza la decide l'app, ma non finisce mai sotto il navigatore (--navigatore-ingombro, da navigatore.css). */
 .avv-menu.avv-menu { display: none; }
 @media (min-width: 1000px) {
-  .avv-menu.avv-menu { display: flex; flex-direction: column; align-items: stretch; gap: var(--spazio-4); box-sizing: border-box; min-width: 0; max-height: calc(100vh - var(--spazio-3) - 195px); position: sticky; top: max(var(--spazio-3), calc((100vh - 195px - var(--avv-alto, 100vh)) / 2)); overflow: auto; margin: 0; padding: var(--spazio-3); background: var(--superficie); border: 1px solid var(--bordo-scheda); border-radius: var(--raggio-scheda); box-shadow: var(--ombra-scheda); }
+  .avv-menu.avv-menu { display: flex; flex-direction: column; align-items: stretch; gap: var(--spazio-4); box-sizing: border-box; min-width: 0; max-height: calc(100vh - var(--spazio-3) - var(--navigatore-ingombro, 147px)); position: sticky; top: max(var(--spazio-3), calc((100vh - var(--navigatore-ingombro, 147px) - var(--avv-alto, 100vh)) / 2)); overflow: auto; margin: 0; padding: var(--spazio-3); background: var(--superficie); border: 1px solid var(--bordo-scheda); border-radius: var(--raggio-scheda); box-shadow: var(--ombra-scheda); }
 }
 .avv-riepilogo { display: flex; flex-direction: column; gap: var(--spazio-3); padding-bottom: var(--spazio-4); border-bottom: 1px solid var(--filetto); }
-.avv-menu .avv-intestazione { display: flex; align-items: center; gap: var(--spazio-2); margin: 0; font-size: 11px; line-height: 16px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--testo-secondario); }
+.avv-menu .avv-intestazione { display: flex; align-items: center; gap: var(--spazio-2); margin: 0; font-size: 12px; line-height: 16px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--testo-secondario); }
 .avv-testa { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--spazio-2); }
-.avv-menu .avv-titolo { margin: 0; font-size: 17px; line-height: 24px; font-weight: 700; color: var(--testo); }
+.avv-menu .avv-titolo { margin: 0; font-size: 17px; line-height: 24px; font-weight: 600; color: var(--testo); }
 .avv-quante { font-size: 13px; color: var(--testo-secondario); font-variant-numeric: tabular-nums; }
 .avv-filtri { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); padding: 3px; border: 1px solid var(--filetto); border-radius: var(--raggio-pillola); background: var(--superficie-quieta); }
 .avv-menu .avv-filtri button { min-width: 0; min-height: var(--spazio-8); padding: 0; border: 0; border-radius: var(--raggio-pillola); background: none; color: var(--testo); font: inherit; font-size: 12px; font-weight: 500; cursor: pointer; }
@@ -27,16 +35,17 @@
 .avv-menu .avv-righe { flex: 1 1 0; min-height: calc(2 * var(--spazio-9)); overflow-y: auto; margin: 0; padding: var(--spazio-1); list-style: none; }
 .avv-riga { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--spazio-1); }
 .avv-riga + .avv-riga { margin-top: var(--spazio-1); }
-.avv-menu .voce-riga { flex: 1 1 150px; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--spazio-2); min-width: 0; min-height: 40px; padding: 0 var(--spazio-1); border: 0; border-radius: var(--raggio-scheda); background: none; color: var(--testo); font: inherit; font-size: 13px; font-variant-numeric: tabular-nums; text-align: center; cursor: pointer; }
+.avv-menu .voce-riga { flex: 1 1 150px; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--spazio-2); min-width: 0; min-height: 40px; padding: 0 var(--spazio-1); border: 0; border-radius: var(--raggio-scheda); background: none; color: var(--testo); font: inherit; font-size: 13px; font-variant-numeric: tabular-nums; text-align: left; cursor: pointer; }
+.avv-testo { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .avv-menu .voce-riga:hover { background: var(--superficie-quieta); }
 .avv-menu .voce-riga[aria-current="true"] { background: var(--accento-tenue); color: var(--accento-forte); font-weight: 600; }
 .avv-menu .avv-riga--eliminata .voce-riga { text-decoration: line-through; color: var(--testo-secondario); }
-/* La stessa larghezza con uno, due o nessun pulsante: ore e tipi restano incolonnati. */
-.avv-comandi { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--spazio-1); min-width: 52px; margin-left: auto; }
-.avv-menu .avv-comandi button { min-height: 24px; padding: 0 var(--spazio-2); border: 1px solid var(--bordo-comando); border-radius: var(--raggio-pillola); background: var(--superficie); color: var(--testo); font: inherit; font-size: 12px; cursor: pointer; }
-.avv-menu .avv-comandi button.avv-tasto { display: grid; place-items: center; box-sizing: border-box; flex: none; width: 24px; min-width: 24px; height: 24px; padding: 0; border-radius: 50%; }
-.avv-menu .avv-comandi button:hover { background: var(--superficie-quieta); }
-.avv-menu .avv-comandi button[aria-pressed="true"] { background: var(--accento-tenue); border-color: var(--accento-contorno); color: var(--accento-forte); }
+/* La stessa larghezza con uno, due o nessun pulsante: ore e testi restano incolonnati. */
+.avv-comandi { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--spazio-1); min-width: calc(2 * var(--comando-compatto) + var(--spazio-1)); margin-left: auto; }
+:is(.avv-menu, .avv-tr) .avv-comandi button { min-height: var(--comando-compatto); padding: 0 var(--spazio-2); border: 1px solid var(--bordo-comando); border-radius: var(--raggio-pillola); background: var(--superficie); color: var(--testo); font: inherit; font-size: 12px; cursor: pointer; }
+:is(.avv-menu, .avv-tr) .avv-comandi button.avv-tasto { display: grid; place-items: center; box-sizing: border-box; flex: none; width: var(--comando-compatto); min-width: var(--comando-compatto); height: var(--comando-compatto); padding: 0; border-radius: 50%; }
+:is(.avv-menu, .avv-tr) .avv-comandi button:hover { background: var(--superficie-quieta); }
+:is(.avv-menu, .avv-tr) .avv-comandi button[aria-pressed="true"] { background: var(--accento-tenue); border-color: var(--accento-contorno); color: var(--accento-forte); }
 .avv-icona { display: block; flex: none; width: 10px; height: 10px; background: currentColor; }
 .avv-icona--elimina { clip-path: polygon(1px 0, 5px 4px, 9px 0, 10px 1px, 6px 5px, 10px 9px, 9px 10px, 5px 6px, 1px 10px, 0 9px, 4px 5px, 0 1px); }
 .avv-icona--modifica { clip-path: path("M0 10 0 7.5 5.8 1.7 8.3 4.2 2.5 10ZM6.5 1 7.5 0 10 2.5 9 3.5Z"); }
@@ -44,10 +53,33 @@
 .avv-icona--elenco { clip-path: path("M0 1H2V3H0ZM3.5 1H10V3H3.5ZM0 4H2V6H0ZM3.5 4H10V6H3.5ZM0 7H2V9H0ZM3.5 7H10V9H3.5Z"); }
 
 /* La riga in attesa di essere rimossa: barrata, con "Ripristina" e il tempo che scorre. */
-.avv-ripristina, .avv-menu .avv-comandi button.avv-ripristina { position: relative; overflow: hidden; min-height: 28px; padding: 0 var(--spazio-3); border: 1px solid var(--accento-contorno); border-radius: var(--raggio-pillola); background: var(--superficie); color: var(--accento-forte); font: inherit; font-size: 12px; cursor: pointer; }
+.avv-ripristina, :is(.avv-menu, .avv-tr) .avv-comandi button.avv-ripristina { position: relative; overflow: hidden; min-height: var(--comando-compatto); padding: 0 var(--spazio-3); border: 1px solid var(--accento-contorno); border-radius: var(--raggio-pillola); background: var(--superficie); color: var(--accento-forte); font: inherit; font-size: 12px; cursor: pointer; }
 .avv-ripristina::after { content: ""; position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; background: var(--accento); transform-origin: left; animation: avv-scorre 5s linear var(--trascorso, 0ms) forwards; }
 @keyframes avv-scorre { to { transform: scaleX(0); } }
 tr:has(.avv-ripristina) > :not(:last-child) { text-decoration: line-through; color: var(--testo-secondario); }
+
+/* La tabella degli avvenimenti: le stesse parole della colonna, un testo solo (13 px, peso 400). La riga intera si clicca. */
+.avv-tabella-filtri { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spazio-2); }
+.avv-tabella-filtri .ap-selettore { flex-wrap: wrap; }
+.avv-tabella-filtri .ap-selettore button { font-size: 13px; font-weight: 500; }
+.avv-tabella-filtri select { min-height: var(--spazio-8); padding-left: var(--spazio-3); border: 1px solid var(--bordo-campo); border-radius: var(--raggio-scheda); background-color: var(--superficie); color: var(--testo); font: inherit; font-size: 13px; }
+.ap-tabella tbody tr.avv-tr > td { padding: var(--spazio-2) var(--spazio-4) var(--spazio-2) 0; vertical-align: middle; }
+.ap-tabella tbody tr:last-child.avv-tr > td { border-bottom: 0; }
+.ap-tabella th:first-child.avv-inizio, .ap-tabella tbody tr.avv-tr > td:first-child { padding-left: var(--spazio-2); white-space: nowrap; }
+.avv-tr > td:nth-child(2), .avv-tr > td:nth-child(3) { white-space: nowrap; }
+.avv-tr > td:last-child { text-align: right; }
+.avv-tr > td:nth-child(4) { width: 100%; white-space: pre-line; overflow-wrap: anywhere; }
+.avv-tr { cursor: pointer; }
+.avv-tr:hover { background: var(--superficie-quieta); }
+.avv-tr:has(.voce-riga[aria-current="true"]) { background: var(--accento-tenue); }
+.avv-tr .voce-riga { min-height: var(--comando-compatto); padding: 0; border: 0; border-radius: 0; background: none; color: inherit; font: inherit; text-decoration: inherit; cursor: pointer; }
+.avv-tr .avv-comandi { flex-wrap: nowrap; }
+.avv-tr > .avv-vuota { color: var(--testo-secondario); }
+.avv-tr--eliminata > :not(:last-child) { text-decoration: line-through; color: var(--testo-secondario); }
+.avv-come { font-size: 12px; line-height: 18px; color: var(--testo-secondario); }
+.avv-come summary { min-height: var(--comando-compatto); line-height: var(--comando-compatto); cursor: pointer; }
+.avv-come p { margin: var(--spazio-1) 0 0; }
+.avv-come ul { margin: var(--spazio-1) 0 0; padding-left: var(--spazio-5); }
 
 /* Le icone dei pulsanti con un solo simbolo, disegnate: al centro per costruzione. */
 .avv-icona--piu { clip-path: polygon(4px 0, 6px 0, 6px 4px, 10px 4px, 10px 6px, 6px 6px, 6px 10px, 4px 10px, 4px 6px, 0 6px, 0 4px, 4px 4px); }
@@ -55,11 +87,3 @@ tr:has(.avv-ripristina) > :not(:last-child) { text-decoration: line-through; col
 .avv-icona--sinistra { clip-path: polygon(6.75px 0, 8.25px 1.5px, 4.75px 5px, 8.25px 8.5px, 6.75px 10px, 1.75px 5px); }
 .avv-icona--destra { clip-path: polygon(3.25px 0, 8.25px 5px, 3.25px 10px, 1.75px 8.5px, 5.25px 5px, 1.75px 1.5px); }
 .avv-icona--spunta { clip-path: polygon(0 4.75px, 1.5px 3.25px, 4px 5.75px, 8.5px 1.25px, 10px 2.75px, 4px 8.75px); }
-
-/* I box sintetici: valore grande e dettaglio sulla stessa riga. */
-.box-sintetici { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--spazio-4); width: 100%; }
-.box-sintetici > .box { box-sizing: border-box; min-width: 0; margin: 0; padding: var(--spazio-4) var(--spazio-5); background: var(--superficie); border: 1px solid var(--bordo-scheda); border-radius: var(--raggio-scheda); box-shadow: var(--ombra-scheda); }
-.box-sintetici dt { margin: 0; font-size: 13px; line-height: 20px; font-weight: 400; color: var(--testo-secondario); }
-/* Se il dettaglio non ci sta, scende intero sotto il valore. */
-.box-sintetici dd { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--spazio-2); margin: 0; font-size: 22px; line-height: 28px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.box-sintetici small, .box-sintetici dd .soft, .box-sintetici dd.soft { font-size: 13px; font-weight: 400; color: var(--testo-secondario); }

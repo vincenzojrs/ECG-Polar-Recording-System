@@ -1,0 +1,196 @@
+/* Grigi e azzurro: componenti in solo CSS. Usa le variabili di tokens.css. */
+
+.ap{font:400 14px/1.45 "Plus Jakarta Sans",Arial,sans-serif;color:var(--testo);background:var(--fondo)}
+.ap *,.ap{box-sizing:border-box}
+.ap :focus-visible{outline:2px solid var(--accento-forte);outline-offset:2px}
+.ap-pagina{max-width:var(--larghezza-pagina);margin:0 auto;padding:var(--spazio-8) var(--spazio-5) var(--spazio-9);display:flex;flex-direction:column;gap:var(--spazio-7)}
+.ap-titolo{margin:0;font-size:26px;line-height:34px;font-weight:600;letter-spacing:-.02em}
+.ap-sezione{margin:0;font-size:18px;line-height:24px;font-weight:600}
+.ap-nota{margin:0;font-size:12px;line-height:18px;color:var(--testo-secondario)}
+.ap-testata{background:var(--fondo);border-bottom:1px solid var(--filetto)}
+.ap-testata>div{max-width:var(--larghezza-pagina);margin:0 auto;padding:var(--spazio-3) var(--spazio-5);display:flex;flex-wrap:wrap;align-items:center;gap:var(--spazio-2) var(--spazio-7)}
+.ap-nome{font-size:16px;line-height:20px;font-weight:600}
+.ap-voci{display:flex;flex-wrap:wrap;gap:var(--spazio-1);flex:1 1 240px}
+.ap-voce{display:inline-flex;align-items:center;min-height:var(--spazio-8);padding:0 var(--spazio-3);font-size:13px;text-decoration:none;color:var(--testo-secondario)}
+.ap-voce:hover{color:var(--accento)}
+.ap-voce[aria-current]{color:var(--testo);font-weight:600;box-shadow:inset 0 -2px 0 var(--accento)}
+.ap-comandi{display:flex;flex-wrap:wrap;align-items:center;gap:var(--spazio-2)}
+.ap-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:var(--spazio-8);padding:0 var(--spazio-4);border:1px solid var(--bordo-comando);border-radius:var(--raggio-pillola);background:var(--superficie);color:var(--testo);font:inherit;text-decoration:none;cursor:pointer}
+.ap-btn:hover{background:var(--superficie-quieta)}
+.ap-btn svg{flex:none}
+.ap-btn--principale{min-height:calc(var(--spazio-8) + 4px);padding:0 16px;border-color:var(--accento-pieno);background:var(--accento-pieno);color:var(--su-pieno);font-weight:500;box-shadow:var(--ombra-azione)}
+.ap-btn--principale:hover{background:var(--accento-pieno);filter:brightness(.92)}
+.ap-btn--contesto{background:var(--accento-tenue);color:var(--accento-forte)}
+.ap-btn--contesto:hover{background:var(--accento-contorno);color:var(--testo)}
+.ap-btn--elimina{border-color:var(--errore-pieno);background:var(--errore-pieno);color:var(--su-pieno);font-weight:600}
+.ap-btn--elimina:hover{background:var(--errore-pieno);filter:brightness(.92)}
+.ap-btn--icona{width:var(--spazio-8);padding:0}
+.ap-btn:disabled{background:var(--filetto);color:var(--testo);box-shadow:none;border-color:var(--filetto);cursor:default}
+.ap-selettore{display:inline-flex;flex-wrap:wrap;padding:3px;border:1px solid var(--filetto);border-radius:var(--raggio-pillola);background:var(--superficie-quieta)}
+.ap-selettore button{min-height:var(--spazio-8);padding:0 var(--spazio-4);border:0;border-radius:var(--raggio-pillola);background:none;color:var(--testo);font:inherit;font-weight:500;cursor:pointer}
+.ap-selettore button[aria-pressed=true]{background:var(--accento-tenue);color:var(--accento-forte);box-shadow:inset 0 0 0 1px var(--accento-contorno)}
+.ap-scheda{background:var(--superficie);border:1px solid var(--bordo-scheda);border-radius:var(--raggio-scheda);box-shadow:var(--ombra-scheda);padding:var(--spazio-6)}
+.ap-metrica{padding:14px var(--spazio-5);display:flex;flex-direction:column;gap:2px}
+.ap-metrica>span:first-child{font-size:13px;color:var(--testo-secondario)}
+.ap-valore{font-size:26px;line-height:34px;font-weight:600;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.ap-valore small{font-size:12px;line-height:1;font-weight:400;letter-spacing:0;color:var(--testo-secondario)}
+.ap-campo{display:block;font-size:12px;color:var(--testo-secondario)}
+.ap-campo input,.ap-campo select,.ap-campo textarea{display:block;width:100%;min-height:var(--spazio-8);margin-top:var(--spazio-1);padding:0 var(--spazio-3);border:1px solid var(--bordo-campo);border-radius:var(--raggio-scheda);background:var(--superficie);color:var(--testo);font:inherit;font-size:14px}
+.ap-campo textarea{padding:7px var(--spazio-3)}
+.ap-casella{display:flex;align-items:center;gap:var(--spazio-3);min-height:var(--spazio-8);font-size:13px}
+.ap-casella input{width:18px;height:18px;margin:0;flex:none;accent-color:var(--accento)}
+.ap-tabella{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+.ap-tabella th,.ap-tabella td{padding:var(--spazio-3) var(--spazio-4) var(--spazio-3) 0;text-align:left;font-weight:400;border-bottom:1px solid var(--filetto)}
+.ap-tabella thead th{padding-top:0;padding-bottom:var(--spazio-2);font-size:12px;color:var(--testo-secondario);border-color:var(--bordo-comando)}
+.ap-tabella tbody tr:last-child>*{border-bottom:0;padding-bottom:0}
+.ap-menu{width:min(320px,84vw);padding:4px 0;background:var(--superficie);border:1px solid var(--filetto);border-radius:var(--raggio-scheda);box-shadow:var(--ombra-finestra)}
+.ap-menu a,.ap-menu button{display:block;width:100%;min-height:var(--spazio-8);padding:7px var(--spazio-4);border:0;background:none;text-align:left;text-decoration:none;color:var(--testo);font:inherit;font-size:13px;line-height:1.3;cursor:pointer}
+.ap-menu a:hover,.ap-menu button:hover{background:var(--superficie-quieta)}
+.ap-menu small{display:block;font-size:12px;color:var(--testo-secondario)}
+.ap-avviso{padding:var(--spazio-3) 10px;border:1px solid var(--avviso-bordo);border-radius:var(--raggio-scheda);background:var(--avviso-fondo);font-size:13px}
+.ap-badge{display:inline-block;padding:1px 8px;border:1px solid var(--avviso-bordo);border-radius:var(--raggio-pillola);background:var(--avviso-fondo);font-size:12px}
+.ap-grafico text{font:400 12px "Plus Jakarta Sans",Arial,sans-serif;fill:var(--testo-secondario);font-variant-numeric:tabular-nums}
+.ap-errore{display:flex;gap:7px;padding:var(--spazio-3) 10px;border:1px solid var(--errore-bordo);border-radius:var(--raggio-scheda);background:var(--errore-fondo);font-size:13px}
+.ap-errore svg,.ap-errore-icona{flex:none;color:var(--errore)}
+.ap-velo{position:fixed;inset:0;z-index:40;display:flex;align-items:flex-start;justify-content:center;padding:min(200px,20vh) var(--spazio-4) var(--spazio-4);overflow:auto;background:var(--velo)}
+.ap-conferma{width:min(480px,100%);padding:18px var(--spazio-6);display:flex;flex-direction:column;gap:10px;background:var(--superficie);border:1px solid var(--filetto);border-radius:var(--raggio-scheda);box-shadow:var(--ombra-finestra)}
+.ap-conferma p{margin:0;line-height:20px;color:var(--testo-secondario)}
+.ap-conferma .ap-comandi{justify-content:flex-end;gap:7px;padding-top:var(--spazio-2)}
+.ap-barra{height:8px;border-radius:var(--raggio-pillola);background:var(--accento-tenue);overflow:hidden}
+.ap-barra>div{height:100%;border-radius:var(--raggio-pillola);background:var(--accento)}
+.ap-riga{display:flex;justify-content:space-between;gap:var(--spazio-4);font-variant-numeric:tabular-nums}
+.ap-scheletro{border-radius:var(--raggio-scheda);background:var(--scheletro);animation:ap-respira 1.8s ease-in-out infinite}
+@keyframes ap-respira{50%{opacity:.55}}
+@media (prefers-reduced-motion:reduce){.ap-scheletro{animation:none}}
+@media (max-width:640px){
+.ap-pagina{padding:14px var(--spazio-4) 28px;gap:14px}
+.ap-titolo{font-size:22px;line-height:28px}
+.ap-testata>div{padding:var(--spazio-2) var(--spazio-4) 0;gap:var(--spazio-1) var(--spazio-4);justify-content:space-between}
+.ap-voci{order:3;flex:1 0 100%;gap:0}
+.ap-voce{flex:1;justify-content:center;padding:0 var(--spazio-1)}
+.ap-comandi .ap-voce{flex:none}
+.ap-scheda{padding:var(--spazio-4)}
+.ap-metrica{padding:10px var(--spazio-4)}
+.ap-valore{font-size:22px;line-height:28px}
+.ap-selettore{display:flex;flex-wrap:nowrap}
+.ap-selettore button{flex:1 1 auto;padding:0 var(--spazio-2);font-size:12px;white-space:nowrap}
+.ap-velo{align-items:flex-end;padding:0}
+.ap-conferma{width:100%;max-height:100%;overflow:auto;padding:16px 14px var(--spazio-6);border-radius:var(--raggio-scheda) var(--raggio-scheda) 0 0}
+}
+
+/* Componenti comuni alle app da computer: menu a sinistra, testata della notte, riquadri, finestre. */
+.ap-btn--compatto{min-height:var(--comando-compatto);padding:0 var(--spazio-3);font-size:12px}
+.ap-btn--compatto.ap-btn--icona{width:var(--comando-compatto);height:var(--comando-compatto);padding:0}
+/* Nelle app da computer l'azione principale è alta quanto gli altri pulsanti. */
+:is(.ap-telaio,.ap-finestra) .ap-btn--principale{min-height:var(--spazio-8)}
+.ap-campo ::placeholder{color:var(--testo-secondario);opacity:1}
+.ap-telaio{display:grid;grid-template-columns:200px minmax(0,1fr);min-height:100vh}
+.ap-fianco{position:sticky;top:0;align-self:start;height:100vh;overflow-y:auto;display:flex;flex-direction:column;gap:var(--spazio-6);padding:var(--spazio-5) var(--spazio-4);background:var(--superficie);border-right:1px solid var(--filetto)}
+.ap-fianco>*{flex:none}
+.ap-fianco .ap-nome{margin:0;padding:0 var(--spazio-4)}
+.ap-aree{display:flex;flex-direction:column;gap:var(--spazio-1)}
+.ap-aree :is(a,button){display:flex;align-items:center;min-height:var(--spazio-8);padding:0 var(--spazio-4);border:0;border-radius:var(--raggio-pillola);background:none;color:var(--testo-secondario);font:inherit;font-size:13px;text-align:left;text-decoration:none;cursor:pointer}
+.ap-aree :is(a,button):hover{background:var(--superficie-quieta)}
+.ap-aree :is(a,button)[aria-current]{background:var(--accento-tenue);color:var(--accento-forte);font-weight:600;box-shadow:inset 0 0 0 1px var(--accento-contorno)}
+.ap-fianco-sessione{display:flex;flex-direction:column;gap:var(--spazio-1);padding:var(--spazio-3) calc(var(--spazio-4) - 1px);font-size:13px;overflow-wrap:anywhere}
+.ap-fianco-sessione :is(h2,p){margin:0;font-size:13px}
+.ap-fianco-sessione h2{font-weight:600}
+.ap-fianco-sessione .ap-btn{width:100%;margin-top:var(--spazio-2)}
+.ap-piede{margin-top:auto;display:flex;flex-direction:column;gap:var(--spazio-2);padding:0 var(--spazio-4)}
+.ap-notte{display:flex;flex-direction:column;gap:var(--spazio-3);padding:var(--spazio-4) var(--spazio-5)}
+.ap-notte-riga{display:flex;flex-wrap:wrap;align-items:center;gap:var(--spazio-3) var(--spazio-4)}
+.ap-notte-riga .ap-titolo{flex:1 1 240px;min-width:0;overflow-wrap:anywhere}
+.ap-notte-riga .ap-comandi{margin-left:auto}
+.ap-dati{display:flex;flex-wrap:wrap;gap:var(--spazio-3) var(--spazio-7);margin:0;font-size:13px}
+.ap-dati>div{min-width:0}
+.ap-dati dt{color:var(--testo-secondario)}
+.ap-dati dd{margin:0;overflow-wrap:anywhere}
+/* Dettagli: l'app apre e chiude il <details> secondo matchMedia("(min-width:1000px)"). Da 1000 px il titolo sparisce e restano i dati. */
+.ap-dettagli>summary{min-height:var(--spazio-8);align-content:center;font-size:13px;font-weight:500;cursor:pointer}
+@media (min-width:1000px){.ap-dettagli>summary{display:none}}
+/* Sotto i 1000 px il titolo ha la sua riga con "Elenco"; comandi e "Dettagli" stanno insieme in quella dopo. */
+@media (max-width:999px){.ap-notte{flex-direction:row;flex-wrap:wrap;align-items:center}.ap-notte>*{flex:1 0 100%}.ap-notte-riga{display:contents}.ap-notte-riga>.ap-btn{flex:none}.ap-notte-riga>.ap-titolo{flex:1 1 calc(100% - 140px)}.ap-notte-riga>.ap-comandi{flex:none;max-width:100%;margin:0}.ap-notte>.ap-dettagli{flex:0 0 auto;margin-left:auto}.ap-notte>.ap-dettagli[open]{flex:1 0 100%}}
+.ap-sintesi{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--spazio-4);margin:0}
+.ap-sintesi>div{min-width:0;padding:var(--spazio-3) var(--spazio-5);background:var(--superficie);border:1px solid var(--bordo-scheda);border-radius:var(--raggio-scheda);box-shadow:var(--ombra-scheda)}
+.ap-sintesi dt{font-size:13px;line-height:20px;color:var(--testo-secondario)}
+.ap-sintesi dd{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:var(--spazio-2);margin:0;font-size:22px;line-height:28px;font-weight:600;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.ap-sintesi small{font-size:13px;font-weight:400;color:var(--testo-secondario)}
+.ap-richiudibile{padding:var(--spazio-2) var(--spazio-5)}
+.ap-richiudibile>summary{display:flex;align-items:center;gap:var(--spazio-3);min-height:var(--spazio-8);list-style:none;cursor:pointer}
+.ap-richiudibile>summary::-webkit-details-marker{display:none}
+.ap-richiudibile>summary .ap-sezione{font-size:16px;line-height:20px}
+.ap-riassunto{min-width:0;margin-left:auto;text-align:right;font-size:13px;color:var(--testo-secondario);font-variant-numeric:tabular-nums}
+.ap-freccia{flex:none;color:var(--testo-secondario)}
+.ap-richiudibile[open]>summary .ap-freccia{transform:rotate(180deg)}
+.ap-richiudibile>div{display:flex;flex-direction:column;gap:var(--spazio-3);padding:var(--spazio-3) 0}
+.ap-richiudibile>div>p{margin:0}
+.ap-shift{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--spazio-2);min-width:0;margin:0;padding:0;border:0}
+.ap-shift :disabled{background-color:var(--filetto);border-color:var(--filetto)}
+/* Nelle app da computer la freccia è disegnata: il select di sistema in WebKit è più basso dei campi accanto. */
+:is(.ap-telaio,.ap-finestra,.ap-shift,.avv-tabella-filtri) select{-webkit-appearance:none;appearance:none;padding-right:var(--spazio-8);background-image:linear-gradient(45deg,transparent 50%,var(--testo-secondario) 50%),linear-gradient(135deg,var(--testo-secondario) 50%,transparent 50%);background-position:right 16px center,right 11px center;background-size:5px 5px;background-repeat:no-repeat}
+:is(.ap-telaio,.ap-finestra,.ap-shift,.avv-tabella-filtri) select:disabled{background-color:var(--filetto);border-color:var(--filetto);cursor:default}
+/* I comandi stanno sempre accanto al nome. Se l'ampiezza non ci sta va sotto, e la casella resta in alto a destra. */
+.ap-media{display:flex;align-items:flex-start;gap:var(--spazio-2) var(--spazio-4)}
+/* Nome e legenda insieme sono alti quanto i comandi: accendendo la media il grafico non scende. */
+.ap-media-nome{display:flex;flex:0 1 auto;flex-direction:column;justify-content:center;min-width:0;min-height:var(--spazio-8)}
+.ap-media .ap-sezione{font-size:16px;line-height:20px;overflow-wrap:anywhere}
+.ap-media-comandi{display:flex;flex:1 1 0;flex-wrap:wrap-reverse;align-items:center;justify-content:flex-end;gap:var(--spazio-2) var(--spazio-4);font-size:13px}
+.ap-media-ampiezza{display:inline-flex;flex:1 1 0;align-items:center;justify-content:flex-end;gap:var(--spazio-2)}
+.ap-media-ampiezza input{flex:0 1 120px;width:0;min-width:60px;min-height:var(--spazio-8);margin:0;accent-color:var(--accento);cursor:pointer}
+.ap-media-ampiezza output{min-width:4ch;white-space:nowrap;font-variant-numeric:tabular-nums}
+.ap-media-legenda{display:flex;flex-wrap:wrap;gap:0 var(--spazio-4);line-height:16px}
+.ap-media-legenda>span{display:flex;align-items:center;gap:var(--spazio-2)}
+.ap-tratto{width:16px;border-top:1px solid var(--accento-medio)}
+.ap-tratto--media{border-top:3px solid var(--accento)}
+/* A media spenta ampiezza e legenda non occupano posto. */
+.ap-media:not(:has(input[type=checkbox]:checked)) :is(.ap-media-ampiezza,.ap-media-legenda){display:none}
+.ap-finestra{width:min(560px,calc(100vw - 32px));max-height:calc(100vh - 32px);overflow-y:auto;padding:18px var(--spazio-6);background:var(--superficie);color:var(--testo);border:1px solid var(--filetto);border-radius:var(--raggio-scheda);box-shadow:var(--ombra-finestra)}
+.ap-finestra[open]{display:flex;flex-direction:column;gap:var(--spazio-3)}
+.ap-finestra>*{flex:none}
+.ap-finestra::backdrop{background:var(--velo)}
+.ap-finestra :is(h2,p,dl,dd){margin:0}
+.ap-finestra h2{font-size:18px;line-height:24px;font-weight:600}
+.ap-finestra dt{font-size:12px;color:var(--testo-secondario)}
+.ap-finestra dd{overflow-wrap:anywhere}
+.ap-finestra-azioni{position:sticky;bottom:-18px;justify-content:flex-end;margin-bottom:-18px;padding:var(--spazio-2) 0 18px;background:var(--superficie)}
+.ap-scelta{display:grid;grid-template-columns:18px minmax(0,1fr);gap:var(--spazio-3);align-items:start;padding:var(--spazio-3) 0;border-bottom:1px solid var(--filetto);cursor:pointer}
+:not(.ap-scelta)+.ap-scelta{border-top:1px solid var(--filetto)}
+.ap-scelta input{width:18px;height:18px;margin:1px 0 0;accent-color:var(--accento)}
+.ap-scelta strong{display:block;font-size:14px;font-weight:600}
+.ap-scelta .ap-nota{display:block}
+.ap-scelta:has(:disabled){cursor:default}
+.ap-destinazione{display:flex;align-items:flex-end;justify-content:space-between;gap:var(--spazio-4)}
+.ap-destinazione>dl{display:flex;flex-direction:column;gap:var(--spazio-3);min-width:0}
+.ap-destinazione dd{font-size:14px;font-weight:400;font-variant-numeric:tabular-nums}
+.ap-destinazione ul{margin:0;padding-left:var(--spazio-5)}
+/* Il titolo riceve il focus solo per i lettori di schermo. */
+.ap-finestra h2[tabindex="-1"]:focus{outline:none}
+.ap-finestra [hidden],.ap-avanzamento[hidden]{display:none}
+/* La piccola tabella degli orari sotto i campi dello Shift. */
+.ap-shift-orari{max-width:420px}
+.ap-avanzamento{display:flex;align-items:center;gap:var(--spazio-3)}
+.ap-avanzamento .ap-barra{flex:1}
+.ap-avanzamento output{min-width:5ch;text-align:right;font-variant-numeric:tabular-nums}
+/* Un errore con "hidden" resta nascosto. */
+.ap-errore[hidden]{display:none}
+/* La sessione aperta: contenuto in colonna, grafici con la colonna degli avvenimenti, spazio in fondo per il navigatore. */
+.ap-principale{display:flex;flex-direction:column;gap:var(--spazio-4);min-width:0;width:100%;max-width:var(--larghezza-pagina);margin:0 auto;padding:var(--spazio-4) var(--spazio-5) var(--spazio-9)}
+.ap-principale>*{margin:0}
+.ap-grafici{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--spazio-4)}
+.ap-fogli{display:flex;flex-direction:column;gap:var(--spazio-4);min-width:0}
+.ap-fogli>.ap-scheda{padding:var(--spazio-4)}
+.ap-colonna{display:none}
+/* La colonna non decide l'altezza della riga: la decidono i grafici. */
+@media (min-width:1000px){.ap-grafici{grid-template-columns:minmax(0,1fr) 320px}.ap-colonna{display:block;contain:size;min-width:0}.ap-colonna>.avv-menu{height:100%}}
+@media (max-width:999px){.ap-principale{gap:var(--spazio-2);padding-top:var(--spazio-2)}.ap-fogli{gap:var(--spazio-2)}.ap-fogli>.ap-scheda{padding:var(--spazio-3) var(--spazio-4)}}
+.ap-tela{position:relative}
+.ap-tela canvas{display:block;width:100%;cursor:crosshair;touch-action:none;user-select:none;-webkit-user-select:none}
+.ap-scorre{overflow-x:auto;padding:var(--spazio-1)}
+.ap-scorre .ap-comandi{flex-wrap:nowrap;justify-content:flex-end}
+.ap-richiudibile>div>.ap-selettore{align-self:flex-start}
+@media (max-width:640px){
+.ap-telaio{display:block}
+.ap-fianco{position:static;height:auto;border-right:0;border-bottom:1px solid var(--filetto)}
+.ap-sintesi{grid-template-columns:minmax(0,1fr)}
+.ap-shift{grid-template-columns:repeat(2,minmax(0,1fr))}
+}

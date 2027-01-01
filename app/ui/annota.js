@@ -1,8 +1,10 @@
 "use strict";
 
-// La finestrella dell'annotazione, accanto al cursore dei grafici. Comune a PolarPAP ed
-// EMGPAP: non sa nulla dell'app che la ospita e va con annota.css. Che cosa si salva,
-// e quando si può lasciare una bozza, lo decide chi la usa.
+// La finestrella dell'annotazione, accanto al cursore dei grafici. Non sa nulla dell'app
+// che la ospita e va con annota.css. Che cosa si salva, e quando si può lasciare una
+// bozza, lo decide chi la usa.
+// Comune a Sleep Guardian, PolarPAP ed EMGPAP. L'originale è in Sleep Guardian,
+// docs/design/comuni: le copie non si modificano.
 (() => {
   const GAP = 12;
   const EDGE = 8;
@@ -39,6 +41,7 @@
   // La finestrella, dentro `root`. `options`:
   // - `choices`: le scelte rapide, su una riga. `{label, tipo}` sceglie il tipo, che resta
   //   evidenziato; senza `tipo` la parola va nel testo;
+  // - `etichettaScelte`: il testo sopra le scelte ("Tipo", "Testo rapido");
   // - `placeholder`: il suggerimento della nota;
   // - `submit(values)`: "Salva" o Invio;
   // - `cancel(byKey)`: "Annulla" (`false`) o Esc (`true`);
@@ -97,9 +100,13 @@
     let pristine = "";
     let locked = false;
     let at = null; // dove sta, `{x, y}`
+    const heading = options.etichettaScelte ? element("p", "annota-etichetta", form, options.etichettaScelte) : null;
     const group = element("div", "annota-scelte", form);
     group.setAttribute("role", "group");
-    group.setAttribute("aria-label", "Scelte rapide");
+    if (heading) {
+      heading.id = `${title.id}-scelte`;
+      group.setAttribute("aria-labelledby", heading.id);
+    } else group.setAttribute("aria-label", "Scelte rapide");
     const choices = (options.choices ?? []).map((choice) => {
       const el = button(choice.label, group);
       // Il cursore di scrittura resta nella nota.

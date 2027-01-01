@@ -159,6 +159,7 @@ function documento() {
       queueMicrotask(() => this.emetti("close"));
     }
     requestSubmit() { this.emetti("submit"); }
+    setPointerCapture() {}
     getClientRects() { return this.isConnected && this.visibile ? [{}] : []; }
     getBoundingClientRect() { return { top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0 }; }
     scrollIntoView() {}
@@ -183,7 +184,9 @@ function documento() {
   }
 
   const body = radice.querySelector("body");
+  const ascolti = {};
   return {
+    ascolti,
     body,
     documentElement: Object.assign(radice, { clientWidth: 1200 }),
     get activeElement() {
@@ -194,14 +197,15 @@ function documento() {
     getElementById: (id) => radice.tutti().find((n) => n.id === id) ?? null,
     querySelector: (s) => radice.querySelector(s),
     querySelectorAll: (s) => radice.querySelectorAll(s),
-    addEventListener() {},
+    addEventListener(tipo, fai) { (ascolti[tipo] ??= []).push(fai); },
   };
 }
 
 // Lascia finire le promesse in corso.
 const respiro = () => new Promise((ok) => setImmediate(ok));
 
-async function pagina(motore) {
+// `largo` risponde a matchMedia: la finestra è da 1000 px in su.
+async function pagina(motore, { largo = true } = {}) {
   const document = documento();
   let adesso = 0;
   let numero = 0;
@@ -219,7 +223,7 @@ async function pagina(motore) {
     queueMicrotask,
     ResizeObserver: class { observe() {} },
     IntersectionObserver: class { observe() {} },
-    matchMedia: () => ({ addEventListener() {} }),
+    matchMedia: (query) => ({ matches: largo && query.includes("min-width"), addEventListener() {} }),
     getComputedStyle: () => ({ getPropertyValue: () => "" }),
     Option: function (testo, valore) {
       return Object.assign(document.createElement("option"), { textContent: testo, valore });
@@ -260,7 +264,23 @@ async function pagina(motore) {
   };
   // Ciò che si legge davvero: l'elemento non è nascosto, né lo è chi lo contiene.
   const visibile = (id) => ($(id).visibile ? $(id).textContent : "");
-  return { window: mondo, document, $, avanti, premi, visibile, chiamate };
+  // Un tasto premuto su ciò che ha il focus: sale fino al documento, come nella pagina.
+  const tasto = async (key, altro = {}) => {
+    let fermo = false;
+    const target = document.activeElement;
+    const evento = {
+      key, target, defaultPrevented: false, repeat: false, ...altro,
+      preventDefault() { evento.defaultPrevented = true; },
+      stopPropagation() { fermo = true; },
+    };
+    for (let nodo = target; nodo && !fermo; nodo = nodo.parent) {
+      for (const { fai } of nodo.ascolti.keydown ?? []) fai(evento);
+    }
+    if (!fermo) for (const fai of document.ascolti.keydown ?? []) fai(evento);
+    await avanti(0);
+    return evento;
+  };
+  return { window: mondo, document, $, avanti, premi, visibile, chiamate, tasto };
 }
 
 // La risposta di `snapshot` con la fascia pronta: `registrazione` cambia ciò che serve.

@@ -105,11 +105,13 @@
     return Object.fromEntries(names.map((name) => [name, lost[name] ? null : rowsOf(data.voci, name).length]));
   }
 
-  // Il sommario sul riquadro chiuso.
+  // Il riassunto sul riquadro chiuso: le righe in elenco e, a parte, le eliminate.
   function summary(data, notesLost, interrupted = false) {
     // Il totale manca solo se non si leggono i file che danno le righe.
     const known = !(data.eventi_persi || notesLost || (data.scartate_perse && !interrupted));
-    const rows = known ? several(rowsOf(data.voci, "all").length, "voce", "voci") : "Voci: non disponibile";
+    const gone = rowsOf(data.voci, "eliminati").length;
+    const via = gone ? `, ${several(gone, "eliminato", "eliminati")}` : "";
+    const rows = known ? `${rowsOf(data.voci, "all").length} in elenco${via}` : "Conteggio non disponibile";
     return data.da_decidere === null ? `${rows}, anomalie: non disponibile` : rows;
   }
 
@@ -125,8 +127,23 @@
   // Ogni finestra HRV copre 5 minuti.
   const windows = (n) => `${n} finestre, ${n * 5} min`;
 
-  // Il titolo della testata: giorno e ora di inizio.
-  const sessionTitle = ({ giorno, inizio }) => `${giorno} alle ${inizio.slice(0, 5)}`;
+  const MONTHS = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre"];
+  // Dalle 18:00 alle 04:59 è la notte a cui appartiene l'inizio, negli altri orari il giorno.
+  // `data` è "gg/mm/aaaa", `inizio` "hh:mm:ss".
+  function sessionTitle({ data, inizio }) {
+    const [day, month, year] = data.split("/").map(Number);
+    const hour = Number(inizio.slice(0, 2));
+    const at = (shift) => new Date(Date.UTC(year, month - 1, day + shift));
+    const name = (date, part) =>
+      [date.getUTCDate(), part !== "" && MONTHS[date.getUTCMonth()], part === "anno" && date.getUTCFullYear()].filter(Boolean).join(" ");
+    if (hour >= 5 && hour < 18) return name(at(0), "anno");
+    const first = at(hour >= 18 ? 0 : -1);
+    const second = at(hour >= 18 ? 1 : 0);
+    const article = (date) => ([8, 11].includes(date.getUTCDate()) ? "l'" : "il ");
+    // Il mese e l'anno del primo giorno si scrivono solo se cambiano.
+    const part = first.getUTCFullYear() !== second.getUTCFullYear() ? "anno" : first.getUTCMonth() !== second.getUTCMonth() ? "mese" : "";
+    return `Notte tra ${article(first)}${name(first, part)} e ${article(second)}${name(second, "anno")}`;
+  }
 
   // Gli avvisi sopra i box. "Completata" è lo stato senza problemi; i buchi, se contati,
   // si leggono già nel box "Interruzioni".
@@ -145,13 +162,6 @@
     const centre = (m) => Math.abs(x - m.x - m.w / 2);
     const near = (marks ?? []).filter((m) => away(m) <= 8);
     return near.sort((a, b) => away(a) - away(b) || centre(a) - centre(b))[0] ?? null;
-  }
-
-  // La voce che le frecce scelgono dopo `chosen`, fra quelle a video.
-  function stepRow(keys, chosen, direction) {
-    const at = keys.indexOf(chosen);
-    if (at < 0) return keys.at(direction > 0 ? 0 : -1) ?? null;
-    return keys[Math.max(0, Math.min(keys.length - 1, at + direction))];
   }
 
   const several = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -225,7 +235,7 @@
   // `true` allo stop, `null` se non cambia nulla e vale la scelta dell'utente.
   const cardsOpen = (was, recording) => (was === recording ? null : !recording);
 
-  const vista = { shiftSummary, exportTimes, cardsOpen, sessionTitle, notices, markAt, MARK_HIGH, stepRow, offsetSeconds, exportBlock, exportFailure, exportNotes, exportAverages, night, go, shift, whole, step, reveal, picked, rowsOf, ofSignal, inView, counts, summary, nextProposal, meanAt, seconds, windows };
+  const vista = { shiftSummary, exportTimes, cardsOpen, sessionTitle, notices, markAt, MARK_HIGH, offsetSeconds, exportBlock, exportFailure, exportNotes, exportAverages, night, go, shift, whole, step, reveal, picked, rowsOf, ofSignal, inView, counts, summary, nextProposal, meanAt, seconds, windows };
   if (typeof module === "object") module.exports = vista;
   else window.vista = vista;
 })();

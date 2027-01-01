@@ -37,3 +37,44 @@ test("una scelta rapida mette la parola nel testo, dove sta il cursore", () => {
   assert.deepEqual(annota.insert("dopo", "Picco", 4, 4), { text: "dopo Picco", caret: 10 });
   assert.deepEqual(annota.insert("a b", "Nota", 2, 2), { text: "a Nota b", caret: 6 });
 });
+
+// Un DOM finto quanto basta per aprire la finestrella; `tutti()` sono i nodi creati.
+function finestrella(options) {
+  const creati = [];
+  const nodo = (tag) => ({
+    tag, children: [], attributi: {}, style: {}, className: "", textContent: "", value: "", hidden: false,
+    append(...figli) { this.children.push(...figli); },
+    setAttribute(k, v) { this.attributi[k] = v; },
+    addEventListener() {},
+  });
+  const prima = global.document;
+  global.document = { createElement: (tag) => (creati.push(nodo(tag)), creati.at(-1)), addEventListener() {} };
+  const finestra = annota(nodo("div"), options);
+  global.document = prima;
+  const gruppo = creati.find((n) => n.className === "annota-scelte");
+  return { finestra, creati, gruppo };
+}
+const scelte = [{ label: "Apnea", tipo: "apnea" }, { label: "Risveglio", tipo: "risveglio" }];
+
+test("le scelte rapide hanno l'etichetta scritta sopra, che dà il nome al gruppo", () => {
+  const { finestra, gruppo } = finestrella({ choices: scelte, etichettaScelte: "Tipo" });
+  const figli = finestra.element.children;
+  const etichetta = figli[figli.indexOf(gruppo) - 1];
+  assert.equal(etichetta.textContent, "Tipo");
+  assert.equal(gruppo.attributi["aria-labelledby"], etichetta.id);
+  assert.ok(etichetta.id);
+  assert.equal(gruppo.attributi["aria-label"], undefined);
+});
+
+test("senza etichettaScelte il gruppo si chiama Scelte rapide e non c'è testo", () => {
+  const { finestra, gruppo, creati } = finestrella({ choices: scelte });
+  assert.equal(gruppo.attributi["aria-label"], "Scelte rapide");
+  assert.equal(creati.some((n) => n.className === "annota-etichetta"), false);
+  assert.ok(finestra.element.children.includes(gruppo));
+});
+
+test("una nota nuova non suggerisce nessun tipo", () => {
+  const { finestra, gruppo } = finestrella({ choices: scelte });
+  finestra.open({ title: "Nuova nota", inizio: "01:00:00", tipo: "" });
+  assert.deepEqual(gruppo.children.map((b) => b.attributi["aria-pressed"]), ["false", "false"]);
+});

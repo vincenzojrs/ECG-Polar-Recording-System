@@ -1,8 +1,10 @@
 "use strict";
 
-// Lo schema sopra un grafico, comune a PolarPAP ed EMGPAP e con etichette.css: in alto
-// la riga dei soli trattini, sotto la riga delle scritte, poi il riquadro del segnale.
-// Le scritte che si toccherebbero diventano un gruppo, di cui si scrive il numero.
+// Lo schema sopra un grafico, con etichette.css: in alto la riga dei soli trattini, sotto
+// la riga delle scritte, poi il riquadro del segnale. Le scritte che si toccherebbero
+// diventano un gruppo, di cui si scrive il numero.
+// Comune a Sleep Guardian, PolarPAP ed EMGPAP. L'originale è in Sleep Guardian,
+// docs/design/comuni: le copie non si modificano.
 (() => {
   const GAP = 8;
   // Segni più vicini di così stanno nello stesso gruppo, anche se il numero è stretto.

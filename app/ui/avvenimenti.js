@@ -1,7 +1,10 @@
 "use strict";
 
-// Gli avvenimenti della notte sui grafici, nella miniatura e in legenda. Comune a PolarPAP
-// ed EMGPAP e con avvenimenti.css: non sa nulla dell'app che lo ospita. Un avvenimento è
+// Gli avvenimenti della notte sui grafici, nella miniatura e in legenda. Va con
+// avvenimenti.css e non sa nulla dell'app che lo ospita.
+// Comune a Sleep Guardian, PolarPAP ed EMGPAP. L'originale è in Sleep Guardian,
+// docs/design/comuni: le copie non si modificano.
+// Un avvenimento è
 // `{famiglia, da_ms, a_ms, testo}`, con `a_ms` nullo per un istante. La geometria di un
 // grafico è `{da, a, sinistra, larghezza, alto, altezza}`: il tratto di tempo e il riquadro
 // del segnale in px. `color(token)` legge un token di tokens.css.
@@ -66,7 +69,15 @@
     const destra = geo.sinistra + geo.larghezza;
     const x = xDi(geo);
     g.fillStyle = color("--dato-passato");
-    for (const zona of zone(voci, geo, "assente")) g.fillRect(zona.x, alto, zona.w, altezza);
+    const assenti = zone(voci, geo, "assente");
+    for (const zona of assenti) g.fillRect(zona.x, alto, zona.w, altezza);
+    // Un bordo dice che lì il tratto comincia o finisce: il solo grigio è troppo chiaro. Dove
+    // continua oltre il margine della vista non c'è.
+    g.fillStyle = color("--bordo-campo");
+    for (const { voce, x: sinistra, w } of assenti) {
+      if (voce.da_ms >= geo.da) g.fillRect(sinistra, alto, 1, altezza);
+      if (fineDi(voce) <= geo.a) g.fillRect(sinistra + w - 1, alto, 1, altezza);
+    }
 
     const tuoi = nelTratto(voci, geo.da, geo.a).filter((v) => v.famiglia === "tuoi");
     g.fillStyle = g.strokeStyle = color("--accento");
@@ -177,7 +188,7 @@
 
     const riepilogo = el("div", "avv-riepilogo");
     const intestazione = el("p", "avv-intestazione");
-    intestazione.append(icona("elenco"), el("span", "", "Riepilogo segnaposti"));
+    intestazione.append(icona("elenco"), el("span", "", "Riepilogo avvenimenti"));
     riepilogo.append(intestazione, conId("avv-legenda", el("div")));
 
     const testa = el("div", "avv-testa");
@@ -188,7 +199,7 @@
 
     const gruppo = el("div", "avv-filtri");
     gruppo.setAttribute("role", "group");
-    gruppo.setAttribute("aria-label", "Voci in colonna");
+    gruppo.setAttribute("aria-label", "Avvenimenti in colonna");
     const tasti = filtri.map(([valore, nome]) => {
       const nodo = bottone("");
       nodo.textContent = nome;
@@ -210,9 +221,10 @@
       filtro(valore) {
         for (const nodo of tasti) nodo.setAttribute("aria-pressed", String(nodo.dataset.colonna === valore));
       },
-      // Quante voci sono in elenco; `null` se non si sa.
-      conta(n) {
-        quante.textContent = n === null ? "" : `${n} ${n === 1 ? "voce" : "voci"}`;
+      // Quanti avvenimenti sono in elenco e, a parte, quanti eliminati; `null` se non si sa.
+      conta(n, eliminati = 0) {
+        const via = eliminati ? `, ${eliminati} ${eliminati === 1 ? "eliminato" : "eliminati"}` : "";
+        quante.textContent = n === null ? "" : `${n} in elenco${via}`;
       },
       // `n` voci del tratto che il filtro nasconde; `femminile` per le anomalie.
       altre(n, femminile = false) {
@@ -225,6 +237,11 @@
     };
   }
 
+  // Tenendo premuto Invio il focus passa a un altro tasto: lì le ripetizioni non contano.
+  const senzaRipetizioni = (nodo) => nodo.addEventListener("keydown", (evento) => {
+    if (evento.repeat && evento.key === "Enter") evento.preventDefault();
+  });
+
   // Un pulsante tondo: `quale` è l'icona ("elimina", "modifica", "recupera").
   function tasto(quale, azione, etichetta, fai) {
     const nodo = bottone("avv-tasto");
@@ -232,23 +249,99 @@
     nodo.setAttribute("aria-label", etichetta);
     nodo.title = etichetta;
     nodo.append(icona(quale));
-    nodo.addEventListener("click", fai);
+    // Il secondo clic di un doppio clic cade sul tasto che ha preso il posto del primo: non conta.
+    nodo.addEventListener("click", (evento) => evento.detail > 1 || fai(evento));
+    senzaRipetizioni(nodo);
     return nodo;
   }
 
-  // Una riga dell'elenco: ora, tipo e i suoi comandi.
-  function riga({ chiave, ora, tipo, scelta, sbarrata, comandi, scegli }) {
+  // Il focus va sul pulsante della riga, così le frecce valgono subito (in Safari un clic non lo dà).
+  // `scegli` può rifare le righe: chi le rifà lo tiene sulla riga nuova.
+  const conFuoco = (voce, scegli) => () => {
+    voce.focus({ preventScroll: true });
+    scegli();
+  };
+
+  // Una riga dell'elenco: ora, testo (o tipo, se manca) e i suoi comandi.
+  function riga({ chiave, ora, tipo, testo, scelta, sbarrata, comandi, scegli }) {
     const li = el("li", sbarrata ? "avv-riga avv-riga--eliminata" : "avv-riga");
     li.dataset.chiave = chiave;
     const voce = bottone("voce-riga");
-    voce.append(el("span", "", ora), el("span", "", tipo));
+    const detto = el("span", "avv-testo", testo || tipo);
+    if (testo) detto.title = testo;
+    voce.append(el("span", "", ora), detto);
     if (sbarrata) voce.append(el("span", "solo-lettori", "eliminato"));
     if (scelta) voce.setAttribute("aria-current", "true");
-    voce.addEventListener("click", scegli);
+    voce.addEventListener("click", conFuoco(voce, scegli));
     const box = el("span", "avv-comandi");
     box.append(...comandi);
     li.append(voce, box);
     return li;
+  }
+
+  // Una riga della tabella degli avvenimenti: Inizio, Fine, Avvenimento, Dettaglio, comandi.
+  // L'ora è il pulsante della riga (`voce-riga`: `giro` e `frecce` valgono anche sul `tbody`).
+  function rigaTabella({ chiave, ora, fine, nome, dettaglio, sbarrata, comandi, scegli }) {
+    const tr = el("tr", sbarrata ? "avv-tr avv-tr--eliminata" : "avv-tr");
+    tr.dataset.chiave = chiave;
+    const cella = (testo) => (testo ? el("td", "", testo) : el("td", "avv-vuota", "-"));
+    const inizio = el("td");
+    const voce = bottone("voce-riga");
+    voce.textContent = ora;
+    voce.setAttribute("aria-label", [ora, nome, dettaglio, sbarrata && "eliminato"].filter(Boolean).join(", "));
+    const scelta = conFuoco(voce, scegli);
+    voce.addEventListener("click", scelta);
+    inizio.append(voce);
+    const ultima = el("td");
+    if (comandi.length) {
+      const box = el("span", "avv-comandi");
+      box.append(...comandi);
+      ultima.append(box);
+    }
+    tr.append(inizio, cella(fine), cella(nome), cella(dettaglio), ultima);
+    // Un clic ovunque nella riga la sceglie; i pulsanti fanno da sé.
+    tr.addEventListener("click", (evento) => evento.target.closest("button") || scelta());
+    return tr;
+  }
+
+  // Quante righe mostra la tabella: oltre, si restringe con i filtri.
+  const RIGHE = 500;
+  function taglia(lista) {
+    const oltre = lista.length - RIGHE;
+    const altre = oltre > 0 ? `${oltre === 1 ? "Un altro" : `Altri ${oltre}`}: restringi con i filtri` : "";
+    return { viste: lista.slice(0, RIGHE), altre };
+  }
+
+  // Nel giro del Tab resta una riga sola: quella di `chiave`, che è la scelta, o la prima.
+  function giro(ul, chiave) {
+    const righe = [...ul.children];
+    const scelta = righe.find((li) => li.dataset.chiave === String(chiave ?? ""));
+    const nelGiro = scelta ?? righe[0];
+    for (const li of righe) {
+      for (const nodo of li.querySelectorAll("button")) nodo.tabIndex = li === nelGiro ? 0 : -1;
+      const voce = li.querySelector(".voce-riga");
+      if (li === scelta) voce.setAttribute("aria-current", "true");
+      else voce.removeAttribute("aria-current");
+    }
+  }
+
+  // Su e giù nell'elenco: focus e scelta passano alla riga accanto. `scegli(chiave)` può
+  // ricreare le righe.
+  function frecce(ul, scegli) {
+    ul.addEventListener("keydown", (evento) => {
+      const verso = { ArrowUp: -1, ArrowDown: 1 }[evento.key];
+      if (!verso || evento.altKey || evento.ctrlKey || evento.metaKey || evento.shiftKey) return;
+      const righe = [...ul.children];
+      const qui = righe.indexOf(evento.target.closest("li") ?? evento.target.closest("tr"));
+      if (qui < 0) return;
+      evento.preventDefault();
+      evento.stopPropagation();
+      const chiave = righe[qui + verso]?.dataset.chiave;
+      if (chiave === undefined) return;
+      scegli(chiave);
+      giro(ul, chiave);
+      [...ul.children].find((li) => li.dataset.chiave === chiave)?.querySelector(".voce-riga").focus();
+    });
   }
 
   const ATTESA = 5000;
@@ -322,10 +415,11 @@
     nodo.style.setProperty("--trascorso", `-${Math.round(trascorso)}ms`);
     // Il secondo clic di un doppio clic sulla X cade qui: non conta.
     nodo.addEventListener("click", (evento) => evento.detail > 1 || fai());
+    senzaRipetizioni(nodo);
     return nodo;
   }
 
-  const avvenimenti = { FAMIGLIE, nelTratto, conta, sfondo, sopra, motivo, miniatura, legenda, menu, tasto, riga, icona, rimozioni, ripristino, attese: rimozioni() };
+  const avvenimenti = { FAMIGLIE, nelTratto, conta, sfondo, sopra, motivo, miniatura, legenda, menu, tasto, riga, rigaTabella, taglia, giro, frecce, icona, rimozioni, ripristino, attese: rimozioni() };
   if (typeof module === "object") module.exports = avvenimenti;
   else window.avvenimenti = avvenimenti;
 })();

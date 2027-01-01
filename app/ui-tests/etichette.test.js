@@ -45,7 +45,3 @@ test("il numero sotto il puntatore si cerca solo nella riga delle scritte", () =
   assert.equal(etichette.at(groups, 300, y), null);
   assert.equal(etichette.at(etichette([item(100, "a")], 600, count), 105, y), null);
 });
-
-test("il trattino disegnato è alto quanto quello che il puntatore cerca", () => {
-  assert.equal(etichette.BAR_HIGH, require("../ui/vista.js").MARK_HIGH);
-});

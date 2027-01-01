@@ -106,7 +106,7 @@ const answer = { voci: table, da_decidere: 2, eventi_persi: false, scartate_pers
 
 test("i conteggi dei filtri e il sommario", () => {
   assert.deepEqual(vista.counts(answer, false), { all: 4, rilevati: 3, tuoi: 1, sospetto: 0, assente: 0, eliminati: 1 });
-  assert.equal(vista.summary(answer, false), "4 voci");
+  assert.equal(vista.summary(answer, false), "4 in elenco, 1 eliminato");
 });
 
 test("ciò che non si legge non è zero: il conteggio non c'è", () => {
@@ -114,14 +114,14 @@ test("ciò che non si legge non è zero: il conteggio non c'è", () => {
   assert.deepEqual([events.all, events.sospetto, events.assente, events.rilevati, events.eliminati], [null, null, null, null, 1]);
   assert.equal(vista.counts({ ...answer, scartate_perse: true, da_decidere: null }, false).eliminati, null);
   assert.equal(vista.counts(answer, true).tuoi, null);
-  assert.equal(vista.summary({ ...answer, da_decidere: null }, false), "4 voci, anomalie: non disponibile");
-  assert.equal(vista.summary({ ...answer, eventi_persi: true, da_decidere: null }, false), "Voci: non disponibile, anomalie: non disponibile");
+  assert.equal(vista.summary({ ...answer, da_decidere: null }, false), "4 in elenco, 1 eliminato, anomalie: non disponibile");
+  assert.equal(vista.summary({ ...answer, eventi_persi: true, da_decidere: null }, false), "Conteggio non disponibile, anomalie: non disponibile");
 });
 
 test("sessione interrotta: mancano solo anomalie e scartate, il resto si conta", () => {
   const data = { ...answer, voci: [note, proposal("3", "Confermata")], da_decidere: null, scartate_perse: true };
   assert.deepEqual(vista.counts(data, false, true), { all: 2, rilevati: null, tuoi: 1, sospetto: 0, assente: 0, eliminati: null });
-  assert.equal(vista.summary(data, false, true), "2 voci, anomalie: non disponibile");
+  assert.equal(vista.summary(data, false, true), "2 in elenco, anomalie: non disponibile");
   // Gli altri file rovinati contano come sempre.
   assert.equal(vista.counts({ ...data, eventi_persi: true }, false, true).all, null);
   assert.equal(vista.counts(data, true, true).all, null);
@@ -219,8 +219,27 @@ test("colonna: tiene la voce la cui barretta attraversa l'intervallo", () =>
 const avviso = (titolo) => ({ titolo, testo: `testo di ${titolo}` });
 const titoli = (detail) => vista.notices(detail).map((a) => a.titolo);
 
-test("testata: giorno e ora di inizio senza secondi", () =>
-  assert.equal(vista.sessionTitle({ giorno: "15-16 gennaio 2026", inizio: "23:00:07" }), "15-16 gennaio 2026 alle 23:00"));
+const titolo = (data, inizio) => vista.sessionTitle({ data, inizio });
+test("titolo: dalle 18:00 alle 04:59 è la notte, negli altri orari il giorno", () => {
+  assert.equal(titolo("15/01/2026", "17:59:59"), "15 gennaio 2026");
+  assert.equal(titolo("15/01/2026", "18:00:00"), "Notte tra il 15 e il 16 gennaio 2026");
+  assert.equal(titolo("15/01/2026", "22:46:00"), "Notte tra il 15 e il 16 gennaio 2026");
+  assert.equal(titolo("16/01/2026", "01:11:00"), "Notte tra il 15 e il 16 gennaio 2026");
+  assert.equal(titolo("16/01/2026", "04:59:59"), "Notte tra il 15 e il 16 gennaio 2026");
+  assert.equal(titolo("16/01/2026", "05:00:00"), "16 gennaio 2026");
+});
+test("titolo: a cavallo di un mese o di un anno", () => {
+  assert.equal(titolo("31/01/2026", "23:00:00"), "Notte tra il 31 gennaio e il 1 febbraio 2026");
+  assert.equal(titolo("01/03/2026", "02:00:00"), "Notte tra il 28 febbraio e il 1 marzo 2026");
+  assert.equal(titolo("31/12/2026", "23:00:00"), "Notte tra il 31 dicembre 2026 e il 1 gennaio 2027");
+  assert.equal(titolo("01/01/2027", "00:30:00"), "Notte tra il 31 dicembre 2026 e il 1 gennaio 2027");
+});
+test("titolo: l'apostrofo per l'8 e l'11", () => {
+  assert.equal(titolo("08/01/2026", "23:00:00"), "Notte tra l'8 e il 9 gennaio 2026");
+  assert.equal(titolo("07/01/2026", "23:00:00"), "Notte tra il 7 e l'8 gennaio 2026");
+  assert.equal(titolo("11/01/2026", "23:00:00"), "Notte tra l'11 e il 12 gennaio 2026");
+  assert.equal(titolo("10/01/2026", "23:00:00"), "Notte tra il 10 e l'11 gennaio 2026");
+});
 test("avvisi: una sessione normale non ne ha", () =>
   assert.deepEqual(titoli({ titolo: "Completata", testo: "", altri: [], interruzioni: 0 }), []));
 test("avvisi: lo stato del titolo e gli altri, nell'ordine", () =>
@@ -238,7 +257,8 @@ test("avvisi: i buchi contati stanno nel box Interruzioni, non negli avvisi", ()
 const barretta = (x, w = 4) => ({ x, w, y: 20 });
 const barrette = [barretta(100), barretta(120)];
 test("barretta: sopra o entro 8 px", () => {
-  assert.equal(vista.MARK_HIGH, 20);
+  // L'area del clic è alta quanto la barretta disegnata.
+  assert.equal(vista.MARK_HIGH, require("../ui/etichette.js").BAR_HIGH);
   for (const [x, y] of [[102, 30], [92, 30], [102, 12], [102, 48]]) assert.equal(vista.markAt(barrette, x, y), barrette[0]);
 });
 test("barretta: più lontano di 8 px nessuna", () => {
@@ -274,19 +294,6 @@ test("clic su una voce fuori vista: si scorre senza cambiare durata", () => {
   const { view, point } = vista.reveal(vista10, { ms: s.origin + 3 * HOUR });
   assert.equal(point, s.origin + 3 * HOUR);
   assert.deepEqual([view.start, view.stop], [point - 300000, point + 300000]);
-});
-
-test("frecce nella colonna: voce accanto, ferme agli estremi", () => {
-  const voci = ["a", "b", "c"];
-  assert.equal(vista.stepRow(voci, "b", 1), "c");
-  assert.equal(vista.stepRow(voci, "b", -1), "a");
-  assert.equal(vista.stepRow(voci, "c", 1), "c");
-  assert.equal(vista.stepRow(voci, "a", -1), "a");
-});
-test("frecce nella colonna: senza una scelta a video si parte dal capo", () => {
-  assert.equal(vista.stepRow(["a", "b"], null, 1), "a");
-  assert.equal(vista.stepRow(["a", "b"], "fuori", -1), "b");
-  assert.equal(vista.stepRow([], null, 1), null);
 });
 
 test("copia già spostata: lo dicono il box Shift e la finestra Esporta", () => {

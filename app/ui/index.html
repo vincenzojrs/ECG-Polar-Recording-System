@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <title>PolarPAP 2.0</title>
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="componenti.css">
   <link rel="stylesheet" href="navigatore.css">
   <link rel="stylesheet" href="annota.css">
   <link rel="stylesheet" href="etichette.css">
@@ -20,7 +21,7 @@
       <h2>Sessione aperta</h2>
       <p id="sessione-nessuna" class="soft">Nessuna sessione aperta</p>
       <div id="sessione-info" hidden>
-        <p id="sessione-data" class="forte" hidden></p>
+        <p id="sessione-data" hidden></p>
         <p id="sessione-inizio" hidden></p>
         <p id="sessione-stato" class="soft"></p>
         <button id="chiudi-sessione" type="button">Chiudi sessione</button>
@@ -261,125 +262,127 @@
         </section>
       </div>
 
-      <div id="cons-dettaglio" hidden>
-        <button id="cons-torna-elenco" type="button">Torna all'elenco</button>
-        <div class="card testata-notte">
-          <div class="testata-riga">
-            <h1 id="cons-titolo" tabindex="-1"></h1>
-            <div class="row">
-              <span id="cons-esporta-motivo" class="soft" hidden></span>
-              <button id="cons-mostra-sessione" type="button" hidden>Mostra nella cartella</button>
-              <button id="cons-esporta" type="button" class="main" aria-describedby="cons-esporta-motivo" disabled>Esporta</button>
+      <div id="cons-dettaglio" class="ap ap-principale" hidden>
+        <header class="ap-scheda ap-notte">
+          <div class="ap-notte-riga">
+            <button id="cons-torna-elenco" type="button" class="ap-btn"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4 6 9l5 5"></path></svg>Elenco</button>
+            <h1 id="cons-titolo" class="ap-titolo" tabindex="-1"></h1>
+            <div class="ap-comandi">
+              <span id="cons-esporta-motivo" class="ap-nota" hidden></span>
+              <button id="cons-mostra-sessione" type="button" class="ap-btn" hidden>Mostra nella cartella</button>
+              <button id="cons-esporta" type="button" class="ap-btn ap-btn--principale" aria-describedby="cons-esporta-motivo" disabled>Esporta</button>
             </div>
           </div>
-          <dl class="testata-info">
-            <div><dt>Stato</dt><dd id="cons-info-stato"></dd></div>
-            <div id="cons-info-fine-box" hidden><dt>Fine</dt><dd id="cons-info-fine"></dd></div>
-            <div><dt>Fascia</dt><dd id="cons-info-fascia"></dd></div>
-            <div><dt>Fuso orario</dt><dd id="cons-info-fuso"></dd></div>
-            <div><dt>Cartella</dt><dd id="cons-info-cartella" class="path"></dd></div>
-          </dl>
-          <p id="cons-annota-bloccata" class="soft" hidden></p>
-        </div>
+          <details id="cons-dettagli" class="ap-dettagli" open>
+            <summary>Dettagli</summary>
+            <dl class="ap-dati">
+              <div><dt>Ora di inizio</dt><dd id="cons-info-inizio"></dd></div>
+              <div id="cons-info-stato-box" hidden><dt>Stato</dt><dd id="cons-info-stato"></dd></div>
+              <div id="cons-info-fine-box" hidden><dt>Fine</dt><dd id="cons-info-fine"></dd></div>
+              <div><dt>Fascia</dt><dd id="cons-info-fascia"></dd></div>
+              <div><dt>Fuso orario</dt><dd id="cons-info-fuso"></dd></div>
+              <div><dt>Cartella</dt><dd id="cons-info-cartella"></dd></div>
+            </dl>
+          </details>
+          <p id="cons-annota-bloccata" class="ap-nota" hidden></p>
+        </header>
 
         <div id="cons-avvisi" role="status"></div>
 
-        <dl class="box-sintetici">
-          <div class="box"><dt>Durata</dt><dd id="cons-durata"></dd></div>
-          <div class="box"><dt>Battito medio</dt><dd id="cons-battito-medio"></dd></div>
-          <div class="box"><dt>Interruzioni</dt><dd><span id="cons-interruzioni"></span> <small id="cons-in-totale"></small></dd></div>
+        <dl class="ap-sintesi">
+          <div><dt>Durata</dt><dd id="cons-durata"></dd></div>
+          <div><dt>Battito medio</dt><dd id="cons-battito-medio"></dd></div>
+          <div><dt>Interruzioni</dt><dd><span id="cons-interruzioni"></span> <small id="cons-in-totale"></small></dd></div>
         </dl>
 
-        <details id="cons-shift" class="card strumento" hidden>
+        <details id="cons-shift" class="ap-scheda ap-richiudibile" hidden>
           <summary>
-            <h2 id="sh-titolo">Shift temporale</h2>
-            <span id="sh-sommario" class="soft"></span>
-            <svg class="freccia" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 7 9 11.5 13.5 7"></path></svg>
+            <h2 id="sh-titolo" class="ap-sezione">Shift temporale</h2>
+            <span id="sh-sommario" class="ap-riassunto"></span>
+            <svg class="ap-freccia" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 7 9 11.5 13.5 7"></path></svg>
           </summary>
-          <div class="strumento-corpo">
-            <p id="sh-motivo" hidden></p>
+          <div>
+            <p id="sh-motivo" class="ap-nota" hidden></p>
             <div id="sh-corpo">
-              <fieldset class="shift-campi" aria-labelledby="sh-titolo">
-                <label>Verso <select id="sh-verso"><option>+</option><option>-</option></select></label>
-                <label>Ore <input id="sh-ore" type="number" min="0" step="1" value="0" autocomplete="off"></label>
-                <label>Minuti <input id="sh-minuti" type="number" min="0" max="59" step="1" value="0" autocomplete="off"></label>
-                <label>Secondi <input id="sh-secondi" type="number" min="0" max="59" step="1" value="0" autocomplete="off"></label>
+              <fieldset class="ap-shift" aria-labelledby="sh-titolo">
+                <label class="ap-campo">Verso<select id="sh-verso"><option>+</option><option>-</option></select></label>
+                <label class="ap-campo">Ore<input id="sh-ore" type="number" min="0" step="1" value="0" autocomplete="off"></label>
+                <label class="ap-campo">Minuti<input id="sh-minuti" type="number" min="0" max="59" step="1" value="0" autocomplete="off"></label>
+                <label class="ap-campo">Secondi<input id="sh-secondi" type="number" min="0" max="59" step="1" value="0" autocomplete="off"></label>
               </fieldset>
-              <p class="soft">+ : l'orologio del PAP è avanti rispetto al computer, la copia si sposta in avanti</p>
-              <p id="sh-errore" class="msg alert" role="alert" hidden>Scarto non valido: scrivi numeri interi senza segno, con minuti e secondi da 0 a 59.</p>
-              <table aria-labelledby="sh-titolo">
-                <thead><tr><td></td><th scope="col">Originale</th><th scope="col">Con lo scarto</th></tr></thead>
+              <div id="sh-errore" class="ap-errore" role="alert" hidden>Scarto non valido: scrivi numeri interi senza segno, con minuti e secondi da 0 a 59.</div>
+              <p class="ap-nota">+ : l'orologio del PAP è avanti, gli orari esportati si spostano in avanti</p>
+              <table class="ap-tabella ap-shift-orari" aria-labelledby="sh-titolo">
+                <thead><tr><th scope="col"><span class="solo-lettori">Estremo</span></th><th scope="col">Originale</th><th scope="col">Con lo scarto</th></tr></thead>
                 <tbody>
                   <tr><th scope="row">Inizio</th><td id="sh-inizio-originale"></td><td id="sh-inizio"></td></tr>
                   <tr><th scope="row">Fine</th><td id="sh-fine-originale"></td><td id="sh-fine"></td></tr>
                 </tbody>
               </table>
-              <div id="sh-somma" class="msg warn" role="status" hidden>
-                <strong>Scarto già applicato</strong>
-                <p id="sh-somma-testo"></p>
+              <div id="sh-somma" class="ap-avviso" role="status" hidden>
+                Scarto già applicato. <span id="sh-somma-testo"></span>
               </div>
-              <label class="spunta"><input id="sh-filtro" type="checkbox">Escludi gli R-R che tornano indietro nel tempo</label>
-              <p class="soft">Lo scarto si applica a tutto ciò che esporti. La sessione originale resta invariata.</p>
+              <label class="ap-casella"><input id="sh-filtro" type="checkbox">Escludi gli R-R che tornano indietro nel tempo</label>
+              <p class="ap-nota">Lo scarto si applica a tutto ciò che esporti. La sessione originale resta invariata.</p>
             </div>
           </div>
         </details>
 
-        <p id="cons-errore-zoom" class="msg alert" role="alert" hidden></p>
+        <div id="cons-errore-zoom" class="ap-errore" role="alert" hidden></div>
         <p id="cons-punto" class="solo-lettori" role="status"></p>
 
         <div id="avv-legenda-riga" class="avv-legenda--riga"></div>
 
-        <div class="grafici-fianco">
-          <div id="cons-vista-grafici">
-            <section class="card">
-              <div class="segnale-testa">
-                <div class="titolo-grafico">
-                  <h3>Battito (bpm)</h3>
+        <div class="ap-grafici">
+          <div id="cons-vista-grafici" class="ap-fogli">
+            <section class="ap-scheda">
+              <div class="ap-media">
+                <div class="ap-media-nome">
+                  <h2 class="ap-sezione">Battito (bpm)</h2>
+                  <p id="cons-legenda-battito" class="ap-nota ap-media-legenda"><span><span class="ap-tratto" aria-hidden="true"></span>Originale</span><span><span class="ap-tratto ap-tratto--media" aria-hidden="true"></span>Media mobile</span></p>
                 </div>
-                <div class="media-comandi" role="group" aria-label="Media mobile, battito">
-                  <label id="cons-ampiezza-battito-box" class="media-ampiezza"><span>Ampiezza</span><input id="cons-ampiezza-battito" type="range" min="10" max="300" step="10" value="60"><output id="cons-ampiezza-battito-testo">1 min</output></label>
-                  <label class="media-attiva"><input id="cons-media-battito" type="checkbox">Media mobile</label>
+                <div class="ap-media-comandi" role="group" aria-label="Media mobile, Battito">
+                  <label class="ap-media-ampiezza"><span>Ampiezza</span><input id="cons-ampiezza-battito" type="range" min="10" max="300" step="10" value="60"><output id="cons-ampiezza-battito-testo">1 min</output></label>
+                  <label class="ap-casella"><input id="cons-media-battito" type="checkbox">Media mobile</label>
                 </div>
               </div>
-              <div class="chart" tabindex="0" role="group" aria-label="Grafico Battito: Invio fissa il punto, frecce per spostarti, Esc per la notte intera">
-                <canvas id="cons-grafico-battito" role="img" aria-label="Grafico Battito, bpm"></canvas>
+              <div class="chart ap-tela" tabindex="0" role="group" aria-label="Grafico Battito: Invio fissa il punto, frecce per spostarti, Esc per la notte intera">
+                <canvas id="cons-grafico-battito" role="img" aria-label="Grafico Battito"></canvas>
                 <p id="cons-stato-battito"></p>
               </div>
-              <div class="piede"><div id="cons-legenda-battito" class="legenda soft"><span><span class="tratto originale" aria-hidden="true"></span>Originale</span><span><span class="tratto media" aria-hidden="true"></span>Media mobile</span></div></div>
             </section>
 
-            <section class="card">
-              <div class="segnale-testa">
-                <div class="titolo-grafico">
-                  <h3>R-R (ms)</h3>
+            <section class="ap-scheda">
+              <div class="ap-media">
+                <div class="ap-media-nome">
+                  <h2 class="ap-sezione">R-R (ms)</h2>
+                  <p id="cons-legenda-rr" class="ap-nota ap-media-legenda"><span><span class="ap-tratto" aria-hidden="true"></span>Originale</span><span><span class="ap-tratto ap-tratto--media" aria-hidden="true"></span>Media mobile</span></p>
                 </div>
-                <div class="media-comandi" role="group" aria-label="Media mobile, R-R">
-                  <label id="cons-ampiezza-rr-box" class="media-ampiezza"><span>Ampiezza</span><input id="cons-ampiezza-rr" type="range" min="10" max="300" step="10" value="60"><output id="cons-ampiezza-rr-testo">1 min</output></label>
-                  <label class="media-attiva"><input id="cons-media-rr" type="checkbox">Media mobile</label>
+                <div class="ap-media-comandi" role="group" aria-label="Media mobile, R-R">
+                  <label class="ap-media-ampiezza"><span>Ampiezza</span><input id="cons-ampiezza-rr" type="range" min="10" max="300" step="10" value="60"><output id="cons-ampiezza-rr-testo">1 min</output></label>
+                  <label class="ap-casella"><input id="cons-media-rr" type="checkbox">Media mobile</label>
                 </div>
               </div>
-              <div class="chart" tabindex="0" role="group" aria-label="Grafico R-R: Invio fissa il punto, frecce per spostarti, Esc per la notte intera">
-                <canvas id="cons-grafico-rr" role="img" aria-label="Grafico R-R, ms"></canvas>
+              <div class="chart ap-tela" tabindex="0" role="group" aria-label="Grafico R-R: Invio fissa il punto, frecce per spostarti, Esc per la notte intera">
+                <canvas id="cons-grafico-rr" role="img" aria-label="Grafico R-R"></canvas>
                 <p id="cons-stato-rr"></p>
               </div>
-              <div class="piede"><div id="cons-legenda-rr" class="legenda soft"><span><span class="tratto originale" aria-hidden="true"></span>Originale</span><span><span class="tratto media" aria-hidden="true"></span>Media mobile</span></div></div>
             </section>
 
-            <section class="card">
-              <div class="segnale-testa">
-                <div class="titolo-grafico">
-                  <h3 id="cons-hrv-titolo">HRV - RMSSD (ms)</h3>
-                  <span class="soft">Finestre di 5 minuti</span>
-                  <span id="cons-hrv-nota-rr" class="soft" hidden></span>
-                  <span id="cons-hrv-una" class="soft" hidden>Una sola finestra di 5 minuti copre tutto questo intervallo.</span>
+            <section class="ap-scheda">
+              <div class="ap-media">
+                <div class="ap-media-nome">
+                  <h2 id="cons-hrv-titolo" class="ap-sezione">HRV - RMSSD (ms)</h2>
+                  <p id="cons-legenda-hrv" class="ap-nota ap-media-legenda"><span><span class="ap-tratto" aria-hidden="true"></span>Originale</span><span><span class="ap-tratto ap-tratto--media" aria-hidden="true"></span>Media mobile</span></p>
                 </div>
-                <div class="media-comandi" role="group" aria-label="Media mobile, HRV">
-                  <label id="cons-ampiezza-hrv-box" class="media-ampiezza"><span>Ampiezza</span><input id="cons-ampiezza-hrv" type="range" min="3" max="9" step="2" value="3"><output id="cons-ampiezza-hrv-testo">3 finestre, 15 min</output></label>
-                  <label class="media-attiva"><input id="cons-media-hrv" type="checkbox">Media mobile</label>
+                <div class="ap-media-comandi" role="group" aria-label="Media mobile, HRV">
+                  <label class="ap-media-ampiezza"><span>Ampiezza</span><input id="cons-ampiezza-hrv" type="range" min="3" max="9" step="2" value="3"><output id="cons-ampiezza-hrv-testo">3 finestre, 15 min</output></label>
+                  <label class="ap-casella"><input id="cons-media-hrv" type="checkbox">Media mobile</label>
                 </div>
               </div>
-              <div id="cons-hrv-controlli" class="row hrv-controlli" hidden>
-                <label>Valore
+              <p class="ap-nota">Finestre di 5 minuti <span id="cons-hrv-nota-rr" hidden></span> <span id="cons-hrv-una" hidden>Una sola finestra di 5 minuti copre tutto questo intervallo.</span></p>
+              <fieldset id="cons-hrv-controlli" class="ap-shift" aria-label="Valore HRV" hidden>
+                <label class="ap-campo">Valore
                   <select id="cons-hrv-valore">
                     <option value="rmssd">RMSSD (ms)</option>
                     <option value="sdrr">SDRR (ms)</option>
@@ -387,96 +390,109 @@
                     <option value="pnn50">pNN50 (%)</option>
                   </select>
                 </label>
-                <label>Calcolata su
+                <label class="ap-campo">Calcolata su
                   <select id="cons-hrv-filtrati">
                     <option value="true">R-R filtrati (candidati)</option>
                     <option value="false">R-R grezzi</option>
                   </select>
                 </label>
-              </div>
-              <div class="chart" tabindex="0" role="group" aria-label="Grafico HRV: Invio fissa il punto, frecce per spostarti, Esc per la notte intera">
+              </fieldset>
+              <div class="chart ap-tela" tabindex="0" role="group" aria-label="Grafico HRV: Invio fissa il punto, frecce per spostarti, Esc per la notte intera">
                 <canvas id="cons-grafico-hrv" role="img" aria-label="Grafico HRV"></canvas>
                 <p id="cons-stato-hrv"></p>
               </div>
-              <div class="piede">
-                <div id="cons-legenda-hrv" class="legenda soft"><span><span class="tratto originale" aria-hidden="true"></span>Originale</span><span><span class="tratto media" aria-hidden="true"></span>Media mobile</span></div>
-                <p class="nota-grafico">Battiti NN non verificati. Non per diagnosi.</p>
-              </div>
+              <p class="ap-nota">Battiti NN non verificati. Non per diagnosi.</p>
             </section>
 
-            <section class="card">
-              <div class="titolo-grafico">
-                <h3>ECG (mV)</h3>
-                <p id="cons-ecg-ridotta" class="soft"><strong>Panoramica ridotta</strong>: non mostra con affidabilità i singoli battiti.</p>
-                <p id="cons-ecg-originale" class="soft" hidden><strong>Campioni originali</strong>, 130 al secondo</p>
+            <section class="ap-scheda">
+              <div class="ap-media">
+                <div class="ap-media-nome">
+                  <h2 class="ap-sezione">ECG (mV)</h2>
+                </div>
               </div>
-              <div class="chart" tabindex="0" role="group" aria-label="Grafico ECG: Invio fissa il punto, frecce per spostarti, Esc per la notte intera">
+              <p id="cons-ecg-ridotta" class="ap-nota"><strong>Panoramica ridotta</strong>: non mostra con affidabilità i singoli battiti.</p>
+              <p id="cons-ecg-originale" class="ap-nota" hidden><strong>Campioni originali</strong>, 130 al secondo</p>
+              <div class="chart ap-tela" tabindex="0" role="group" aria-label="Grafico ECG: Invio fissa il punto, frecce per spostarti, Esc per la notte intera">
                 <canvas id="cons-grafico-ecg" role="img" aria-label="Grafico ECG, mV"></canvas>
                 <p id="cons-stato-ecg"></p>
               </div>
             </section>
           </div>
-
-          <section id="cons-fianco" aria-labelledby="colonna-titolo">
-          </section>
+          <div class="ap-colonna">
+            <section id="cons-fianco" aria-labelledby="colonna-titolo"></section>
+          </div>
         </div>
 
-        <details id="cons-voci" class="card strumento">
+        <details id="cons-voci" class="ap-scheda ap-richiudibile">
           <summary>
-            <h2 id="voci-titolo">Avvenimenti della notte</h2>
-            <span id="voci-sommario" class="soft"></span>
-            <svg class="freccia" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 7 9 11.5 13.5 7"></path></svg>
+            <h2 id="voci-titolo" class="ap-sezione">Avvenimenti della notte</h2>
+            <span id="voci-sommario" class="ap-riassunto"></span>
+            <svg class="ap-freccia" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 7 9 11.5 13.5 7"></path></svg>
           </summary>
-          <div class="strumento-corpo">
-            <p id="voci-errore" class="msg alert" role="alert" hidden></p>
-            <p id="voci-bloccata" class="msg warn" hidden></p>
-            <p id="voci-incompleta" class="msg warn" role="status" hidden></p>
-            <div id="voci-filtri" class="selettore" role="group" aria-label="Voci mostrate">
-              <button type="button" data-filtro="all" aria-pressed="true">Tutto <span></span></button>
-              <button type="button" data-filtro="rilevati" aria-pressed="false">Rilevati <span></span></button>
-              <button type="button" data-filtro="tuoi" aria-pressed="false">Tuoi <span></span></button>
-              <button type="button" data-filtro="sospetto" aria-pressed="false">Sospetto <span></span></button>
-              <button type="button" data-filtro="assente" aria-pressed="false">Assente <span></span></button>
-              <button type="button" data-filtro="eliminati" aria-pressed="false">Eliminati <span></span></button>
+          <div>
+            <div id="voci-errore" class="ap-errore" role="alert" hidden></div>
+            <p id="voci-bloccata" class="ap-avviso" hidden></p>
+            <p id="voci-incompleta" class="ap-avviso" role="status" hidden></p>
+            <div class="avv-tabella-filtri">
+              <div id="voci-filtri" class="ap-selettore" role="group" aria-label="Avvenimenti in tabella">
+                <button type="button" data-filtro="all" aria-pressed="true">Tutto <span></span></button>
+                <button type="button" data-filtro="rilevati" aria-pressed="false">Rilevati <span></span></button>
+                <button type="button" data-filtro="tuoi" aria-pressed="false">Tuoi <span></span></button>
+                <button type="button" data-filtro="sospetto" aria-pressed="false">Sospetto <span></span></button>
+                <button type="button" data-filtro="assente" aria-pressed="false">Assente <span></span></button>
+                <button type="button" data-filtro="eliminati" aria-pressed="false">Eliminati <span></span></button>
+              </div>
+              <select id="voci-tipo" aria-label="Tipo di rilevato" hidden>
+                <option value="tutte">Tutti</option>
+                <option value="hr">Battito</option>
+                <option value="rr">R-R</option>
+                <option value="rmssd">HRV</option>
+              </select>
             </div>
-            <p id="voci-vuoto" class="soft" hidden></p>
-            <div id="voci-box" class="table-wrap" hidden>
-              <table class="tabella-voci" aria-labelledby="voci-titolo">
+            <div id="voci-box" class="ap-scorre" hidden>
+              <table class="ap-tabella" aria-labelledby="voci-titolo">
                 <thead>
                   <tr>
-                    <th scope="col">Inizio</th>
+                    <th scope="col" class="avv-inizio">Inizio</th>
                     <th scope="col">Fine</th>
-                    <th scope="col">Voce</th>
+                    <th scope="col">Avvenimento</th>
                     <th scope="col">Dettaglio</th>
-                    <th scope="col">Azioni</th>
+                    <th scope="col"><span class="solo-lettori">Comandi</span></th>
                   </tr>
                 </thead>
                 <tbody id="voci-righe"></tbody>
               </table>
             </div>
-            <p class="soft">Un clic sull'ora porta il cursore sull'evento, senza cambiare la durata. Le anomalie sono suggerite dall'app quando un valore si allontana dalla mediana mobile della stessa notte: non sono una diagnosi.</p>
-            <ul class="regola soft">
+            <p id="voci-vuoto" class="ap-nota" hidden></p>
+            <p id="voci-altre" class="ap-nota" hidden></p>
+            <p class="ap-nota">Un clic su una riga fissa lì il punto, senza cambiare la durata. Non è una diagnosi.</p>
+            <details class="avv-come">
+              <summary>Come vengono trovati</summary>
+              <p class="ap-nota">Le anomalie sono suggerite dall'app quando un valore si allontana dalla mediana mobile della stessa notte: non sono una diagnosi.</p>
+              <ul class="ap-nota">
               <li>Battito: almeno 15 bpm dalla mediana dei 5 minuti attorno.</li>
               <li>R-R filtrati (candidati): almeno il 25% della mediana dei 5 minuti attorno.</li>
               <li>HRV - RMSSD (candidati): almeno il 50% della mediana della finestra di 5 minuti e di fino a 6 per lato, circa 1 ora.</li>
             </ul>
-            <p class="soft">La mediana non attraversa interruzioni, cambi di collegamento e dati non validi. Servono almeno 10 valori (3 finestre per HRV). Battito e R-R fuori soglia a non più di 30 secondi l'uno dall'altro sono una sola proposta. Valori di partenza, non validati.</p>
-            <p class="soft">Sopra i grafici, una barretta blu per ogni anomalia. Quelle non eliminate entrano nell'esportazione come confermate; per correggerne una, eliminala e crea una nota. HRV: battiti NN non verificati. Non per diagnosi.</p>
+              <p class="ap-nota">La mediana non attraversa interruzioni, cambi di collegamento e dati non validi. Servono almeno 10 valori (3 finestre per HRV). Battito e R-R fuori soglia a non più di 30 secondi l'uno dall'altro sono una sola proposta. Valori di partenza, non validati.</p>
+              <p class="ap-nota">Sopra i grafici, una barretta blu per ogni anomalia. Quelle non eliminate entrano nell'esportazione come confermate; per correggerne una, eliminala e crea una nota. HRV: battiti NN non verificati. Non per diagnosi.</p>
+            </details>
           </div>
         </details>
 
-        <details id="cons-hrv-scheda" class="card strumento" hidden>
+        <details id="cons-hrv-scheda" class="ap-scheda ap-richiudibile" hidden>
           <summary>
-            <h2 id="cons-hrv-tabella-titolo">Finestre HRV</h2>
-            <svg class="freccia" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 7 9 11.5 13.5 7"></path></svg>
+            <h2 id="cons-hrv-tabella-titolo" class="ap-sezione">Finestre HRV</h2>
+            <span class="ap-riassunto"></span>
+            <svg class="ap-freccia" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 7 9 11.5 13.5 7"></path></svg>
           </summary>
-          <div class="strumento-corpo">
-            <div id="cons-hrv-scroll" class="table-wrap">
-              <table class="tabella-hrv" aria-labelledby="cons-hrv-tabella-titolo">
+          <div>
+            <div id="cons-hrv-scroll" class="ap-scorre">
+              <table class="ap-tabella tabella-hrv" aria-labelledby="cons-hrv-tabella-titolo">
                 <thead>
                   <tr>
                     <th scope="col">Finestra</th>
-                    <th scope="col">R-R medio (ms)<span id="cons-col-rr-nota" class="soft col-nota">da R-R grezzi</span></th>
+                    <th scope="col">R-R medio (ms)<span id="cons-col-rr-nota" class="col-nota">da R-R grezzi</span></th>
                     <th scope="col">SDRR (ms)</th>
                     <th scope="col">RMSSD (ms)</th>
                     <th scope="col">pNN50 (%)</th>
@@ -488,14 +504,14 @@
                 <tbody id="cons-hrv-righe"></tbody>
               </table>
             </div>
-            <p id="cons-hrv-vuoto" class="soft" hidden>Nessuna finestra HRV in questo intervallo.</p>
-            <p id="cons-hrv-nota" class="soft"></p>
+            <p id="cons-hrv-vuoto" class="ap-nota" hidden>Nessuna finestra HRV in questo intervallo.</p>
+            <p id="cons-hrv-nota" class="ap-nota"></p>
           </div>
         </details>
 
         <div id="cons-finestrella"></div>
 
-        <div class="barra-nota">
+        <div class="navigatore-posto">
           <p id="ann-esito" class="chip-esito" role="status"></p>
           <div id="cons-navigatore"></div>
         </div>
@@ -557,6 +573,7 @@
   <script src="vista.js"></script>
   <script src="etichette.js"></script>
   <script src="avvenimenti.js"></script>
+  <script src="gesti.js"></script>
   <script src="grafici.js"></script>
   <script src="navigatore.js"></script>
   <script src="annota.js"></script>

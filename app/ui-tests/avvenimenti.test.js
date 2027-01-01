@@ -94,6 +94,7 @@ function dom() {
     replaceChildren(...figli) { this.children = figli; },
     setAttribute(k, v) { this.attributi[k] = v; },
     addEventListener(tipo, fai) { this.ascolti[tipo] = fai; },
+    focus(opzioni) { this.fuoco?.(opzioni); },
   });
   const crea = (tag) => {
     const n = nodo(tag);
@@ -119,7 +120,7 @@ test("il menu ha riepilogo, titolo col conteggio, filtri, nota, errore, vuoto ed
     ["avv-legenda", "colonna-titolo", "colonna-conta", "colonna-altre", "colonna-errore", "colonna-vuota", "colonna-righe"],
   );
   assert.deepEqual(tutti(radice).filter((n) => n.textContent).map((n) => n.textContent),
-    ["Riepilogo segnaposti", "Nel tratto visibile", "Tutte", "Lunghe", "Brevi", "Punte"]);
+    ["Riepilogo avvenimenti", "Nel tratto visibile", "Tutte", "Lunghe", "Brevi", "Punte"]);
   assert.equal(per(radice, "colonna-errore").className, "ap-errore");
   const filtri = tutti(radice).filter((n) => n.dataset.colonna);
   filtri[2].ascolti.click();
@@ -131,10 +132,12 @@ test("il menu ha riepilogo, titolo col conteggio, filtri, nota, errore, vuoto ed
 test("il conteggio e la nota di ciò che il filtro nasconde", () => {
   const radice = dom()("section");
   const menu = avv.menu(radice, { filtri: [["tutte", "Tutte"]], scegli() {} });
-  menu.conta(31);
-  assert.equal(per(radice, "colonna-conta").textContent, "31 voci");
-  menu.conta(1);
-  assert.equal(per(radice, "colonna-conta").textContent, "1 voce");
+  menu.conta(25);
+  assert.equal(per(radice, "colonna-conta").textContent, "25 in elenco");
+  menu.conta(25, 3);
+  assert.equal(per(radice, "colonna-conta").textContent, "25 in elenco, 3 eliminati");
+  menu.conta(1, 1);
+  assert.equal(per(radice, "colonna-conta").textContent, "1 in elenco, 1 eliminato");
   // Se non si sa, niente numero.
   menu.conta(null);
   assert.equal(per(radice, "colonna-conta").textContent, "");
@@ -317,4 +320,208 @@ test("il pulsante Ripristina porta il tempo già passato, e un doppio clic non l
   assert.deepEqual(fatti, []);
   nodo.ascolti.click({ detail: 1 });
   assert.deepEqual(fatti, ["via"]);
+});
+
+test("Invio tenuto premuto sulla X non ripristina e non elimina la riga dopo: le ripetizioni cadono nel vuoto", () => {
+  dom();
+  for (const nodo of [avv.ripristino(0, "Ripristina N1", () => {}), avv.tasto("elimina", "stato", "Elimina S1", () => {})]) {
+    const fermato = (evento) => {
+      let si = false;
+      nodo.ascolti.keydown({ ...evento, preventDefault: () => (si = true) });
+      return si;
+    };
+    assert.equal(fermato({ key: "Enter", repeat: true }), true);
+    assert.equal(fermato({ key: "Enter", repeat: false }), false);
+    assert.equal(fermato({ key: "Tab", repeat: true }), false);
+  }
+});
+
+test("l'assente ha due bordi di 1 px, sopra il suo grigio", () => {
+  const { g, fatti } = tela();
+  avv.sopra(g, [voce("assente", 300, 400)], geo, (t) => t);
+  assert.deepEqual(
+    fatti.filter(([k, stile]) => k === "fillRect" && stile === "--bordo-campo").map((f) => f.slice(2)),
+    [[350, 48, 1, 100], [449, 48, 1, 100]],
+  );
+});
+
+test("una riga con testo mostra il testo, intero nel title; senza, il tipo", () => {
+  dom();
+  const seconda = (testo) => avv.riga({ chiave: "n1", ora: "01:00:00", tipo: "Nota", testo, comandi: [], scegli() {} }).children[0].children[1];
+  assert.deepEqual([seconda("Acqua bevuta").textContent, seconda("Acqua bevuta").title], ["Acqua bevuta", "Acqua bevuta"]);
+  assert.deepEqual([seconda("").textContent, seconda("").title], ["Nota", undefined]);
+  assert.deepEqual([seconda(undefined).textContent, seconda(undefined).title], ["Nota", undefined]);
+});
+
+// Un elenco di righe quanto basta a `giro` e `frecce`; `fuoco.su` è l'ultimo pulsante col focus.
+function elenco(...chiavi) {
+  const fuoco = { su: null };
+  const ascolti = {};
+  const ul = { children: [], addEventListener: (tipo, fai) => (ascolti[tipo] = fai) };
+  const pulsante = (li, className) => ({
+    className, attributi: {}, tabIndex: 0,
+    setAttribute(k, v) { this.attributi[k] = v; },
+    removeAttribute(k) { delete this.attributi[k]; },
+    closest: (s) => (s === "li" ? li : null),
+    focus() { fuoco.su = `${li.dataset.chiave} ${className}`; },
+  });
+  const riempi = (nuove) => {
+    ul.children = nuove.map((chiave) => {
+      const li = { dataset: { chiave } };
+      const nodi = [pulsante(li, "voce-riga"), pulsante(li, "avv-tasto")];
+      li.querySelectorAll = () => nodi;
+      li.querySelector = () => nodi[0];
+      return li;
+    });
+  };
+  riempi(chiavi);
+  const premi = (key, indice, altro = {}) => {
+    const evento = { key, target: ul.children[indice].querySelector(), ...altro, fermato: [] };
+    evento.preventDefault = () => evento.fermato.push("default");
+    evento.stopPropagation = () => evento.fermato.push("propagation");
+    ascolti.keydown(evento);
+    return evento.fermato;
+  };
+  const tab = () => ul.children.map((li) => li.querySelectorAll().map((b) => b.tabIndex));
+  const correnti = () => ul.children.filter((li) => li.querySelector().attributi["aria-current"] === "true").map((li) => li.dataset.chiave);
+  return { ul, fuoco, riempi, premi, tab, correnti };
+}
+
+test("nel giro del Tab resta una riga sola: la scelta, o la prima", () => {
+  const { ul, tab, correnti } = elenco("a", "b", "c");
+  avv.giro(ul, "b");
+  assert.deepEqual(tab(), [[-1, -1], [0, 0], [-1, -1]]);
+  assert.deepEqual(correnti(), ["b"]);
+  avv.giro(ul, null);
+  assert.deepEqual(tab(), [[0, 0], [-1, -1], [-1, -1]]);
+  assert.deepEqual(correnti(), []);
+  avv.giro(ul, "z");
+  assert.deepEqual([tab()[0], correnti()], [[0, 0], []]);
+  avv.giro({ children: [] }, "a");
+});
+
+test("su e giù passano alla riga accanto, col focus, e ai bordi restano fermi", () => {
+  const { ul, fuoco, premi, tab, correnti } = elenco("a", "b", "c");
+  const scelte = [];
+  avv.frecce(ul, (chiave) => scelte.push(chiave));
+  assert.deepEqual(premi("ArrowDown", 0), ["default", "propagation"]);
+  assert.deepEqual([scelte, fuoco.su, correnti()], [["b"], "b voce-riga", ["b"]]);
+  assert.deepEqual(tab(), [[-1, -1], [0, 0], [-1, -1]]);
+  premi("ArrowUp", 1);
+  assert.deepEqual([scelte, fuoco.su], [["b", "a"], "a voce-riga"]);
+  assert.deepEqual(premi("ArrowUp", 0), ["default", "propagation"]);
+  premi("ArrowDown", 2);
+  assert.deepEqual(scelte, ["b", "a"]);
+});
+
+test("con un modificatore o un altro tasto le frecce della colonna non fanno niente", () => {
+  const { ul, premi } = elenco("a", "b");
+  avv.frecce(ul, () => assert.fail("non doveva scegliere"));
+  for (const tasto of ["altKey", "ctrlKey", "metaKey", "shiftKey"]) assert.deepEqual(premi("ArrowDown", 0, { [tasto]: true }), []);
+  assert.deepEqual(premi("ArrowLeft", 0), []);
+  assert.deepEqual(premi("Enter", 0), []);
+});
+
+test("se la scelta ricrea le righe, il focus va a quella nuova", () => {
+  const { ul, fuoco, riempi, premi, tab } = elenco("a", "b");
+  avv.frecce(ul, () => riempi(["nuova", "a", "b"]));
+  premi("ArrowDown", 0);
+  assert.equal(fuoco.su, "b voce-riga");
+  assert.deepEqual(tab(), [[-1, -1], [-1, -1], [0, 0]]);
+});
+
+test("un assente tagliato dal margine non ha il bordo da quel lato", () => {
+  const bordi = (da, a) => {
+    const { g, fatti } = tela();
+    avv.sopra(g, [voce("assente", da, a)], geo, (t) => t);
+    return fatti.filter(([k, stile]) => k === "fillRect" && stile === "--bordo-campo").map((f) => f[2]);
+  };
+  assert.deepEqual(bordi(-100, 400), [449]);
+  assert.deepEqual(bordi(300, 2000), [350]);
+  assert.deepEqual(bordi(-100, 2000), []);
+  assert.deepEqual(bordi(0, 1000), [50, 1049]);
+});
+
+const cella = (td) => tutti(td).map((n) => n.textContent).join("");
+
+test("una riga di tabella: inizio, fine, avvenimento, dettaglio e comandi; le celle vuote hanno il trattino", () => {
+  dom();
+  const fatto = [];
+  const croce = avv.tasto("elimina", "elimina", "Elimina la nota delle 01:00:00", () => {});
+  const tr = avv.rigaTabella({ chiave: "v1", ora: "01:00:00", nome: "Nota", dettaglio: "Bagno", comandi: [croce], scegli: () => fatto.push("scelta") });
+  assert.equal(tr.tag, "tr");
+  assert.equal(tr.dataset.chiave, "v1");
+  assert.equal(tr.className, "avv-tr");
+  assert.deepEqual(tr.children.map(cella), ["01:00:00", "-", "Nota", "Bagno", ""]);
+  assert.equal(tr.children[1].className, "avv-vuota");
+  const ora = tr.children[0].children[0];
+  assert.deepEqual([ora.tag, ora.type, ora.className], ["button", "button", "voce-riga"]);
+  assert.deepEqual(tr.children[4].children[0].children, [croce]);
+  // Senza dettaglio e fine due trattini grigi; senza comandi la cella resta vuota.
+  const vuota = avv.rigaTabella({ chiave: "v2", ora: "02:00:00", nome: "Assente", comandi: [], scegli() {} });
+  assert.deepEqual(vuota.children.map((td) => [cella(td), td.className]), [["02:00:00", ""], ["-", "avv-vuota"], ["Assente", ""], ["-", "avv-vuota"], ["", ""]]);
+});
+
+test("il clic sulla riga la sceglie, quello su un comando no", () => {
+  dom();
+  const fatto = [];
+  const tr = avv.rigaTabella({ chiave: "v1", ora: "01:00:00", nome: "Nota", comandi: [], scegli: () => fatto.push("scelta") });
+  tr.ascolti.click({ target: { closest: () => null } });
+  tr.ascolti.click({ target: { closest: (s) => (s === "button" ? {} : null) } });
+  assert.deepEqual(fatto, ["scelta"]);
+  // L'ora è un pulsante: il suo clic (anche da Invio) sceglie da sé.
+  tr.children[0].children[0].ascolti.click({});
+  assert.deepEqual(fatto, ["scelta", "scelta"]);
+});
+
+test("una riga eliminata lo dice anche a chi non vede la barra", () => {
+  dom();
+  const tr = avv.rigaTabella({ chiave: "v1", ora: "01:00:00", fine: "01:00:02", nome: "Breve", dettaglio: "2 s", sbarrata: true, comandi: [], scegli() {} });
+  assert.equal(tr.className, "avv-tr avv-tr--eliminata");
+  assert.deepEqual(tr.children.map(cella).slice(0, 4), ["01:00:00", "01:00:02", "Breve", "2 s"]);
+});
+
+test("la tabella si ferma a 500 righe e dice quante mancano", () => {
+  const lista = Array.from({ length: 1400 }, (_, i) => i);
+  assert.deepEqual(avv.taglia(lista), { viste: lista.slice(0, 500), altre: "Altri 900: restringi con i filtri" });
+  assert.deepEqual(avv.taglia(lista.slice(0, 500)), { viste: lista.slice(0, 500), altre: "" });
+  assert.equal(avv.taglia(lista.slice(0, 501)).altre, "Un altro: restringi con i filtri");
+});
+
+test("il secondo clic di un doppio clic su un tasto tondo non conta", () => {
+  dom();
+  const fatto = [];
+  const tasto = avv.tasto("recupera", "recupera", "Recupera l'avvenimento delle 01:00:00", () => fatto.push("via"));
+  for (const detail of [1, 2, 3, 0]) tasto.ascolti.click({ detail });
+  // Il clic singolo e quello da tastiera (detail 0).
+  assert.deepEqual(fatto, ["via", "via"]);
+});
+
+test("il pulsante della riga di tabella dice tutta la riga, anche che è eliminata", () => {
+  dom();
+  const detto = (campi) => avv.rigaTabella({ chiave: "v", ora: "01:00:00", comandi: [], scegli() {}, ...campi }).children[0].children;
+  const [intera] = detto({ nome: "Breve", dettaglio: "2 s", sbarrata: true });
+  assert.equal(intera.attributi["aria-label"], "01:00:00, Breve, 2 s, eliminato");
+  assert.equal(detto({ nome: "Breve", dettaglio: "2 s", sbarrata: true }).length, 1);
+  assert.equal(detto({ nome: "Assente" })[0].attributi["aria-label"], "01:00:00, Assente");
+});
+
+test("un clic sulla riga, o sull'ora, porta il focus sul pulsante prima di scegliere, senza scorrere", () => {
+  dom();
+  const fatto = [];
+  const tr = avv.rigaTabella({ chiave: "v", ora: "01:00:00", nome: "Nota", comandi: [], scegli: () => fatto.push("scelta") });
+  const voce = tr.children[0].children[0];
+  voce.fuoco = (opzioni) => fatto.push(`focus ${opzioni?.preventScroll}`);
+  tr.ascolti.click({ target: { closest: () => null } });
+  voce.ascolti.click({});
+  assert.deepEqual(fatto, ["focus true", "scelta", "focus true", "scelta"]);
+});
+
+test("anche nella colonna un clic porta il focus sulla riga prima di sceglierla, senza scorrere", () => {
+  dom();
+  const fatto = [];
+  const voce = avv.riga({ chiave: "v1", ora: "01:00:00", tipo: "Nota", comandi: [], scegli: () => fatto.push("scelta") }).children[0];
+  voce.fuoco = (opzioni) => fatto.push(`focus ${opzioni?.preventScroll}`);
+  voce.ascolti.click({});
+  assert.deepEqual(fatto, ["focus true", "scelta"]);
 });
