@@ -124,6 +124,7 @@
       const x = (ms) => ((ms - night.origin) / (night.end - night.origin)) * width;
       g.fillStyle = color("--superficie-quieta");
       g.fillRect(0, 0, width, STRIP);
+      if (state.zones?.length) window.avvenimenti.miniatura(g, state.zones, x, STRIP, color);
       if (curve?.tratti.length) {
         const height = curve.alto - curve.basso || 1;
         const y = (v) => STRIP - 3 - ((v - curve.basso) / height) * (STRIP - 6);
@@ -164,9 +165,10 @@
       root.classList.toggle("navigatore-nascosto", !state || !seen);
     }
 
-    // `next`: `{night, curve, ticks, view, point, marks, clock, annotate}`, o `null`
+    // `next`: `{night, curve, ticks, view, point, marks, zones, clock, annotate}`, o `null`
     // finché la notte non c'è. `curve` è `{tratti: [[[ms, min, max]]], basso, alto}`,
-    // `ticks` `[{ms, testo}]`, `clock(ms)` l'ora da scrivere.
+    // `ticks` `[{ms, testo}]`, `zones` gli avvenimenti da disegnare in grigio
+    // (avvenimenti.js), `clock(ms)` l'ora da scrivere.
     function update(value) {
       state = value;
       visibility();

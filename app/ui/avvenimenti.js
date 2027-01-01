@@ -1,0 +1,154 @@
+"use strict";
+
+// Gli avvenimenti della notte sui grafici, nella miniatura e in legenda. Comune a PolarPAP
+// ed EMGPAP e con avvenimenti.css: non sa nulla dell'app che lo ospita. Un avvenimento è
+// `{famiglia, da_ms, a_ms, testo}`, con `a_ms` nullo per un istante. La geometria di un
+// grafico è `{da, a, sinistra, larghezza, alto, altezza}`: il tratto di tempo e il riquadro
+// del segnale in px. `color(token)` legge un token di tokens.css.
+(() => {
+  const FAMIGLIE = [["rilevati", "Rilevati"], ["tuoi", "Tuoi"], ["sospetto", "Sospetto"], ["assente", "Assente"]];
+  // Una barretta o una zona più stretta non si vede.
+  const MINIMA = 4;
+
+  const fineDi = (v) => Math.max(v.a_ms ?? v.da_ms, v.da_ms + 1);
+  const nelTratto = (voci, da, a) => voci.filter((v) => v.da_ms < a && fineDi(v) > da);
+
+  function conta(voci, da, a) {
+    const totali = Object.fromEntries(FAMIGLIE.map(([famiglia]) => [famiglia, 0]));
+    for (const v of nelTratto(voci, da, a)) totali[v.famiglia]++;
+    return totali;
+  }
+
+  const xDi = (geo) => (ms) =>
+    geo.sinistra + Math.max(0, Math.min(1, (ms - geo.da) / (geo.a - geo.da))) * geo.larghezza;
+
+  // Le voci di una famiglia nel tratto, con i pixel che occupano.
+  function zone(voci, geo, famiglia) {
+    const x = xDi(geo);
+    return nelTratto(voci, geo.da, geo.a)
+      .filter((v) => v.famiglia === famiglia)
+      .map((voce) => {
+        const w = Math.max(MINIMA, x(fineDi(voce)) - x(voce.da_ms));
+        return { voce, x: Math.min(x(voce.da_ms), geo.sinistra + geo.larghezza - MINIMA), w };
+      });
+  }
+
+  // Sotto griglia e curva: il rigato del sospetto e la fascia chiara dei tuoi.
+  function sfondo(g, voci, geo, color) {
+    const { alto, altezza } = geo;
+    g.fillStyle = color("--accento-tenue");
+    for (const { voce, x, w } of zone(voci, geo, "tuoi")) {
+      if (voce.a_ms !== null) g.fillRect(x, alto, w, altezza);
+    }
+    g.strokeStyle = color("--bordo-campo");
+    g.lineWidth = 1;
+    for (const { x, w } of zone(voci, geo, "sospetto")) {
+      g.save();
+      g.beginPath();
+      g.rect(x, alto, w, altezza);
+      g.clip();
+      g.beginPath();
+      for (let at = x - altezza; at < x + w; at += 8) {
+        g.moveTo(at, alto + altezza);
+        g.lineTo(at + altezza, alto);
+      }
+      g.stroke();
+      g.restore();
+    }
+  }
+
+  // Sopra la curva: il grigio pieno di ciò che manca, i triangoli e le scritte dei tuoi, le
+  // barrette dei rilevati. Torna `{barrette, scritte}`: ogni barretta è la sua voce con
+  // `x`, `w`, `y`; le scritte sono i gruppi di etichette.js.
+  function sopra(g, voci, geo, color) {
+    const etichette = window.etichette;
+    const { alto, altezza } = geo;
+    const destra = geo.sinistra + geo.larghezza;
+    const x = xDi(geo);
+    g.fillStyle = color("--dato-passato");
+    for (const zona of zone(voci, geo, "assente")) g.fillRect(zona.x, alto, zona.w, altezza);
+
+    const tuoi = nelTratto(voci, geo.da, geo.a).filter((v) => v.famiglia === "tuoi");
+    g.fillStyle = g.strokeStyle = color("--accento");
+    g.lineWidth = 2;
+    for (const v of tuoi) {
+      const at = x(v.da_ms);
+      if (v.a_ms === null) {
+        g.beginPath();
+        g.moveTo(at, alto);
+        g.lineTo(at, alto + altezza);
+        g.stroke();
+      }
+      g.beginPath();
+      g.moveTo(at - 5, alto);
+      g.lineTo(at + 5, alto);
+      g.lineTo(at, alto + 8);
+      g.fill();
+    }
+
+    const barrette = zone(voci, geo, "rilevati").map(({ voce, x: sinistra, w }) => ({ ...voce, x: sinistra, w, y: etichette.BAR_TOP }));
+    g.fillStyle = color("--accento-pieno");
+    for (const b of barrette) g.fillRect(b.x, b.y, b.w, etichette.BAR_HIGH);
+    // La voce scelta è contornata, sopra le barrette vicine.
+    g.strokeStyle = color("--testo");
+    for (const b of barrette) {
+      if (b.selected) g.strokeRect(b.x - 1, b.y - 1, b.w + 2, etichette.BAR_HIGH + 2);
+    }
+
+    const scritte = etichette(
+      tuoi.map((v) => {
+        // Una nota lunghissima si taglia prima di misurarla.
+        let label = v.testo.slice(0, 200);
+        if (g.measureText(label).width > destra - 4) {
+          while (label && g.measureText(`${label}...`).width > destra - 4) label = label.slice(0, -1);
+          label += "...";
+        }
+        return { x: x(v.da_ms), w: g.measureText(label).width + 2, label: { label } };
+      }),
+      destra,
+      etichette.countWidth(g),
+    );
+    etichette.draw(g, scritte, () => color("--accento-forte"));
+    return { barrette, scritte };
+  }
+
+  // Il motivo delle zone di sospetto e assente sotto il puntatore, una per riga, o `null`.
+  function motivo(voci, geo, x, y) {
+    if (y < geo.alto || y > geo.alto + geo.altezza) return null;
+    const qui = [...zone(voci, geo, "sospetto"), ...zone(voci, geo, "assente")]
+      .filter((z) => x >= z.x && x <= z.x + z.w)
+      .map((z) => z.voce.testo);
+    return qui.length ? [...new Set(qui)].join("\n") : null;
+  }
+
+  // Le zone grigie della notte in piccolo: `x(ms)` è quello della miniatura.
+  function miniatura(g, voci, x, alto, color) {
+    g.fillStyle = color("--dato-passato");
+    for (const v of voci) {
+      if (v.famiglia !== "sospetto" && v.famiglia !== "assente") continue;
+      g.fillRect(x(v.da_ms), 0, Math.max(1, x(v.a_ms ?? v.da_ms) - x(v.da_ms)), alto);
+    }
+  }
+
+  // La legenda dentro `root`, con i conteggi del tratto visibile; dove non si sanno, "-".
+  function legenda(root, conteggi) {
+    root.classList.add("avv-legenda");
+    root.replaceChildren(...FAMIGLIE.map(([famiglia, nome]) => {
+      const span = (className, content = "") => {
+        const el = document.createElement("span");
+        el.className = className;
+        el.textContent = content;
+        return el;
+      };
+      const segno = span(`avv-segno avv-segno--${famiglia}`);
+      segno.setAttribute("aria-hidden", "true");
+      const voce = span("avv-voce");
+      voce.append(segno, span("avv-nome", nome), span("avv-conta", String(conteggi?.[famiglia] ?? "-")));
+      return voce;
+    }));
+  }
+
+  const avvenimenti = { FAMIGLIE, nelTratto, conta, sfondo, sopra, motivo, miniatura, legenda };
+  if (typeof module === "object") module.exports = avvenimenti;
+  else window.avvenimenti = avvenimenti;
+})();

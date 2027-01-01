@@ -1,0 +1,11 @@
+/* La legenda delle quattro famiglie (avvenimenti.js). Comune a PolarPAP ed EMGPAP: blocco autonomo, con i soli token di tokens.css. In colonna due righe da due; sotto i 1000 px una riga sopra il primo grafico. */
+.avv-legenda { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--spazio-1) var(--spazio-3); margin: 0; font-size: 12px; line-height: 18px; color: var(--testo-secondario); }
+.avv-voce { display: flex; align-items: center; gap: var(--spazio-2); min-width: 0; }
+.avv-conta { color: var(--testo); font-weight: 600; font-variant-numeric: tabular-nums; }
+.avv-segno { flex: none; width: 12px; height: 12px; }
+.avv-segno--rilevati { background: var(--accento-pieno); width: 5px; margin: 0 var(--spazio-1); }
+.avv-segno--tuoi { height: 0; width: 0; border-left: 6px solid transparent; border-right: 6px solid transparent; border-top: 9px solid var(--accento); }
+.avv-segno--sospetto { background: repeating-linear-gradient(135deg, var(--bordo-campo) 0 1px, var(--superficie-quieta) 1px 4px); }
+.avv-segno--assente { background: var(--dato-passato); }
+.avv-legenda--riga { display: flex; flex-wrap: wrap; gap: var(--spazio-2) var(--spazio-5); width: 100%; }
+@media (min-width: 1000px) { .avv-legenda--riga { display: none; } }
