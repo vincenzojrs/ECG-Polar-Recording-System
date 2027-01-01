@@ -181,6 +181,16 @@
     if (isOpen() && editing === id) hide();
   }
 
+  // Prima di rimuovere `id`: la finestrella che lo modifica si chiude, ma una bozza si perde
+  // solo se l'utente la scarta. `false`: la nota resta. Con un salvataggio in corso il testo
+  // non si perde e non si chiede.
+  async function release(id) {
+    if (!isOpen() || editing !== id) return true;
+    if (!locked() && !(await confirmLeave())) return false;
+    hide();
+    return true;
+  }
+
   // Un'altra sessione, o nessuna.
   function session(next) {
     if (next === detail) return;
@@ -202,5 +212,5 @@
 
   window.addEventListener("resize", place);
 
-  window.areaAnnotazioni = { session, open, edit, pick, removed, place, isOpen, confirmLeave, draft: () => draft };
+  window.areaAnnotazioni = { session, open, edit, pick, release, removed, place, isOpen, confirmLeave, draft: () => draft };
 })();

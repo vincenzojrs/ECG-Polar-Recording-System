@@ -80,3 +80,47 @@ test("rimozione fallita premendo \"Esporta\": l'errore compare e l'esportazione 
   assert.equal(p.visibile("cons-errore"), ROTTO);
   assert.equal(p.$("finestra-esporta").open, false);
 });
+
+// "Modifica" sulla nota 1 e, se c'è `testo`, lo si scrive senza salvare.
+async function inModifica(testo) {
+  const p = await aperta();
+  await p.premi(p.comando("nota-1", "modifica"));
+  p.campo = p.$("cons-finestrella").querySelector("textarea");
+  if (testo !== undefined) {
+    p.campo.value = testo;
+    p.campo.emetti("input");
+  }
+  await p.premi(p.comando("nota-1", "rimuovi"));
+  p.domanda = p.$("finestra-modulo");
+  p.risposta = async (valore) => {
+    await p.premi(p.domanda.querySelectorAll("button").find((b) => b.value === valore));
+    await p.avanti(6000);
+  };
+  return p;
+}
+
+test("X sulla nota in modifica con testo non salvato: \"Continua a scrivere\" non elimina nulla", async () => {
+  const p = await inModifica("bozza");
+  assert.equal(p.domanda.open, true);
+  await p.avanti(6000);
+  assert.ok(!p.chiamate.includes("remove_session_annotation"));
+  await p.risposta("");
+  assert.ok(!p.chiamate.includes("remove_session_annotation"));
+  assert.equal(p.campo.value, "bozza");
+  assert.equal(p.campo.visibile, true);
+});
+
+test("X sulla nota in modifica: \"Scarta il testo\" avvia la rimozione", async () => {
+  const p = await inModifica("bozza");
+  await p.risposta("scarta");
+  assert.equal(p.campo.visibile, false);
+  assert.ok(p.chiamate.includes("remove_session_annotation"));
+});
+
+test("X sulla nota in modifica senza modifiche: nessuna domanda", async () => {
+  const p = await inModifica();
+  assert.equal(p.domanda.open, false);
+  assert.equal(p.campo.visibile, false);
+  await p.avanti(6000);
+  assert.ok(p.chiamate.includes("remove_session_annotation"));
+});

@@ -340,12 +340,12 @@
   };
 
   // Senza domande: la riga resta barrata 5 secondi, poi la nota va via.
-  function remove(row, box) {
+  async function remove(row, box) {
     const target = detail;
     const id = row.nota;
-    failed = removalError = "";
     // Se la finestrella la sta modificando, si chiude.
-    window.areaAnnotazioni.removed(id);
+    if (!(await window.areaAnnotazioni.release(id)) || target !== detail) return;
+    failed = removalError = "";
     attese.avvia(pendingKey(id), async () => {
       const notes = await invoke("remove_session_annotation", { chiave: target.chiave, id });
       window.consultazione.notesChanged(target, notes);
