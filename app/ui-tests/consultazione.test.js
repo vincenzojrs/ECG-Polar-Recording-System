@@ -642,3 +642,58 @@ test("il nome non salvato va via se poi la nota si elimina in Consultazione", as
   await p.avanti(6000);
   assert.equal(p.visibile("avviso-reg-errore"), "");
 });
+
+// Due note prese in Registrazione, alle 00:00:01 e 00:00:02, i cui nomi lo stop non salva.
+async function nomiPersi(voci, extra = {}) {
+  let attiva = true;
+  const alle = (s) => new Date(2030, 0, 1, 0, 0, s).getTime();
+  const p = await aperta(voci, {
+    snapshot: () => istantanea({
+      attiva,
+      originale: attiva ? null : "/dati/prova/prova",
+      annotazioni: attiva ? [{ id: 8, ora_ms: alle(1), nome: "" }, { id: 9, ora_ms: alle(2), nome: "" }] : [],
+    }),
+    rename_annotation: () => { throw "Nota non salvata. disco pieno"; },
+    stop_recording: () => (attiva = false),
+    ...extra,
+  });
+  await p.premi(p.$("nav-registrazione"));
+  await p.avanti(200);
+  // La più recente è in alto.
+  const [seconda, prima] = p.$("elenco-annotazioni").querySelectorAll("input");
+  prima.value = "uno";
+  seconda.value = "due";
+  await p.premi(p.$("stop"));
+  await p.avanti(600);
+  await p.premi(p.$("nav-consultazione"));
+  await p.avanti(200);
+  p.persi = () => [...p.visibile("avviso-reg-errore").matchAll(/"(\w+)"/g)].map((m) => m[1]).sort();
+  return p;
+}
+
+test("due nomi persi a ore diverse: eliminandone una resta l'altro", async () => {
+  const p = await nomiPersi();
+  assert.deepEqual(p.persi(), ["due", "uno"]);
+  await p.premi(p.comando("nota-1", "rimuovi"));
+  await p.avanti(6000);
+  assert.deepEqual(p.persi(), ["due"]);
+});
+
+test("il nome non salvato va via quando quella nota riceve un nome in Consultazione", async () => {
+  const note = (nomi) => nomi.map(([id, s, nota]) => ({ id, codice: "manual", inizio: `00:00:0${s}`, nota }));
+  // Salva la nota 1 e il motore risponde con queste note.
+  for (const [dopo, restano] of [
+    [[[1, 1, "nome"], [2, 2, null]], ["due"]],
+    // Senza un nome, o con un'altra nota senza nome alla stessa ora, l'avviso resta.
+    [[[1, 1, null], [2, 2, null]], ["due", "uno"]],
+    [[[1, 1, "nome"], [3, 1, null], [2, 2, null]], ["due", "uno"]],
+    // Spostata a un'altra ora, è sempre quella nota.
+    [[[2, 2, null], [1, 5, "nome"]], ["due"]],
+  ]) {
+    const p = await nomiPersi([nota(1), nota(2)], { save_session_annotation: () => note(dopo) });
+    await p.premi(p.comando("nota-1", "modifica"));
+    await salvare(p);
+    await p.avanti(600);
+    assert.deepEqual(p.persi(), restano, JSON.stringify(dopo));
+  }
+});

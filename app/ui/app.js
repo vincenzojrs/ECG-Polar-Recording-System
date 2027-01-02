@@ -321,9 +321,18 @@ function noteKept(message, ...ids) {
 // Consultazione ha eliminato la nota delle `at` dalla sessione `nome`: se è quella appena
 // registrata e a quell'ora non ne resta un'altra, l'avviso non la riguarda più.
 let recorded = "";
-window.notaEliminata = (nome, at, notes) => {
-  if (recorded.split(/[\\/]/).pop() !== nome || notes.some((n) => n.inizio === at)) return;
+const justRecorded = (nome) => recorded.split(/[\\/]/).pop() === nome;
+const forgetLost = (at) => {
   for (const input of lost) if (input.dataset.at === at) lost.delete(input);
+};
+// Lo stesso quando la nota delle `at` riceve un nome in Consultazione, e a quell'ora non
+// ne resta una senza.
+window.notaNominata = (nome, at, notes) => {
+  if (justRecorded(nome) && !notes.some((n) => n.inizio === at && !n.nota)) forgetLost(at);
+};
+window.notaEliminata = (nome, at, notes) => {
+  if (!justRecorded(nome) || notes.some((n) => n.inizio === at)) return;
+  forgetLost(at);
   for (const [id, kept] of keptNotes) if (kept === at) keptNotes.delete(id);
   if (!keptNotes.size) $("nota-rimasta").hidden = true;
 };
