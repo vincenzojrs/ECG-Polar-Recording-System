@@ -64,7 +64,7 @@ fn applied(summary: &Summary) -> Option<i64> {
     json["time_shift_offset_ns"].as_str()?.parse().ok()
 }
 
-/// Al secondo più vicino, con il segno: "+2 min 30 s".
+/// Al secondo più vicino, con il segno e senza le parti a zero: "+2 min 30 s", "+1 h".
 fn signed(ns: i64) -> String {
     let seconds = ns.saturating_add(SECOND / 2).div_euclid(SECOND);
     let sign = match seconds.signum() {
@@ -72,5 +72,12 @@ fn signed(ns: i64) -> String {
         -1 => "-",
         _ => "",
     };
-    format!("{sign}{}", duration(seconds.saturating_abs() * SECOND))
+    let whole = duration(seconds.saturating_abs() * SECOND);
+    let words: Vec<&str> = whole.split(' ').collect();
+    let parts: Vec<String> = words
+        .chunks(2)
+        .filter(|part| seconds == 0 || part[0] != "0")
+        .map(|part| part.join(" "))
+        .collect();
+    format!("{sign}{}", parts.join(" "))
 }

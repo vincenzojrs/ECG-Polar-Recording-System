@@ -284,13 +284,15 @@
           <div>
             <p id="sh-motivo" class="ap-nota" hidden></p>
             <div id="sh-corpo">
+              <div id="sh-file" class="ap-avviso" role="status" hidden></div>
               <fieldset class="ap-shift" aria-labelledby="sh-titolo">
                 <label class="ap-campo">Verso<select id="sh-verso"><option>+</option><option>-</option></select></label>
                 <label class="ap-campo">Ore<input id="sh-ore" type="number" min="0" step="1" value="0" autocomplete="off"></label>
                 <label class="ap-campo">Minuti<input id="sh-minuti" type="number" min="0" max="59" step="1" value="0" autocomplete="off"></label>
                 <label class="ap-campo">Secondi<input id="sh-secondi" type="number" min="0" max="59" step="1" value="0" autocomplete="off"></label>
               </fieldset>
-              <div id="sh-errore" class="ap-errore" role="alert" hidden>Shift temporale non valido: scrivi numeri interi senza segno, con minuti e secondi da 0 a 59.</div>
+              <div id="sh-errore" class="ap-errore" role="alert" hidden>Shift temporale non valido: scrivi numeri interi senza segno, con minuti e secondi da 0 a 59, al massimo 24 ore.</div>
+              <div id="sh-salvataggio" class="ap-errore" role="alert" hidden></div>
               <p class="ap-nota">+ : l'orologio del PAP è avanti, gli orari esportati si spostano in avanti</p>
               <table class="ap-tabella ap-shift-orari" aria-labelledby="sh-titolo">
                 <thead><tr><th scope="col"><span class="solo-lettori">Estremo</span></th><th scope="col">Originale</th><th scope="col">Con lo shift</th></tr></thead>
@@ -302,7 +304,7 @@
               <div id="sh-somma" class="ap-avviso" role="status" hidden>
                 Shift già applicato. <span id="sh-somma-testo"></span>
               </div>
-              <p class="ap-nota">Lo shift si applica a tutto ciò che esporti. Gli originali non cambiano.</p>
+              <p id="sh-nota" class="ap-nota">Lo shift si applica a tutto ciò che esporti. Gli originali non cambiano.</p>
             </div>
           </div>
         </details>

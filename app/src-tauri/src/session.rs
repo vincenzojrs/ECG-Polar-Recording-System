@@ -103,7 +103,7 @@ pub struct Annotation {
 }
 
 /// Scrittura atomica: un file temporaneo nella stessa cartella, poi il cambio di nome.
-fn replace_file(directory: &Path, name: &str, content: &[u8]) -> io::Result<()> {
+pub(crate) fn replace_file(directory: &Path, name: &str, content: &[u8]) -> io::Result<()> {
     let temporary = directory.join(format!(".{name}.tmp"));
     let mut file = File::create(&temporary)?;
     file.write_all(content)?;

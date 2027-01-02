@@ -94,7 +94,7 @@ fn anteprima_dallo_scarto() {
     );
     let shown = offset_preview_in(&rome(), &one(&folder), 30);
     assert_eq!(show(&shown.gia_applicato), "+2 min 30 s");
-    assert_eq!(show(&shown.in_totale), "+3 min 0 s");
+    assert_eq!(show(&shown.in_totale), "+3 min");
 }
 
 #[test]

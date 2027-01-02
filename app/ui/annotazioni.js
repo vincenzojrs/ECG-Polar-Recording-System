@@ -150,6 +150,7 @@
     const sent = { inizio, fine, tipo: tipo || "manual", nota };
     const exact = { inizioMs: chosen.inizio, fineMs: chosen.fine };
     const id = editing;
+    const before = target.annotazioni.find((n) => n.id === id);
     finestra.error("");
     pending = target;
     finestra.lock(true);
@@ -158,6 +159,7 @@
       const notes = await invoke("save_session_annotation", { chiave: target.chiave, id, ...sent, ...exact });
       pending = null;
       window.consultazione.notesChanged(target, notes);
+      if (before && notes.find((n) => n.id === id)?.nota) window.notaNominata(target.nome, before.inizio, notes);
       if (target !== detail) return;
       hide();
       notice(`Nota delle ${inizio} salvata: è nella tabella e sui grafici.`);

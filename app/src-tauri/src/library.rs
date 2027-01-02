@@ -6,6 +6,7 @@ use crate::extract;
 use crate::log::{self, Registro};
 use crate::night::{note_id, Night, Note};
 use crate::package;
+use crate::remembered;
 use crate::session::{annotation_row, write_annotations, write_anomalies};
 use crate::sessions::{is_zip, scan, State, Summary};
 use crate::source::Source;
@@ -358,6 +359,19 @@ impl Library {
             Ok(())
         })?;
         Ok(view::notes(&night))
+    }
+
+    /// Ricorda lo Shift temporale della sessione `chiave`. Da ZIP non si ricorda.
+    pub fn save_shift(&self, chiave: &str, seconds: i64) -> Result<(), String> {
+        let _one_at_a_time = self.1.lock().unwrap_or_else(|e| e.into_inner());
+        let night = self.current(chiave)?;
+        if night.summary.state != State::Completed {
+            return Err("Lo Shift temporale accetta solo sessioni completate.".into());
+        }
+        match &night.summary.source {
+            Source::Folder(folder) => Ok(remembered::save(folder, seconds)?),
+            Source::Zip { .. } => Ok(()),
+        }
     }
 
     /// Le anomalie della sessione `chiave`. Il rumore mancante si scrive prima.

@@ -355,3 +355,22 @@ test("il nome di una nota eliminata davvero non si riporta", async () => {
   await q.avanti(600);
   await siLegge(q, "");
 });
+
+test("\"Ferma registrazione\" ritenta il salvataggio del nome: se riesce non c'è nessun avviso", async () => {
+  let guasto = true;
+  const scritti = [];
+  const p = await pagina(registratore({
+    rename_annotation: ({ name }) => {
+      if (guasto) throw `Nota non salvata. ${DISCO}`;
+      scritti.push(name);
+    },
+  }).motore);
+  scrivi(p, "ritentato").emetti("blur");
+  await p.avanti(200);
+  assert.match(p.visibile("errore-annotazione"), /disco pieno/);
+  guasto = false;
+  await p.premi(p.$("stop"));
+  assert.deepEqual(scritti, ["ritentato"]);
+  assert.equal(ferme(p), 1);
+  await siLegge(p, "");
+});

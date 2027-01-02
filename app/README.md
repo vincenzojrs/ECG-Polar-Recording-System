@@ -161,7 +161,7 @@ Le eliminate ("scartate" nei file) stanno a parte, in `anomalies.csv` (`start_un
 
 ## Prova di Shift temporale ed Esporta
 
-1. In una sessione completata apri "Shift temporale": lo Shift è zero. Scrivi verso, ore, minuti e secondi: cambia la colonna "Con lo shift" di "Inizio" e "Fine", accanto a "Originale", con data e ora. Con "-" e uno Shift che passa la mezzanotte cambia anche il giorno. Un valore vuoto, negativo, con decimali, o minuti e secondi oltre 59 danno "Shift temporale non valido". Lo Shift temporale non crea nulla: vale quando si esporta. Aprendo un'altra sessione riparte da zero.
+1. In una sessione completata apri "Shift temporale": la prima volta lo Shift è zero. Scrivi verso, ore, minuti e secondi: cambia la colonna "Con lo shift" di "Inizio" e "Fine", accanto a "Originale", con data e ora. Con "-" e uno Shift che passa la mezzanotte cambia anche il giorno. Un valore vuoto, negativo, con decimali, o minuti e secondi oltre 59 o più di 24 ore danno "Shift temporale non valido". Lo Shift temporale non crea nulla: vale quando si esporta. Chiudi la sessione e riaprila: lo Shift è quello scritto, e un'altra sessione ha il suo. Da uno ZIP funziona ma non si ricorda: dopo "Estrai" va scritto di nuovo. Se il salvataggio fallisce, Invio o l'uscita dal campo riprovano.
 2. Accendi almeno una media e premi "Esporta": controlla, in ordine, le scelte "Segnali originali" (sempre inclusi), "Note e avvenimenti" (con quante ne entrano, e un avviso se una parte dei dati non si legge), "Medie mobili" ed "Escludi gli R-R che tornano indietro nel tempo" (spento in partenza, toglie quei valori dalla copia esportata), poi "Orari", "Pacchetto" con il nome `AAAA-MM-GG_hhmmss_export.zip` e "Salva in" con "Cambia...".
 3. "Esporta": compare la percentuale, poi "Esportazione riuscita". "Mostra nella cartella" mostra il file, in "Salva in": all'inizio la cartella che contiene la sessione; con "Cambia..." un'altra (non dentro la sessione), ricordata alla riapertura. La sessione resta com'era.
 4. Esporta di nuovo: il primo file resta e il secondo prende `-2`.
@@ -172,6 +172,16 @@ Le eliminate ("scartate" nei file) stanno a parte, in `anomalies.csv` (`start_un
 9. Apri uno ZIP di una sessione completata: nel riquadro "Aperta da archivio ZIP" premi "Estrai in una cartella..." e annulla la scelta: non succede nulla. Ripeti e scegli una cartella: nasce lì la cartella della sessione (se il nome è preso, con `-2`), resta aperta la stessa sessione, ora annotabile ed esportabile; l'elenco resta quello dello ZIP e l'archivio non cambia. Durante una registrazione il pulsante è spento, con il motivo accanto, e si riattiva allo stop.
 
 Il pacchetto contiene `session.json`, i file `NNN_*.csv` e, se scelto, `annotations.csv`: le note salvate (rumore compreso) più le proposte non eliminate, come `confirmed` e con lo stesso Shift; `anomalies.csv` resta fuori. I file della sessione non cambiano. Se `anomalies.csv` non si legge non si aggiunge nessuna proposta. Le medie stanno nel campo facoltativo `moving_averages` di `session.json`, come impostazioni e non come curve; la media HRV entra solo con RMSSD sugli R-R filtrati a video. `schema_version` resta 1.
+
+### Lo Shift ricordato
+
+Sta in `polarpap.json`, nella cartella della sessione:
+
+```json
+{"versione":1,"scarto_pap_ns":"-150000000000"}
+```
+
+`scarto_pap_ns` è una stringa con i nanosecondi, con il segno (`-` vuol dire indietro), a secondi interi e al massimo di 24 ore in valore assoluto. A zero il file non c'è. Si scrive con un provvisorio (`.polarpap.json.tmp`) e un cambio di nome. Un file illeggibile, di un'altra forma o di una versione più recente non si sovrascrive e non si toglie: lo Shift parte da zero e l'app lo dice. Il file non entra nel pacchetto né nella copia con Shift temporale; `session.json` e i CSV non cambiano. PolarPAP (app Swift) lo ignora. Il riquadro Shift temporale in Registrazione non lo legge e non lo scrive.
 
 ## Limiti
 
@@ -184,6 +194,7 @@ Uguali a PolarPAP:
 
 Solo di questa app:
 
+- Lo Shift scritto in Consultazione si salva a valore finito (lasciando il campo, o cambiando sessione): uscendo dall'app con il cursore ancora nel campo l'ultimo valore non si salva.
 - Un'uscita forzata durante un'esportazione può lasciare un file nascosto `.PolarPAP-export-<codice>.tmp`. La sessione non cambia.
 - Il testo scritto nella finestrella di una nota e non salvato si perde uscendo dall'app, senza domande.
 - Un'eliminazione, o il salvataggio di un nome, che non riceve risposta blocca i comandi della Registrazione, "Ferma registrazione" compreso.

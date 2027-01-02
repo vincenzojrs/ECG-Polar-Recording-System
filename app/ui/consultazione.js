@@ -691,9 +691,18 @@
     return false;
   }
 
+  // Lo Shift scritto arriva nel file prima che la sessione cambi; se non si scrive si resta.
+  async function shiftSaved() {
+    const failed = await window.areaEsporta.flush();
+    if (!failed) return true;
+    showArea("consultazione");
+    showError(failed);
+    return false;
+  }
+
   // Con un'annotazione scritta a metà si chiede prima di lasciare la sessione.
   // Le rimozioni in attesa finiscono prima che la sessione cambi; se una fallisce si resta.
-  const mayLeave = async () => (await window.areaAnnotazioni.confirmLeave()) && flushRemovals();
+  const mayLeave = async () => (await window.areaAnnotazioni.confirmLeave()) && (await flushRemovals()) && shiftSaved();
 
   // Vince sempre l'ultimo comando: una risposta superata non cambia la schermata.
   async function openWith(hint, command, args) {

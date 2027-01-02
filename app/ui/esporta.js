@@ -9,6 +9,7 @@
   const NOT_COMPLETED = "Lo Shift temporale accetta solo sessioni completate.";
   const SIGNALS = "ECG, battito, R-R e HRV con i valori registrati";
   const FILTER = "Escludi gli R-R che tornano indietro nel tempo";
+  const FROM_ZIP = "Da archivio ZIP lo Shift temporale non viene ricordato. Per esportare estrai prima l'archivio; dopo, scrivi di nuovo lo Shift temporale.";
 
   let detail = null;
   let last = null; // l'ultima sessione mostrata
@@ -29,8 +30,11 @@
     text($(id), message);
   }
 
-  const typed = () =>
-    window.vista.offsetSeconds(...["verso", "ore", "minuti", "secondi"].map((id) => $(`sh-${id}`).value));
+  // Lo scarto scritto, al massimo 24 ore; `null` se non vale.
+  function typed() {
+    const offset = window.vista.offsetSeconds(...["verso", "ore", "minuti", "secondi"].map((id) => $(`sh-${id}`).value));
+    return offset === null || Math.abs(offset) > 86400 ? null : offset;
+  }
   const zip = () => Boolean(detail) && window.consultazione.fromZip(detail);
   const blocked = () => (detail ? window.vista.exportBlock(detail.stato, zip(), recording) : "");
 
@@ -45,23 +49,65 @@
     text($(id), content ?? "non disponibile");
   }
 
+  // Si ricorda solo ciò che si può esportare da una cartella, con un file che si capisce.
+  const remembers = () => detail?.stato === "Completata" && !zip() && !detail.scarto?.avviso;
+
+  // Una scrittura per volta, nell'ordine dei valori: vale l'ultima.
+  let sent = 0; // l'ultimo valore mandato al motore
+  let saving = null; // la scrittura in corso, con quelle in coda
+  let failed = false; // l'ultima scrittura finita di questa sessione non è riuscita
+
+  function save() {
+    const offset = typed();
+    if (offset === null || !remembers()) return;
+    sent = offset;
+    const own = detail;
+    const next = (saving ?? Promise.resolve())
+      .then(() => invoke("remember_shift", { chiave: own.chiave, scartoS: offset }))
+      .then(() => "", String)
+      .then((reason) => {
+        if (saving === next) saving = null;
+        if (own === detail) {
+          failed = Boolean(reason);
+          show("sh-salvataggio", reason);
+          if (reason) $("cons-shift").open = true;
+          renderNote();
+        }
+        return reason;
+      });
+    saving = next;
+  }
+
+  // Lo stesso numero riscritto non dà "change": riprovano Invio e l'uscita dal campo.
+  function retry() {
+    if (failed && !saving) save();
+  }
+
+  function renderNote() {
+    text($("sh-nota"), `Lo shift si applica a tutto ciò che esporti${remembers() && !failed ? " e resta ricordato per questa sessione" : ""}. Gli originali non cambiano.`);
+  }
+
+  // Prima di lasciare la sessione il valore scritto arriva nel file. Torna il motivo se non si può.
+  function flush() {
+    if (typed() !== sent) save();
+    return saving ?? Promise.resolve("");
+  }
+
   // Il riquadro: inizio e fine, originali e con lo scarto scritto, o perché non c'è Shift.
   async function renderShift() {
     const order = ++asked;
     $("cons-shift").hidden = !detail;
     if (!detail) return;
-    const why = detail.stato !== "Completata"
-      ? NOT_COMPLETED
-      : zip() ? "Per esportare estrai prima l'archivio." : "";
-    show("sh-motivo", why);
-    $("sh-corpo").hidden = Boolean(why);
-    if (why) return text($("sh-sommario"), "Non disponibile");
+    const incomplete = detail.stato !== "Completata";
+    show("sh-motivo", incomplete ? NOT_COMPLETED : zip() ? FROM_ZIP : "");
+    $("sh-corpo").hidden = incomplete;
+    if (incomplete) return text($("sh-sommario"), "Non disponibile");
+    renderNote();
     const offset = typed();
     $("sh-errore").hidden = offset !== null;
     const written = offset === null ? null : offset ? signed(offset) : "";
     if (offset === null) {
-      value("sh-inizio", null);
-      value("sh-fine", null);
+      for (const id of ["sh-inizio", "sh-fine"]) value(id, "-");
       text($("sh-sommario"), window.vista.shiftSummary(null, null));
       // La somma di prima non vale per uno scarto che non si legge.
       $("sh-somma").hidden = true;
@@ -281,10 +327,15 @@
   $("finestra-esporta").addEventListener("close", () =>
     phase === "corso" ? $("finestra-esporta").showModal() : $("cons-esporta").focus());
   $("cons-esporta").addEventListener("click", open);
-  for (const id of ["verso", "ore", "minuti", "secondi"]) $(`sh-${id}`).addEventListener("input", renderShift);
+  for (const id of ["verso", "ore", "minuti", "secondi"]) {
+    $(`sh-${id}`).addEventListener("input", renderShift);
+    $(`sh-${id}`).addEventListener("change", save);
+    $(`sh-${id}`).addEventListener("blur", retry);
+    $(`sh-${id}`).addEventListener("keydown", (e) => e.key === "Enter" && retry());
+  }
 
-  // Lo scarto riparte da zero per un'altra sessione, non quando torna la stessa dopo
-  // un'apertura non riuscita.
+  // Un'altra sessione porta il suo scarto ricordato; la stessa, quando torna dopo
+  // un'apertura non riuscita, tiene quello scritto.
   function session(next) {
     if (next === detail) return;
     detail = next;
@@ -295,10 +346,21 @@
 
   function reset() {
     last = detail;
-    $("sh-verso").value = "+";
-    for (const id of ["ore", "minuti", "secondi"]) $(`sh-${id}`).value = "0";
+    const { secondi = 0, avviso = null } = detail.scarto ?? {};
+    sent = secondi;
+    failed = false;
+    // Riassunto e orari di prima non si vedono mentre arriva l'anteprima.
+    for (const id of ["sommario", "inizio-originale", "fine-originale", "inizio", "fine"]) text($(`sh-${id}`), "");
+    const total = Math.abs(secondi);
+    $("sh-verso").value = secondi < 0 ? "-" : "+";
+    $("sh-ore").value = String(Math.floor(total / 3600));
+    $("sh-minuti").value = String(Math.floor(total / 60) % 60);
+    $("sh-secondi").value = String(total % 60);
+    show("sh-file", avviso);
+    show("sh-salvataggio", "");
     $("zip-filtro").checked = false;
-    $("cons-shift").open = false;
+    // Un avviso chiuso nel riquadro non si leggerebbe.
+    $("cons-shift").open = Boolean(avviso);
     $("sh-somma").hidden = true;
   }
 
@@ -310,5 +372,5 @@
 
   renderButton();
   renderShift();
-  window.areaEsporta = { session, recording: setRecording };
+  window.areaEsporta = { session, recording: setRecording, flush };
 })();
