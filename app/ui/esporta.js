@@ -9,7 +9,7 @@
   const NOT_COMPLETED = "Lo Shift temporale accetta solo sessioni completate.";
   const SIGNALS = "ECG, battito, R-R e HRV con i valori registrati";
   const FILTER = "Escludi gli R-R che tornano indietro nel tempo";
-  const FROM_ZIP = "Da archivio ZIP lo Shift temporale non viene ricordato. Per esportare estrai prima l'archivio.";
+  const FROM_ZIP = "Da archivio ZIP lo Shift temporale non viene ricordato. Per esportare estrai prima l'archivio; dopo, scrivi di nuovo lo Shift temporale.";
 
   let detail = null;
   let last = null; // l'ultima sessione mostrata
@@ -55,6 +55,7 @@
   // Una scrittura per volta, nell'ordine dei valori: vale l'ultima.
   let sent = 0; // l'ultimo valore mandato al motore
   let saving = null; // la scrittura in corso, con quelle in coda
+  let failed = false; // l'ultima scrittura finita di questa sessione non è riuscita
 
   function save() {
     const offset = typed();
@@ -64,16 +65,26 @@
     const next = (saving ?? Promise.resolve())
       .then(() => invoke("remember_shift", { chiave: own.chiave, scartoS: offset }))
       .then(() => "", String)
-      .then((failed) => {
+      .then((reason) => {
         if (saving === next) saving = null;
-        if (!failed) own.scarto = { ...own.scarto, secondi: offset };
         if (own === detail) {
-          show("sh-salvataggio", failed);
-          if (failed) $("cons-shift").open = true;
+          failed = Boolean(reason);
+          show("sh-salvataggio", reason);
+          if (reason) $("cons-shift").open = true;
+          renderNote();
         }
-        return failed;
+        return reason;
       });
     saving = next;
+  }
+
+  // Lo stesso numero riscritto non dà "change": riprovano Invio e l'uscita dal campo.
+  function retry() {
+    if (failed && !saving) save();
+  }
+
+  function renderNote() {
+    text($("sh-nota"), `Lo shift si applica a tutto ciò che esporti${remembers() && !failed ? " e resta ricordato per questa sessione" : ""}. Gli originali non cambiano.`);
   }
 
   // Prima di lasciare la sessione il valore scritto arriva nel file. Torna il motivo se non si può.
@@ -91,13 +102,12 @@
     show("sh-motivo", incomplete ? NOT_COMPLETED : zip() ? FROM_ZIP : "");
     $("sh-corpo").hidden = incomplete;
     if (incomplete) return text($("sh-sommario"), "Non disponibile");
-    text($("sh-nota"), `Lo shift si applica a tutto ciò che esporti${remembers() ? " e resta ricordato per questa sessione" : ""}. Gli originali non cambiano.`);
+    renderNote();
     const offset = typed();
     $("sh-errore").hidden = offset !== null;
     const written = offset === null ? null : offset ? signed(offset) : "";
     if (offset === null) {
-      value("sh-inizio", null);
-      value("sh-fine", null);
+      for (const id of ["sh-inizio", "sh-fine"]) value(id, "-");
       text($("sh-sommario"), window.vista.shiftSummary(null, null));
       // La somma di prima non vale per uno scarto che non si legge.
       $("sh-somma").hidden = true;
@@ -320,6 +330,8 @@
   for (const id of ["verso", "ore", "minuti", "secondi"]) {
     $(`sh-${id}`).addEventListener("input", renderShift);
     $(`sh-${id}`).addEventListener("change", save);
+    $(`sh-${id}`).addEventListener("blur", retry);
+    $(`sh-${id}`).addEventListener("keydown", (e) => e.key === "Enter" && retry());
   }
 
   // Un'altra sessione porta il suo scarto ricordato; la stessa, quando torna dopo
@@ -336,6 +348,9 @@
     last = detail;
     const { secondi = 0, avviso = null } = detail.scarto ?? {};
     sent = secondi;
+    failed = false;
+    // Riassunto e orari di prima non si vedono mentre arriva l'anteprima.
+    for (const id of ["sommario", "inizio-originale", "fine-originale", "inizio", "fine"]) text($(`sh-${id}`), "");
     const total = Math.abs(secondi);
     $("sh-verso").value = secondi < 0 ? "-" : "+";
     $("sh-ore").value = String(Math.floor(total / 3600));

@@ -679,6 +679,30 @@ test("due nomi persi a ore diverse: eliminandone una resta l'altro", async () =>
   assert.deepEqual(p.persi(), ["due"]);
 });
 
+test("un nome dato in un'altra sessione, alla stessa ora, non toglie l'avviso", async () => {
+  let attiva = true;
+  const p = await aperta([nota(1), nota(2)], {
+    snapshot: () => istantanea({
+      attiva,
+      originale: attiva ? null : "/dati/prova/altra",
+      annotazioni: attiva ? [{ id: 9, ora_ms: new Date(2030, 0, 1, 0, 0, 1).getTime(), nome: "" }] : [],
+    }),
+    rename_annotation: () => { throw "Nota non salvata. disco pieno"; },
+    stop_recording: () => (attiva = false),
+    save_session_annotation: () => [{ id: 1, codice: "manual", inizio: "00:00:01", nota: "nome" }],
+  });
+  await p.premi(p.$("nav-registrazione"));
+  await p.avanti(200);
+  p.$("elenco-annotazioni").querySelector("input").value = "bozza";
+  await p.premi(p.$("stop"));
+  await p.avanti(600);
+  await p.premi(p.$("nav-consultazione"));
+  await p.premi(p.comando("nota-1", "modifica"));
+  await salvare(p);
+  await p.avanti(600);
+  assert.match(p.visibile("avviso-reg-errore"), /"bozza"/);
+});
+
 test("il nome non salvato va via quando quella nota riceve un nome in Consultazione", async () => {
   const note = (nomi) => nomi.map(([id, s, nota]) => ({ id, codice: "manual", inizio: `00:00:0${s}`, nota }));
   // Salva la nota 1 e il motore risponde con queste note.
@@ -689,6 +713,7 @@ test("il nome non salvato va via quando quella nota riceve un nome in Consultazi
     [[[1, 1, "nome"], [3, 1, null], [2, 2, null]], ["due", "uno"]],
     // Spostata a un'altra ora, è sempre quella nota.
     [[[2, 2, null], [1, 5, "nome"]], ["due"]],
+    [[[2, 2, null], [1, 5, null]], ["due", "uno"]],
   ]) {
     const p = await nomiPersi([nota(1), nota(2)], { save_session_annotation: () => note(dopo) });
     await p.premi(p.comando("nota-1", "modifica"));

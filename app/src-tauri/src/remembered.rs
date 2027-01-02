@@ -13,7 +13,7 @@ const SECOND: i64 = 1_000_000_000;
 const MAX_SECONDS: u64 = 86_400;
 const INVALID: &str = "Shift temporale non valido";
 const UNREADABLE: &str = "polarpap.json non si legge, o viene da una versione più recente: lo Shift temporale parte da zero e la scelta non verrà ricordata. Il file resta com'è.";
-const NOT_SAVED: &str = "Non riesco a scrivere polarpap.json: lo Shift temporale non è stato salvato. La registrazione non è cambiata. Controlla spazio e permessi, poi scrivi di nuovo il valore.";
+const NOT_SAVED: &str = "Non riesco a scrivere polarpap.json: lo Shift temporale non è stato salvato. La registrazione non è cambiata. Controlla spazio e permessi, poi premi Invio o esci dal campo per riprovare.";
 
 /// Ciò che la pagina trova all'apertura.
 #[derive(Debug, Default, Serialize)]
@@ -41,6 +41,10 @@ fn read(folder: &Path) -> Result<i64, &'static str> {
     file.take(4096)
         .read_to_end(&mut content)
         .map_err(|_| UNREADABLE)?;
+    // Serde leggerebbe una struttura anche da un elenco.
+    if !content.trim_ascii_start().starts_with(b"{") {
+        return Err(UNREADABLE);
+    }
     let written: Written = serde_json::from_slice(&content).map_err(|_| UNREADABLE)?;
     let ns: i64 = written.scarto_pap_ns.parse().map_err(|_| UNREADABLE)?;
     let valid = written.versione == 1

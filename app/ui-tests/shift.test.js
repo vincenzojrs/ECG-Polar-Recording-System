@@ -58,6 +58,15 @@ async function aperta({ a = {}, b = {}, ...extra } = {}) {
     await p.avanti(0);
   };
   p.titolo = () => p.$("sh-sommario").textContent;
+  p.premiTasto = async (campo, key) => {
+    p.$(`sh-${campo}`).emetti("keydown", { key });
+    await p.avanti(0);
+  };
+  p.esci = async (campo) => {
+    p.$(`sh-${campo}`).emetti("blur");
+    await p.avanti(0);
+  };
+  p.ricordato = () => p.$("sh-nota").textContent.includes("resta ricordato");
   await p.apri(0);
   return p;
 }
@@ -174,7 +183,7 @@ test("file illeggibile: Shift a zero, il box si apre, si dice che non verrà ric
   assert.deepEqual(p.campi(), ["+", "0", "0", "0"]);
   assert.ok(!p.$("sh-nota").textContent.includes("ricordato"));
   await p.scrivi("minuti", "2");
-  assert.equal(p.titolo(), "+2 min 0 s");
+  assert.equal(p.titolo(), "+2 min");
   await p.apri(1);
   assert.deepEqual(p.salvati, []);
   assert.equal(p.visibile("sh-file"), "");
@@ -184,10 +193,10 @@ test("file illeggibile: Shift a zero, il box si apre, si dice che non verrà ric
 test("da ZIP lo Shift funziona, non si scrive e lo si dice", async () => {
   const p = await aperta({ a: { dettaglio: { titolo: ZIP } } });
   assert.ok(!p.$("sh-corpo").hidden);
-  assert.match(p.$("sh-motivo").textContent, /non viene ricordato/);
+  assert.match(p.$("sh-motivo").textContent, /non viene ricordato.*dopo.*scrivi(lo)? di nuovo/i);
   assert.ok(!p.$("sh-nota").textContent.includes("ricordato"));
   await p.scrivi("minuti", "2");
-  assert.equal(p.titolo(), "+2 min 0 s");
+  assert.equal(p.titolo(), "+2 min");
   assert.equal(p.visti.at(-1), 120);
   assert.ok(p.$("cons-esporta").disabled);
   await p.apri(1);
@@ -201,4 +210,133 @@ test("Esporta applica lo Shift ricordato, con il segno che si vede", async () =>
   assert.match(p.$("zip-orari").textContent, /-2 min 30 s/);
   await p.premi(p.$("zip-conferma"));
   assert.equal(chieste[0].scarto_s, -150);
+});
+
+test("dopo un salvataggio fallito, Invio o l'uscita dal campo riprovano lo stesso valore", async () => {
+  for (const riprova of [(p) => p.premiTasto("minuti", "Enter"), (p) => p.esci("minuti")]) {
+    let guasto = true;
+    const chiesti = [];
+    const p = await aperta({ remember_shift: ({ scartoS }) => { chiesti.push(scartoS); if (guasto) throw NON_SCRITTO; return null; } });
+    await p.scrivi("minuti", "2");
+    assert.ok(!p.ricordato(), "fallito");
+    await riprova(p);
+    assert.deepEqual(chiesti, [120, 120]);
+    assert.ok(!p.ricordato());
+    guasto = false;
+    await riprova(p);
+    assert.deepEqual(chiesti, [120, 120, 120]);
+    assert.equal(p.visibile("sh-salvataggio"), "");
+    assert.ok(p.ricordato());
+    await riprova(p);
+    await p.premiTasto("minuti", "a");
+    assert.equal(chiesti.length, 3, "riuscito, non si ripete");
+  }
+});
+
+test("mentre una scrittura è in corso uscire dal campo non ne accoda un'altra", async () => {
+  const { attese, remember_shift } = lento();
+  const p = await aperta({ remember_shift });
+  await p.scrivi("minuti", "2");
+  attese[0].no(NON_SCRITTO);
+  await p.avanti(0);
+  await p.esci("minuti");
+  await p.esci("minuti");
+  attese[1].si();
+  await p.avanti(0);
+  assert.equal(attese.length, 2);
+});
+
+test("l'errore di salvataggio non passa a un'altra sessione", async () => {
+  const chiesti = [];
+  const p = await aperta({ remember_shift: ({ chiave }) => { chiesti.push(chiave); throw NON_SCRITTO; } });
+  await p.scrivi("minuti", "2");
+  await p.apri(1);
+  assert.equal(p.visibile("sh-salvataggio"), "");
+  assert.ok(p.ricordato());
+  await p.esci("minuti");
+  assert.deepEqual(chiesti, ["a"]);
+});
+
+test("un errore che arriva quando la sessione è già un'altra non si mostra", async () => {
+  const { attese, remember_shift } = lento();
+  const p = await aperta({ remember_shift });
+  await p.scrivi("minuti", "2");
+  p.window.areaEsporta.session({ chiave: "b", stato: "Completata", titolo: "", altri: [], scarto: { secondi: 0, avviso: null } });
+  attese[0].no(NON_SCRITTO);
+  await p.avanti(0);
+  assert.equal(p.visibile("sh-salvataggio"), "");
+  assert.ok(p.ricordato());
+});
+
+test("le anteprime arrivate in ordine sbagliato non coprono l'ultima", async () => {
+  const attese = [];
+  const p = await aperta({ shift_offset: ({ scartoS }) => new Promise((si) => attese.push({ scartoS, si })) });
+  await p.scrivi("minuti", "1");
+  await p.scrivi("minuti", "15");
+  for (const a of [...attese].reverse()) a.si({ nuovo_inizio: `+${a.scartoS}`, pacchetto: null, gia_applicato: null });
+  await p.avanti(0);
+  assert.equal(p.$("sh-inizio").textContent, "+900");
+  assert.equal(p.titolo(), "+15 min");
+});
+
+test("finché non arriva la prima anteprima non si vede quella della sessione di prima", async () => {
+  let ferma = false;
+  const p = await aperta({
+    a: { secondi: 60 },
+    shift_offset: () => (ferma ? new Promise(() => {}) : { inizio: "22:00:00", fine: "06:00:00", nuovo_inizio: "22:01:00", nuova_fine: "06:01:00", gia_applicato: null }),
+  });
+  assert.equal(p.titolo(), "+1 min");
+  ferma = true;
+  await p.apri(1);
+  assert.equal(p.titolo(), "");
+  for (const id of ["inizio-originale", "fine-originale", "inizio", "fine"]) assert.equal(p.$(`sh-${id}`).textContent, "", id);
+});
+
+test("una sessione non completata non scrive", async () => {
+  const p = await aperta({ a: { dettaglio: { stato: "Chiusa per errore di scrittura" } } });
+  await p.scrivi("minuti", "2");
+  await p.premiTasto("minuti", "Enter");
+  await p.apri(1);
+  assert.deepEqual(p.salvati, []);
+});
+
+test("con un valore non valido \"Con lo shift\" mostra \"-\"", async () => {
+  const p = await aperta();
+  await p.scrivi("ore", "25");
+  assert.deepEqual([p.$("sh-inizio").textContent, p.$("sh-fine").textContent], ["-", "-"]);
+});
+
+test("il valore col segno omette le parti a zero, nel riassunto, in Esporta e in Registrazione", async () => {
+  for (const [secondi, testo] of [[3600, "+1 h"], [-3605, "-1 h 5 s"], [600, "+10 min"], [3720, "+1 h 2 min"]]) {
+    const p = await aperta({ a: { secondi }, snapshot: () => istantanea({ attiva: true, scarto: secondi }) });
+    await p.avanti(200);
+    assert.equal(p.titolo(), testo);
+    assert.equal(p.$("scarto-impostato").textContent, testo);
+    assert.ok(p.$("avviso-reg-scarto").textContent.endsWith(` ${testo}`), p.$("avviso-reg-scarto").textContent);
+  }
+  for (const [secondi, testo] of [[3600, "+1 h"], [-3605, "-1 h 5 s"]]) {
+    const p = await aperta({ a: { secondi } });
+    await p.premi(p.$("cons-esporta"));
+    assert.ok(p.$("zip-orari").textContent.includes(`${testo}:`), p.$("zip-orari").textContent);
+  }
+  const p = await aperta({ snapshot: () => istantanea({ attiva: true, scarto: 0 }) });
+  await p.avanti(200);
+  assert.equal(p.$("scarto-impostato").textContent, "0 s");
+});
+
+test("dopo \"Estrai\" lo Shift scritto nello ZIP non si porta nella cartella", async () => {
+  const p = await aperta({
+    a: { dettaglio: { titolo: ZIP } },
+    extract_session: () => ({
+      chiave: "estratta", nome: "a", data: "01/01/2030", inizio: "00:00:00", stato: "Completata",
+      titolo: "Completata", testo: "", altri: [], fuso: "UTC", fascia: "prova", durata: "1 h", battito_medio: 60,
+      interruzioni: 0, in_totale: null, ultimo_dato: null, fine_auto: null, non_annotabile: null,
+      annotazioni_illeggibili: false, annotazioni: [], scarto: { secondi: 0, avviso: null },
+    }),
+  });
+  await p.scrivi("minuti", "2");
+  await p.premi(p.$("cons-avvisi").querySelector("button"));
+  await p.avanti(600);
+  assert.deepEqual(p.campi(), ["+", "0", "0", "0"]);
+  assert.deepEqual(p.salvati, []);
 });

@@ -86,7 +86,8 @@ function duration(seconds) {
   return parts.join(" ");
 }
 
-const signed = (s) => (s > 0 ? "+" : s < 0 ? "-" : "") + duration(Math.abs(s));
+// Lo Shift col segno, senza le parti a zero: "+1 h 2 min".
+const signed = (s) => (s ? (s > 0 ? "+" : "-") + duration(Math.abs(s)).replace(/\b0 (h|min|s)\b ?/g, "").trim() : duration(0));
 const time = (ms) => new Date(ms).toLocaleTimeString("it-IT");
 const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 

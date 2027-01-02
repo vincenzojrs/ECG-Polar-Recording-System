@@ -364,7 +364,11 @@ impl Library {
     /// Ricorda lo Shift temporale della sessione `chiave`. Da ZIP non si ricorda.
     pub fn save_shift(&self, chiave: &str, seconds: i64) -> Result<(), String> {
         let _one_at_a_time = self.1.lock().unwrap_or_else(|e| e.into_inner());
-        match &self.current(chiave)?.summary.source {
+        let night = self.current(chiave)?;
+        if night.summary.state != State::Completed {
+            return Err("Lo Shift temporale accetta solo sessioni completate.".into());
+        }
+        match &night.summary.source {
             Source::Folder(folder) => Ok(remembered::save(folder, seconds)?),
             Source::Zip { .. } => Ok(()),
         }

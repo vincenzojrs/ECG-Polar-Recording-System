@@ -112,6 +112,8 @@ fn un_file_illeggibile_o_piu_recente_non_si_tocca_mai() {
         "[]",
         r#"{"versione":2,"scarto_pap_ns":"1000000000"}"#,
         r#"{"versione":2,"altro":true}"#,
+        r#"{"versione":0,"scarto_pap_ns":"1000000000"}"#,
+        r#"[1,"60000000000"]"#,
         r#"{"scarto_pap_ns":"1000000000"}"#,
         r#"{"versione":1}"#,
         r#"{"versione":1,"scarto_pap_ns":1000000000}"#,
@@ -141,6 +143,48 @@ fn un_file_illeggibile_o_piu_recente_non_si_tocca_mai() {
     assert_eq!(fs::read_to_string(folder.join(FILE)).unwrap(), "{");
 }
 
+#[cfg(unix)]
+#[test]
+fn un_file_senza_permesso_di_lettura_non_si_tocca() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let temp = TempDir::new();
+    let folder = session(&temp.0, START);
+    let file = folder.join(FILE);
+    let content = r#"{"versione":1,"scarto_pap_ns":"60000000000"}"#;
+    fs::write(&file, content).unwrap();
+    fs::set_permissions(&file, fs::Permissions::from_mode(0o000)).unwrap();
+    let library = Library::default();
+
+    let detail = open(&library, &folder);
+    assert_eq!(detail.scarto.secondi, 0);
+    assert!(detail.scarto.avviso.is_some());
+    for seconds in [120, 0] {
+        assert!(library.save_shift(&detail.chiave, seconds).is_err());
+    }
+
+    fs::set_permissions(&file, fs::Permissions::from_mode(0o600)).unwrap();
+    assert_eq!(fs::read_to_string(&file).unwrap(), content);
+}
+
+#[test]
+fn una_sessione_non_completata_non_si_scrive() {
+    let temp = TempDir::new();
+    let library = Library::default();
+    for (i, status) in ["write_error", "recording"].into_iter().enumerate() {
+        let folder = session(&temp.0, START + i as i64 * 7200 * common::SECOND);
+        let mut metadata = json(&folder);
+        metadata["status"] = status.into();
+        fs::write(folder.join("session.json"), metadata.to_string()).unwrap();
+        let key = open(&library, &folder).chiave;
+
+        assert_eq!(
+            library.save_shift(&key, 60).unwrap_err(),
+            "Lo Shift temporale accetta solo sessioni completate."
+        );
+        assert!(!folder.join(FILE).exists(), "{status}");
+    }
+}
+
 #[test]
 fn la_scrittura_passa_da_un_file_provvisorio() {
     let temp = TempDir::new();
@@ -155,6 +199,10 @@ fn la_scrittura_passa_da_un_file_provvisorio() {
 
     assert!(
         error.starts_with("Non riesco a scrivere polarpap.json"),
+        "{error}"
+    );
+    assert!(
+        error.ends_with("poi premi Invio o esci dal campo per riprovare."),
         "{error}"
     );
     assert_eq!(saved(&folder)["scarto_pap_ns"], "60000000000");
