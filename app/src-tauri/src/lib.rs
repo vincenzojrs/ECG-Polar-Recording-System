@@ -12,6 +12,7 @@ pub mod package;
 pub mod pmd;
 pub mod quality;
 pub mod recorder;
+pub mod remembered;
 pub mod session;
 pub mod sessions;
 pub mod shift;

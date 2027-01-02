@@ -283,6 +283,11 @@ fn decide_anomaly(
     library.decide(&chiave, segnale, start_ns, decisione)
 }
 
+#[tauri::command(async)]
+fn remember_shift(library: State<Library>, chiave: String, scarto_s: i64) -> Result<(), String> {
+    library.save_shift(&chiave, scarto_s)
+}
+
 // Esporta: il pacchetto ZIP della sessione aperta, con lo scarto del riquadro Shift.
 
 /// `None` se non c'è una sessione aperta.
@@ -434,6 +439,7 @@ fn main() {
             session_log,
             decide_anomaly,
             shift_offset,
+            remember_shift,
             export_folder,
             choose_export_folder,
             export_package,

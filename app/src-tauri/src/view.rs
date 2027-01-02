@@ -3,6 +3,7 @@
 use crate::anomalies::{find, Signal};
 use crate::event_text;
 use crate::night::{Bucket, EventRow, Lost, Night, Note, Point};
+use crate::remembered::{self, Remembered};
 use crate::sessions::{State, Summary};
 use crate::source::Source;
 use jiff::civil::Time;
@@ -322,6 +323,8 @@ fn interruptions_text(count: usize) -> String {
 pub struct Detail {
     /// La cartella o l'archivio: la pagina la rimanda con ogni modifica.
     pub chiave: String,
+    /// Lo Shift temporale ricordato per questa sessione.
+    pub scarto: Remembered,
     /// Perché non si può annotare; `None` se si può.
     pub non_annotabile: Option<&'static str>,
     /// A parte: da ZIP il motivo qui sopra è un altro.
@@ -924,6 +927,7 @@ pub fn detail(night: &Night) -> Detail {
         fascia: summary.device.clone(),
         eventi: events(night),
         chiave: key(summary),
+        scarto: remembered::load(&summary.source),
         non_annotabile: not_annotatable(night),
         annotazioni_illeggibili: notes_illegible(night),
         annotazioni: notes(night),
