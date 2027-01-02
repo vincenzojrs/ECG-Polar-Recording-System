@@ -29,7 +29,7 @@ async function aperta({ voci = [], fine = 1_000_000 } = {}) {
       sessioni: [{ id: "s", nome: "prova", data: "01/01/2030", inizio: "00:00:00", durata: "16 min", stato: "Completata", note: [], apribile: true }],
     }),
     open_session: () => ({
-      chiave: "s", nome: "prova", data: "01/01/2030", giorno: "1 gennaio", inizio: "00:00:00", stato: "Completata",
+      chiave: "s", nome: "prova", data: "01/01/2030", inizio: "00:00:00", stato: "Completata",
       titolo: "Completata", testo: "", altri: [], fuso: "UTC", fascia: "prova", durata: "16 min", battito_medio: 60,
       interruzioni: 0, in_totale: null, ultimo_dato: null, fine_auto: null, non_annotabile: null,
       annotazioni_illeggibili: false, annotazioni: [],

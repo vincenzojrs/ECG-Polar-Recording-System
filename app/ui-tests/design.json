@@ -1,14 +1,14 @@
 {
-  "origine": "41641aace0b176773c7851d72514af249bd748d9",
+  "origine": "02f0f4fcd5ac5acbf8879d9593e4efa3d9edf33f",
   "file": {
-    "ui-tests/annota.test.js": "de7933b1d568bb7f07331f86850b37e5ec4227ad91330bde93f12ff899ddc642",
+    "ui-tests/annota.test.js": "accb5cad81826231568e53d2aabdef9f481622a2f2ab1d3cccef25957f9a766b",
     "ui-tests/avvenimenti.test.js": "4935d2f5d26ae6b1543ff98aa08f8b57b0776a0ed7f40a19e0bdd1c0a0611a06",
     "ui-tests/design.test.js": "c19a3a5b659270b62f9f9cbd65fa47a467e3714db40588cc0c8f44018e35c189",
     "ui-tests/etichette.test.js": "cbb511fe8b8526a53cadc5c86cfc1750e220f40500a6659f1cb619c26fe19b54",
-    "ui-tests/gesti.test.js": "80b8d092f15ec42f8c293d2c1539fb1dc9f8cde21f6854657d9b79fe51a6e210",
+    "ui-tests/gesti.test.js": "709ec2a11b217b9942efa8c86fa3a6c463cc1229e63e27e6d1d4b25d9b51801d",
     "ui-tests/navigatore.test.js": "6b3ddd90f1c49bd58b0d9210b75fdc4a0446ee99d3e57c430d2e96b9222de259",
     "ui/annota.css": "927860945f8b132b0fcb5e8d9a0b4f5a78c5c478bbe62dea7e62c35ce3426225",
-    "ui/annota.js": "36e170a2eefdbced26379ff1dfaae2a2555193a7741809828e68632a92287505",
+    "ui/annota.js": "e9ef2620e5fd882dc234e8a32f7949da2d03793766f725387adcf0d9bdc105c0",
     "ui/avvenimenti.css": "0bfec6bf021d5bfd824a757e55bbffeadf416b60fbb398505ac344da4fa762cd",
     "ui/avvenimenti.js": "8f90a3a54d811e2d2bc648b5dd02d4d6fce3abaffc876a1550d712ca999541c7",
     "ui/componenti.css": "430f6908e197b7bacd0adc03aa60695f812b2d34875eeea4d1886637f4716bea",
@@ -17,7 +17,7 @@
     "ui/fonts/OFL.txt": "995c7199cab65954f545996326755daee7b63cc6b42b06c13da1f9502ab08a99",
     "ui/fonts/PlusJakartaSans-extra.woff2": "8881b5850a1f87eef5d44dce1a88bc046a8d81ddb5c796ef2b9230d820ac4007",
     "ui/fonts/PlusJakartaSans.woff2": "a272675cd86a9534a0a89cc0186d5007fd77096a12ac43e273856d71640491bd",
-    "ui/gesti.js": "a09cfa22cabd7142f9e5bfc887225c448f099894f10668f767f928c3bdeb85c8",
+    "ui/gesti.js": "ea88debdc710753da27e9b524c99ddbda52d8fefd2259e3cdb17d5fe9db0d186",
     "ui/navigatore.css": "89fb19d6dba6daf87dd4dbb802fb1ea59b15802bc2c842987428893eb1473f1e",
     "ui/navigatore.js": "501243eb2e468ea6286573a3c610aacfaf184250c1bfe5138015c67dd838366a",
     "ui/tokens.css": "a24843e378887c33839a140b41a917422b6bd5629fa674cb3cb62321b331b639"

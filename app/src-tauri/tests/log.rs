@@ -187,7 +187,8 @@ fn states(rows: &[Voce]) -> Vec<(i64, Origine, Categoria)> {
 #[test]
 fn confermata_compare_una_volta_sola() {
     let temp = TempDir::new();
-    let (library, key) = open(&peaks(&temp.0));
+    let folder = peaks(&temp.0);
+    let (library, key) = open(&folder);
     let rows = library.log(&key).unwrap().voci;
     assert_eq!(
         states(&rows),
@@ -196,9 +197,14 @@ fn confermata_compare_una_volta_sola() {
             (500, Origine::Suggerita, Categoria::Anomalia),
         ]
     );
-    library
-        .decide(&key, Signal::Hr, at(300), Decision::Confirm)
-        .unwrap();
+    // Una conferma scritta da una versione di prima.
+    let confirmed = format!(
+        "start_unix_ns,type,end_unix_ns,value,quality,segment\n{},anomaly_hr,{},\"82 bpm, mediana 60 bpm\",confirmed,1\n",
+        at(300),
+        at(302) + 1
+    );
+    std::fs::write(folder.join("annotations.csv"), confirmed).unwrap();
+    let (library, key) = open(&folder);
     let rows = library.log(&key).unwrap().voci;
     assert_eq!(
         states(&rows),

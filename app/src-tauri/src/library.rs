@@ -19,20 +19,20 @@ use std::sync::{Arc, Mutex, MutexGuard};
 pub const SUPERSEDED: &str = "Richiesta superata da un comando successivo.";
 
 const NOT_SAVED: &str = "Non riesco a scrivere annotations.csv. La nota resta nel modulo: controlla spazio e permessi, poi riprova. I campioni non sono stati toccati.";
-const NOT_REMOVED: &str = "Non riesco a scrivere annotations.csv: la nota non è stata rimossa. Controlla spazio e permessi, poi riprova.";
+const NOT_REMOVED: &str =
+    "Non riesco a scrivere annotations.csv. Controlla spazio e permessi, poi riprova.";
 const READ_ONLY: &str = "Questa nota non si può modificare.";
 
 const NOISE_NOT_SAVED: &str = "Non riesco a scrivere annotations.csv: il rumore non è stato segnato. Controlla spazio e permessi, poi riprova.";
 const DECISION_NOT_SAVED: &str = "Non riesco a scrivere annotations.csv: la decisione non è stata salvata. Controlla spazio e permessi, poi riprova.";
 const DISCARD_NOT_SAVED: &str = "Non riesco a scrivere anomalies.csv: la decisione non è stata salvata. Controlla spazio e permessi, poi riprova.";
-const NOT_RECOVERABLE: &str = "Non posso recuperare questa anomalia: l'app oggi non la propone più e dello scarto restano solo ora e tipo. Resta tra le eliminate.";
+const NOT_RECOVERABLE: &str = "Questa anomalia non si può recuperare: l'app oggi non la propone più e, di quando l'hai eliminata, restano solo ora e tipo. Resta tra le eliminate.";
 const CHANGED: &str = "La sessione aperta è cambiata: nessuna modifica.";
 
 /// Ciò che si fa di una proposta.
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Decision {
-    Confirm,
     Discard,
     /// Torna "da decidere".
     Undo,
@@ -405,7 +405,7 @@ impl Library {
         Ok(log::table(&night, error))
     }
 
-    /// Conferma, scarta o rimette com'era la proposta di `signal` che inizia a
+    /// Scarta o rimette com'era la proposta di `signal` che inizia a
     /// `start_ns`. Scartare una confermata a mano la toglie anche dalle annotazioni.
     pub fn decide(
         &self,
@@ -423,7 +423,6 @@ impl Library {
             let gone = discarded
                 .iter()
                 .position(|d| d.0 == kind && d.1 == start_ns);
-            let decided = "Prima annulla la decisione presa su questa proposta.";
             let proposal = || {
                 find(night)
                     .into_iter()
@@ -440,14 +439,8 @@ impl Library {
                     }
                     (None, None) => {}
                 },
-                Decision::Confirm if confirmed.is_some() => {}
                 // Con la confermata ancora scritta lo scarto si era fermato a metà: si finisce.
                 Decision::Discard if gone.is_some() && confirmed.is_none() => {}
-                Decision::Confirm if gone.is_some() => return Err(decided.into()),
-                Decision::Confirm => {
-                    notes.push(confirmed_note(night, &proposal()?));
-                    notes.sort_by_key(|n| n.start_ns);
-                }
                 Decision::Discard => {
                     // La confermata vale anche se la regola non la propone più.
                     match confirmed {
@@ -500,7 +493,7 @@ impl Library {
         let options = package::Options {
             notes: request.note,
             averages,
-            offset_ns: offset_ns.ok_or("Scarto fuori dai limiti.")?,
+            offset_ns: offset_ns.ok_or("Shift temporale fuori dai limiti.")?,
             drop_backward_rr: request.filtro,
         };
         let _one_at_a_time = self.2.lock().unwrap_or_else(|e| e.into_inner());

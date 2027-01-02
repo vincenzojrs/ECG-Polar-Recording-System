@@ -424,7 +424,9 @@ impl App {
         let errore = recorder.failure().map(|error| {
             // Una sessione non completata non si copia: va detto.
             if inner.offset_ns != 0 && !recorder.recording() {
-                format!("{error} Copia con scarto non creata: la sessione non è completata.")
+                format!(
+                    "{error} Copia con Shift temporale non creata: la sessione non è completata."
+                )
             } else {
                 error.to_string()
             }
@@ -593,7 +595,7 @@ impl App {
     /// `offset_s`: quanto l'orologio del PAP è avanti rispetto al computer.
     pub fn start_recording(&self, offset_s: i64) -> Result<(), String> {
         let Some(offset_ns) = offset_s.checked_mul(1_000_000_000) else {
-            return Err("Scarto fuori dai limiti.".into());
+            return Err("Shift temporale fuori dai limiti.".into());
         };
         let mut inner = self.lock();
         let Some(parent) = inner.folder() else {

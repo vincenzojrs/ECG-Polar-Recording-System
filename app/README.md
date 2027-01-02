@@ -1,6 +1,6 @@
 # PolarPAP 2.0 (in sviluppo)
 
-App Tauri che collega un Polar H10, mostra ECG, battito, contatto e batteria e registra negli stessi file di PolarPAP (`schema_version` 1). In Consultazione rilegge le sessioni registrate, da cartella o da archivio ZIP, senza modificare i campioni: mostra le medie mobili, permette di annotare e di eliminare o recuperare le anomalie proposte, imposta lo scarto dell'orologio del PAP (Shift temporale) ed esporta un pacchetto ZIP per Sleep Guardian. PolarPAP (cartella principale della repository) resta in uso finché questa app non raggiunge la parità. Non è per diagnosi.
+App Tauri che collega un Polar H10, mostra ECG, battito, contatto e batteria e registra negli stessi file di PolarPAP (`schema_version` 1). In Consultazione rilegge le sessioni registrate, da cartella o da archivio ZIP, senza modificare i campioni: mostra le medie mobili, permette di annotare e di eliminare o recuperare le anomalie proposte, imposta lo Shift temporale (di quanto l'orologio del PAP è avanti o indietro) ed esporta un pacchetto ZIP per Sleep Guardian. PolarPAP (cartella principale della repository) resta in uso finché questa app non raggiunge la parità. Non è per diagnosi.
 
 La versione Windows si compila nei controlli automatici ma **non è provata**.
 
@@ -32,7 +32,7 @@ Prima di iniziare chiudi PolarPAP e le altre app che usano la fascia. Indossa la
 
 ## Prova della registrazione
 
-1. Senza una cartella scelta "Avvia registrazione" è spento: premi "Scegli cartella..." (diventa la predefinita), poi avvia. "Scollega", "Cerca" e "Cambia cartella" si disattivano; "Fascia", "Cartella" e "Scarto dell'orologio PAP" si chiudono, restano nello stesso ordine e si riaprono con la freccia (un riquadro riaperto resta aperto) o da soli allo stop.
+1. Senza una cartella scelta "Avvia registrazione" è spento: premi "Scegli cartella..." (diventa la predefinita), poi avvia. "Scollega", "Cerca" e "Cambia cartella" si disattivano; "Fascia", "Cartella" e "Shift temporale" si chiudono, restano nello stesso ordine e si riaprono con la freccia (un riquadro riaperto resta aperto) o da soli allo stop.
 2. Registra almeno 10 minuti e premi "Ferma registrazione". Dalla cartella principale: `python3 Tests/validate_session.py <cartella della sessione>` non deve dare errori.
 3. Durante una registrazione allontanati per poco e torna: si ricollega e la sessione resta una sola. Poi allontanati per almeno 5 minuti e torna: stesso risultato.
 4. Durante una registrazione spegni e riaccendi il Bluetooth: stesso risultato.
@@ -43,7 +43,7 @@ Prima di iniziare chiudi PolarPAP e le altre app che usano la fascia. Indossa la
 9. Staccala di nuovo e aspetta 16 minuti: la sessione si chiude da sola, compare "Registrazione chiusa automaticamente", l'app non si ricollega e il Mac può andare in stop.
 10. In `000_events.csv` (o nel file dell'ora corrispondente) devono esserci `invalid_data_start`, `invalid_data_end` e `auto_stop`.
 
-11. Negli "Eventi recenti" e, dopo lo stop, in Consultazione ogni riga ha un nome e, dove serve, un motivo in italiano: nessun "Avviso tecnico". Allontanandoti, negli "Eventi recenti" compare "Fascia scollegata" con il motivo (per esempio "La fascia si è disconnessa"); in Consultazione lo stesso motivo apre la riga "Interruzione" ("La fascia si è disconnessa. 2 min 30 s, fascia ricollegata da sola"); spegnendo il Bluetooth segue "Stato del Bluetooth", "Spento". In `000_events.csv` il `detail` di `disconnected` è in inglese (per esempio `The strap disconnected`).
+11. Negli "Avvenimenti recenti" e, dopo lo stop, in Consultazione ogni riga ha un nome e, dove serve, un motivo in italiano: nessun "Avviso tecnico". Allontanandoti, negli "Avvenimenti recenti" compare "Fascia scollegata" con il motivo (per esempio "La fascia si è disconnessa"); in Consultazione lo stesso motivo apre la riga "Interruzione" ("La fascia si è disconnessa. 2 min 30 s, fascia ricollegata da sola"); spegnendo il Bluetooth segue "Stato del Bluetooth", "Spento". In `000_events.csv` il `detail` di `disconnected` è in inglese (per esempio `The strap disconnected`).
 
 ## Prova delle note in registrazione
 
@@ -55,7 +55,7 @@ Nel riquadro "Nota" "Segna adesso" fissa l'ora; il nome si scrive dopo e si salv
    - la registrazione si chiude da sola entro i 5 secondi: "La nota non è stata eliminata: la registrazione si è chiusa prima";
    - l'eliminazione fallisce premendo "Ferma registrazione" (per esempio disco pieno): si ferma lo stesso al primo clic e l'avviso dice il motivo. Se la registrazione è rimasta aperta, l'avviso sparisce anche quando la nota viene poi eliminata davvero.
 4. Se l'eliminazione fallisce con un altro comando, quel comando non parte e il messaggio dice perché.
-5. Con un nome non ancora salvato il primo "Ferma registrazione" avvisa e non ferma; il secondo ferma.
+5. Con un nome non ancora salvato "Ferma registrazione" ferma al primo clic. Se il salvataggio non riesce, dopo lo stop si legge "Nome non salvato per la nota delle ...", con il testo, in Registrazione e in Consultazione, fino all'avvio successivo. Lo stesso quando la registrazione si chiude da sola.
 6. Uscendo dall'app durante i 5 secondi la nota resta.
 
 ## Prova della cartella e del conteggio
@@ -68,30 +68,30 @@ Nel riquadro "Nota" "Segna adesso" fissa l'ora; il nome si scrive dopo e si salv
 
 La cartella predefinita delle registrazioni e quella di esportazione si salvano in `preferenze.json`, nella cartella di configurazione dell'app.
 
-## Prova dello scarto
+## Prova dello Shift temporale in registrazione
 
-Lo scarto è quanto l'orologio del PAP è avanti (+) o indietro (-) rispetto al computer. Non si ricorda tra un avvio e l'altro.
+Lo Shift temporale è quanto l'orologio del PAP è avanti (+) o indietro (-) rispetto al computer. Non si ricorda tra un avvio e l'altro.
 
-1. Con scarto zero registra e ferma: compare solo la cartella originale.
+1. Con Shift temporale zero registra e ferma: compare solo la cartella originale.
 2. Imposta + 0 h 2 min 30 s e registra: il riquadro si chiude e il suo titolo mostra "+2 min 30 s"; riaprendolo, i campi sono bloccati. Premi "Ferma registrazione": compaiono l'originale e la copia `AAAA-MM-GG_hhmmss_shifted`, con l'ora spostata avanti di 2 min 30 s.
 3. Ripeti con il segno -: l'ora della copia è indietro.
-4. Svuota un campo, oppure scrivi un numero negativo o con decimali, e premi "Avvia registrazione": compare "Scarto non valido" e la registrazione non parte.
-5. Con uno scarto diverso da zero premi Cmd+Q durante la registrazione: la conferma nomina la copia. "Ferma e chiudi": riaprendo la cartella ci sono originale e copia, senza cartelle nascoste `.PolarPAP-shift-*`.
-6. Con uno scarto diverso da zero lascia la fascia staccata fino allo stop automatico: la copia nasce comunque.
+4. Svuota un campo, oppure scrivi un numero negativo o con decimali, e premi "Avvia registrazione": compare "Shift temporale non valido" e la registrazione non parte.
+5. Con uno Shift diverso da zero premi Cmd+Q durante la registrazione: la conferma nomina la copia. "Ferma e chiudi": riaprendo la cartella ci sono originale e copia, senza cartelle nascoste `.PolarPAP-shift-*`.
+6. Con uno Shift diverso da zero lascia la fascia staccata fino allo stop automatico: la copia nasce comunque.
 7. Dalla cartella principale: `python3 Tests/validate_session.py <cartella della copia>` non deve dare errori.
 
-Le annotazioni ("Segna adesso", nome facoltativo) si salvano dal vivo in `annotations.csv` nella cartella della sessione; la copia con scarto di questa app le sposta.
+Le annotazioni ("Segna adesso", nome facoltativo) si salvano dal vivo in `annotations.csv` nella cartella della sessione; la copia con Shift temporale di questa app le sposta.
 
-La copia fatta allo stop sposta tutti gli orari e non filtra gli R-R. Se la copia fallisce (per esempio disco pieno) l'originale resta intatto e compare "Sessione salvata, copia con scarto non riuscita" con il nome della sessione; con il disco pieno il testo dice "Spazio su disco insufficiente per la copia: liberalo, poi esporta la sessione con lo Shift temporale, in Consultazione."; l'avviso resta fino alla chiusura dell'app. Se succede dopo "Ferma e chiudi", l'app resta aperta: la chiusura successiva esce.
+La copia fatta allo stop sposta tutti gli orari e non filtra gli R-R. Se la copia fallisce (per esempio disco pieno) l'originale resta intatto e compare "Sessione salvata, copia con Shift temporale non riuscita" con il nome della sessione; con il disco pieno il testo dice "Spazio su disco insufficiente per la copia: liberalo, poi esporta la sessione con lo Shift temporale, in Consultazione."; l'avviso resta fino alla chiusura dell'app. Se succede dopo "Ferma e chiudi", l'app resta aperta: la chiusura successiva esce.
 
 ## Prova della consultazione
 
-1. Il menu ha due voci, "Registrazione" e "Consultazione". Apri "Consultazione": compare l'elenco della cartella delle registrazioni. "Apri cartella..." e "Apri ZIP..." ne scelgono un'altra; "Mostra nella cartella" la apre nel Finder.
+1. Il menu a sinistra ha "Registrazione" e "Consultazione", la sessione aperta e in fondo "Non è per diagnosi". Apri "Consultazione": compare l'elenco della cartella delle registrazioni, con "Sessione" (titolo della notte, "Inizio" e, solo se non è "Completata", lo stato), "Durata" e "Azioni". "Apri cartella..." e "Apri ZIP..." ne scelgono un'altra; "Mostra nella cartella" la apre nel Finder.
 2. Apri una sessione completata. Dall'alto: la testata con "Elenco", il titolo della notte ("Notte tra il 15 e il 16 gennaio 2026" per un inizio dalle 18:00 alle 04:59, il giorno negli altri orari), "Mostra nella cartella" ed "Esporta", e i dati: ora di inizio, stato (solo se non è "Completata"), "Fine" (solo se chiusa da sola), fascia, fuso orario e cartella, più il motivo se non si può annotare (sotto i 1000 px i dati sono chiusi in "Dettagli"); i riquadri "Durata", "Battito medio" e "Interruzioni"; "Shift temporale"; i grafici di battito, R-R, HRV ed ECG, con in basso il navigatore; a destra (finestra di almeno 1000 px) la colonna degli avvenimenti; "Avvenimenti della notte"; "Finestre HRV", chiuso all'apertura. La colonna ha "Riepilogo avvenimenti" con i conteggi "Rilevati", "Tuoi", "Sospetto" e "Assente" del tratto visibile, "Nel tratto visibile" con quante righe sono in elenco e quante eliminate, i filtri "Tutte", "Battito", "R-R" e "HRV" e l'elenco, con il testo delle note. Sotto i 1000 px restano i quattro conteggi sopra il primo grafico e al posto della colonna si usa la tabella. Il menu a sinistra resta fermo e mostra la sessione aperta.
 3. "Torna all'elenco" la lascia aperta: la voce "Consultazione" del menu riporta lì. "Chiudi sessione" la chiude.
 4. Apri uno ZIP di una sessione (per esempio creato dal Finder con "Comprimi"): compare l'avviso "Aperta da archivio ZIP".
 5. Forza l'uscita durante una registrazione, riapri l'app e apri quella sessione: "Sessione interrotta", con l'ora dell'ultimo dato scritto.
-6. Durante una registrazione apri "Consultazione": in alto compaiono stato, durata, scarto e "Vai alla registrazione"; la sessione in corso non si apre.
+6. Durante una registrazione apri "Consultazione": in alto compaiono stato, durata, Shift temporale e "Vai alla registrazione"; la sessione in corso non si apre.
 7. Dopo "Ferma registrazione" premi "Apri in Consultazione": si apre la sessione appena chiusa.
 8. Nei grafici muovi il mouse (linea, valori e ora), trascina per ingrandire (sotto i 10 secondi si allarga a 10), con Maiusc per spostarti, e fai un clic per fissare il punto. Il doppio clic apre la nota. Da tastiera Esc toglie il punto (senza punto torna alla notte intera), "A" apre la nota sul punto, le frecce spostano la vista e con Maiusc il punto; con il fuoco su un grafico Invio fissa il punto (o tiene quello fissato, se si vede) e Inizio e Fine lo portano ai bordi della vista. Fino a 30 secondi sopra l'ECG compare "Campioni originali, 130 al secondo", oltre "Panoramica ridotta". Su ogni grafico con una curva ci sono le stesse quattro famiglie: le anomalie ("Rilevati") sono barrette blu in alto, le note ("Tuoi") un triangolo con la scritta, "Sospetto" è rigato e "Assente" grigio pieno; passando sulle ultime due si legge il motivo. Un grafico con "Nessun dato" non le mostra.
 9. Nel navigatore trascina il riquadro blu e i suoi bordi (minimo 10 secondi), fai un clic fuori per centrare lì la vista, usa "Notte intera", "+" e "-" (attorno al punto fissato, se si vede), "<" e ">" (voce precedente e successiva di tutta la notte: note e anomalie non eliminate, secondo il filtro del menu, senza cambiare lo zoom). Riquadro e bordi rispondono anche alle frecce. Il primo pulsante, più grande, è "Annota", spento finché non fissi un punto. Il navigatore si vede solo quando almeno un grafico è a schermo; nella miniatura restano le zone grigie. Le scritte vicine sopra un grafico diventano un numero, che al passaggio del mouse dice cosa contiene e ingrandendo si separa.
@@ -110,10 +110,10 @@ La media è centrata. Per battito e R-R è la media semplice dei punti entro met
 ## Prova delle annotazioni
 
 1. Apri una sessione completata. Fissa un punto e premi "Annota" nel navigatore (spento senza un punto) o il tasto A, oppure fai un doppio clic su un grafico: accanto al cursore, a sinistra se c'è spazio, si apre la finestrella.
-2. Con la finestrella aperta un clic sul grafico scrive "Inizio", un trascinamento "Inizio" e "Fine". Scegli il tipo con un clic, scrivi una nota e salva, con "Salva" o con Invio. Esc la chiude, chiedendo conferma se hai scritto qualcosa, e il punto resta fissato; "Annulla" la chiude subito. Creane una anche scrivendo le ore a mano, senza fine. Compare subito nella tabella, nel menu e sui grafici.
+2. Con la finestrella aperta un clic sul grafico scrive "Inizio", un trascinamento "Inizio" e "Fine". Nessun "Tipo" è scelto in partenza: senza scelta è una "Nota"; con un clic scegli "Risveglio" o "Movimento" (premendolo di nuovo lo togli e torna "Nota"), scrivi una nota e salva, con "Salva" o con Invio. Esc la chiude, chiedendo conferma se hai scritto qualcosa, e il punto resta fissato; "Annulla" la chiude subito. Creane una anche scrivendo le ore a mano, senza fine. Compare subito nella tabella, nel menu e sui grafici.
 3. In "Avvenimenti della notte" un clic sull'ora fissa il cursore sull'evento senza cambiare la durata; se è fuori vista i grafici scorrono fin lì. "Modifica" (nel menu, la matita) riapre la finestrella: si cambiano ore, tipo e testo.
-4. "Rimuovi" (nel menu, la X) non chiede conferma: la riga resta barrata 5 secondi con "Ripristina", poi la nota viene rimossa. Se la finestrella la sta modificando con testo non salvato, prima compare "Nota non salvata": "Continua a scrivere" non rimuove nulla.
-5. Entro i 5 secondi "Apri", "Chiudi sessione", "Esporta" o "Estrai in una cartella..." rimuovono subito. Se la rimozione non riesce il comando non parte, la nota resta e compare "La nota non è stata eliminata", con il motivo. Uscendo dall'app entro i 5 secondi la nota resta.
+4. "Elimina" (nel menu, la X) non chiede conferma: la riga resta barrata 5 secondi con "Ripristina", poi la nota viene eliminata. Il riassunto della colonna la conta subito tra gli eliminati. Se la finestrella la sta modificando con testo non salvato, prima compare "Nota non salvata": "Continua a scrivere" non elimina nulla.
+5. Entro i 5 secondi "Apri", "Chiudi sessione", "Esporta" o "Estrai in una cartella..." la eliminano subito. Se l'eliminazione non riesce il comando non parte, la nota resta e compare "La nota non è stata eliminata", con il motivo. Uscendo dall'app entro i 5 secondi la nota resta.
 6. Prova i filtri della tabella: "Tutto", "Rilevati", "Tuoi", "Sospetto", "Assente" ed "Eliminati".
 7. Chiudi la sessione e riaprila: l'elenco è quello di prima.
 8. Con del testo nella finestrella premi "Chiudi sessione", oppure apri un'altra sessione: l'app chiede conferma.
@@ -126,7 +126,7 @@ Le annotazioni stanno in `annotations.csv`, nella cartella della sessione (`star
 | `type` | `awakening` | Risveglio |
 | `type` | `movement` | Movimento |
 | `type` | `manual` | Nota (anche le annotazioni di "Segna adesso") |
-| `quality` | `manual` | Si può modificare e rimuovere |
+| `quality` | `manual` | Si può modificare ed eliminare |
 
 Le righe con un'altra `quality` non si modificano da qui e vengono riscritte identiche, anche con un tipo sconosciuto. Le anomalie confermate si tolgono con "Elimina".
 
@@ -140,7 +140,7 @@ Le righe con un'altra `quality` non si modificano da qui e vengono riscritte ide
 
 ### La regola
 
-| Segnale | Confronto | Mediana mobile | Proposto se lo scarto è almeno |
+| Segnale | Confronto | Mediana mobile | Proposto se la differenza è almeno |
 |---|---|---|---|
 | Battito | ogni valore | 5 minuti centrati sul valore | 15 bpm |
 | R-R filtrati (candidati) | ogni R-R accettato | 5 minuti centrati | 25% della mediana |
@@ -157,21 +157,21 @@ Le decisioni si scrivono solo per sessioni da cartella completate o chiuse per e
 | Anomalia confermata a mano (versioni precedenti) o nel pacchetto | `anomaly_hr`, `anomaly_rr`, `anomaly_rmssd` | esclusa; vuota per un solo valore; per l'HRV la fine della finestra | es. `72 bpm, mediana 60 bpm` | `confirmed` |
 | Rumore | `noise` | fine del tratto | vuoto | `automatic` |
 
-Le eliminate ("scartate" nei file) stanno a parte, in `anomalies.csv` (`start_unix_ns,type`), che nasce al primo scarto; eliminare una confermata toglie la sua riga da `annotations.csv`, dopo aver scritto `anomalies.csv`: se una delle due scritture fallisce la conferma resta e si può riprovare. Una proposta si riconosce da tipo e istante di inizio. Il rumore si scrive quando si apre la sessione, dagli eventi `invalid_data_start` con `reason=noise` (non contatto assente, dati mancanti o segnale piatto). Inizio e fine sono quelli veri, `since_unix_ns` degli eventi di inizio e di fine (in una copia con scarto, più lo scarto); se manca, per esempio alla chiusura della sessione, o, in una copia con scarto, precede l'evento di oltre 20 s, vale l'ora dell'evento. Per le anomalie tutti i tratti non validi, di qualunque motivo, usano questi orari: lì non si propone nulla e la mediana si interrompe. In `annotations.csv` finisce solo il rumore. `schema_version` resta 1.
+Le eliminate ("scartate" nei file) stanno a parte, in `anomalies.csv` (`start_unix_ns,type`), che nasce alla prima eliminazione; eliminare una confermata toglie la sua riga da `annotations.csv`, dopo aver scritto `anomalies.csv`: se una delle due scritture fallisce la conferma resta e si può riprovare. Una proposta si riconosce da tipo e istante di inizio. Il rumore si scrive quando si apre la sessione, dagli eventi `invalid_data_start` con `reason=noise` (non contatto assente, dati mancanti o segnale piatto). Inizio e fine sono quelli veri, `since_unix_ns` degli eventi di inizio e di fine (in una copia con Shift temporale, più lo Shift); se manca, per esempio alla chiusura della sessione, o, in una copia con Shift, precede l'evento di oltre 20 s, vale l'ora dell'evento. Per le anomalie tutti i tratti non validi, di qualunque motivo, usano questi orari: lì non si propone nulla e la mediana si interrompe. In `annotations.csv` finisce solo il rumore. `schema_version` resta 1.
 
 ## Prova di Shift temporale ed Esporta
 
-1. In una sessione completata apri "Shift temporale": lo scarto è zero. Scrivi verso, ore, minuti e secondi: cambia la colonna "Con lo scarto" di "Inizio" e "Fine", accanto a "Originale", con data e ora. Con "-" e uno scarto che passa la mezzanotte cambia anche il giorno. Un valore vuoto, negativo, con decimali, o minuti e secondi oltre 59 danno "Scarto non valido". Lo Shift temporale non crea nulla: vale quando si esporta. Aprendo un'altra sessione riparte da zero.
-2. Accendi almeno una media e premi "Esporta": controlla le voci "Segnali originali" (sempre inclusi), "Note e anomalie" (con quante ne entrano, e un avviso se una parte dei dati non si legge) e "Medie mobili", la riga "Orari", "Salva in" con "Cambia..." e il nome `AAAA-MM-GG_hhmmss_export.zip`.
+1. In una sessione completata apri "Shift temporale": lo Shift è zero. Scrivi verso, ore, minuti e secondi: cambia la colonna "Con lo shift" di "Inizio" e "Fine", accanto a "Originale", con data e ora. Con "-" e uno Shift che passa la mezzanotte cambia anche il giorno. Un valore vuoto, negativo, con decimali, o minuti e secondi oltre 59 danno "Shift temporale non valido". Lo Shift temporale non crea nulla: vale quando si esporta. Aprendo un'altra sessione riparte da zero.
+2. Accendi almeno una media e premi "Esporta": controlla, in ordine, le scelte "Segnali originali" (sempre inclusi), "Note e avvenimenti" (con quante ne entrano, e un avviso se una parte dei dati non si legge), "Medie mobili" ed "Escludi gli R-R che tornano indietro nel tempo" (spento in partenza, toglie quei valori dalla copia esportata), poi "Orari", "Pacchetto" con il nome `AAAA-MM-GG_hhmmss_export.zip` e "Salva in" con "Cambia...".
 3. "Esporta": compare la percentuale, poi "Esportazione riuscita". "Mostra nella cartella" mostra il file, in "Salva in": all'inizio la cartella che contiene la sessione; con "Cambia..." un'altra (non dentro la sessione), ricordata alla riapertura. La sessione resta com'era.
 4. Esporta di nuovo: il primo file resta e il secondo prende `-2`.
-5. Estrai il pacchetto e, dalla cartella principale, `python3 Tests/validate_session.py <cartella estratta>` non deve dare errori. Senza scarto e senza filtro i CSV sono identici a quelli della sessione.
-6. Ripeti con uno scarto e con "Escludi gli R-R che tornano indietro nel tempo": orari spostati e campi `time_shift_*` in `session.json`. Importa il file in Sleep Guardian.
+5. Estrai il pacchetto e, dalla cartella principale, `python3 Tests/validate_session.py <cartella estratta>` non deve dare errori. Senza Shift e senza filtro i CSV sono identici a quelli della sessione.
+6. Ripeti con uno Shift e con "Escludi gli R-R che tornano indietro nel tempo": orari spostati e campi `time_shift_*` in `session.json`. Importa il file in Sleep Guardian.
 7. Su una notte intera premi "Annulla esportazione" a metà: non resta nessun file, né nascosto. Poi togli il permesso di scrittura alla cartella che contiene la sessione ed esporta: "Esportazione non riuscita", "Riprova".
-8. Con uno ZIP, una sessione interrotta, una chiusa per errore di scrittura e durante una registrazione "Esporta" è spento, con il motivo accanto. Con una copia già spostata "Shift temporale" avvisa "Scarto già applicato".
+8. Con uno ZIP, una sessione interrotta, una chiusa per errore di scrittura e durante una registrazione "Esporta" è spento, con il motivo accanto. Con una copia già spostata "Shift temporale" avvisa "Shift già applicato".
 9. Apri uno ZIP di una sessione completata: nel riquadro "Aperta da archivio ZIP" premi "Estrai in una cartella..." e annulla la scelta: non succede nulla. Ripeti e scegli una cartella: nasce lì la cartella della sessione (se il nome è preso, con `-2`), resta aperta la stessa sessione, ora annotabile ed esportabile; l'elenco resta quello dello ZIP e l'archivio non cambia. Durante una registrazione il pulsante è spento, con il motivo accanto, e si riattiva allo stop.
 
-Il pacchetto contiene `session.json`, i file `NNN_*.csv` e, se scelto, `annotations.csv`: le note salvate (rumore compreso) più le proposte non eliminate, come `confirmed` e con lo stesso scarto; `anomalies.csv` resta fuori. I file della sessione non cambiano. Se `anomalies.csv` non si legge non si aggiunge nessuna proposta. Le medie stanno nel campo facoltativo `moving_averages` di `session.json`, come impostazioni e non come curve; la media HRV entra solo con RMSSD sugli R-R filtrati a video. `schema_version` resta 1.
+Il pacchetto contiene `session.json`, i file `NNN_*.csv` e, se scelto, `annotations.csv`: le note salvate (rumore compreso) più le proposte non eliminate, come `confirmed` e con lo stesso Shift; `anomalies.csv` resta fuori. I file della sessione non cambiano. Se `anomalies.csv` non si legge non si aggiunge nessuna proposta. Le medie stanno nel campo facoltativo `moving_averages` di `session.json`, come impostazioni e non come curve; la media HRV entra solo con RMSSD sugli R-R filtrati a video. `schema_version` resta 1.
 
 ## Limiti
 
@@ -186,27 +186,27 @@ Solo di questa app:
 
 - Un'uscita forzata durante un'esportazione può lasciare un file nascosto `.PolarPAP-export-<codice>.tmp`. La sessione non cambia.
 - Il testo scritto nella finestrella di una nota e non salvato si perde uscendo dall'app, senza domande.
-- Una rimozione, o il salvataggio di un nome, che non riceve risposta blocca i comandi della Registrazione, "Ferma registrazione" compreso.
-- "Recupera" non può riportare un'anomalia che l'app non propone più (regola cambiata o dati non più leggibili): dello scarto restano solo ora e tipo.
+- Un'eliminazione, o il salvataggio di un nome, che non riceve risposta blocca i comandi della Registrazione, "Ferma registrazione" compreso.
+- "Recupera" non può riportare un'anomalia che l'app non propone più (regola cambiata o dati non più leggibili): dell'eliminazione restano solo ora e tipo.
 - Le soglie delle anomalie non sono validate: vanno provate su notti vere.
 - Le anomalie mai guardate entrano nel pacchetto come confermate: Sleep Guardian non le distingue da quelle controllate.
 - Le notti registrate con PolarPAP (app Swift) non hanno rumore segnato.
 - Se al rumore segue senza pausa un contatto assente o dati mancanti, tutto il tratto resta segnato come rumore.
 - Se mancano dati di battito, R-R o HRV, o si sono persi eventi, il conteggio delle anomalie non è disponibile: le proposte possono mancare. Le confermate, lette da `annotations.csv`, restano contate. Con eventi persi non si sa nemmeno quanto rumore c'è.
-- In una copia di una copia con scarto, per il rumore non ancora scritto valgono le ore degli eventi, circa 5 s dopo il tratto reale: lo scarto della prima copia non si sa più. Se quello scarto è sotto i 20 s, gli orari possono risultare sbagliati di altrettanto.
+- In una copia di una copia con Shift temporale, per il rumore non ancora scritto valgono le ore degli eventi, circa 5 s dopo il tratto reale: lo Shift della prima copia non si sa più. Se quello Shift è sotto i 20 s, gli orari possono risultare sbagliati di altrettanto.
 - I grafici mostrano i tratti non validi alle ore degli eventi: differiscono di circa 5 s da quelli usati per il rumore e le anomalie.
 - Il tratto "Dati non validi" è scritto quando l'app se ne accorge, circa 5 s dopo l'inizio reale: quei secondi entrano nella media mobile. Anche la fine è scritta circa 5 s dopo, quindi circa 5 s di segnale buono ne restano esclusi.
-- Solo nelle copie con scarto: se un evento è scritto oltre 20 s dopo l'istante che descrive (il Mac in sospensione, che lo scrive al risveglio, o pacchetti della fascia molto radi), anche la ricerca delle anomalie usa l'ora dell'evento.
-- Una copia con scarto fatta dall'app Swift non porta `anomalies.csv`: lì le scartate ricomparirebbero.
+- Solo nelle copie con Shift temporale: se un evento è scritto oltre 20 s dopo l'istante che descrive (il Mac in sospensione, che lo scrive al risveglio, o pacchetti della fascia molto radi), anche la ricerca delle anomalie usa l'ora dell'evento.
+- Una copia con Shift fatta dall'app Swift non porta `anomalies.csv`: lì le scartate ricomparirebbero.
 - Sulle anomalie non si decide se `annotations.csv` o `anomalies.csv` sono illeggibili o cambiati sul disco dopo l'apertura.
 - L'app non scrive `annotations.csv` se è illeggibile (anche per una riga finale incompleta o un'intestazione diversa) o se è cambiato sul disco dopo l'apertura: in questo caso va riaperta la sessione.
 - Nella notte del ritorno all'ora solare, un'ora scritta a mano in un'annotazione, nell'ora ripetuta, vale la prima volta; quella scelta dal grafico vale l'istante scelto.
 - In una registrazione più lunga di 24 ore, un'ora di un'annotazione scritta a mano vale il primo giorno: correggere l'inizio di una nota del secondo giorno la sposta al primo.
 - I grafici sono ridotti alle colonne disponibili quando si calcolano: allargando molto la finestra si ridisegnano gli stessi punti, fino a un nuovo cambio di scelta.
-- Se allo stop la copia con scarto è in corso, l'uscita aspetta che finisca; se fallisce con "Ferma e chiudi", l'app resta aperta. Un'uscita forzata può lasciare una cartella nascosta `.PolarPAP-shift-*` incompleta; l'originale resta intatto.
-- Lo "scarto già applicato" è quello scritto in `session.json`, cioè dell'ultima copia: dopo più copie una dall'altra non è la somma di tutte.
+- Se allo stop la copia con Shift temporale è in corso, l'uscita aspetta che finisca; se fallisce con "Ferma e chiudi", l'app resta aperta. Un'uscita forzata può lasciare una cartella nascosta `.PolarPAP-shift-*` incompleta; l'originale resta intatto.
+- Lo "Shift già applicato" è quello scritto in `session.json`, cioè dell'ultima copia: dopo più copie una dall'altra non è la somma di tutte.
 - Un'uscita dall'app durante l'estrazione da ZIP può lasciare una cartella nascosta `.PolarPAP-extract-<codice>.tmp`, che l'elenco ignora. L'archivio resta intatto.
-- Se dei battiti si perdono con il collegamento attivo, quelli successivi hanno un orario stimato in anticipo di quanto è lungo il vuoto. Se il ritardo supera 1,5 secondi per almeno 5 secondi, l'orario viene riancorato all'arrivo; uno scarto più piccolo (per esempio un solo battito perso) può restare fino alla riconnessione. Una differenza tra battiti successivi può scavalcare il vuoto ed entrare nell'HRV.
+- Se dei battiti si perdono con il collegamento attivo, quelli successivi hanno un orario stimato in anticipo di quanto è lungo il vuoto. Se il ritardo supera 1,5 secondi per almeno 5 secondi, l'orario viene riancorato all'arrivo; una differenza più piccola (per esempio un solo battito perso) può restare fino alla riconnessione. Una differenza tra battiti successivi può scavalcare il vuoto ed entrare nell'HRV.
 - In Consultazione, dalla notte intera, il trascinamento è grossolano (un pixel vale circa 30 secondi): per un punto preciso serve un secondo ingrandimento.
 - Una sessione che un'altra app sta ancora registrando appare "Interrotta": fino a 30 secondi gli intervalli dell'ora in corso possono dare errore. Conviene riaprirla a registrazione finita.
 - Una registrazione avviata da PolarPAP nella stessa cartella non è riconosciuta come in corso: Consultazione la mostra "Interrotta" (la legge soltanto).

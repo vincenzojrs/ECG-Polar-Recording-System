@@ -24,8 +24,8 @@
     choices: [
       { label: "Risveglio", tipo: "awakening" },
       { label: "Movimento", tipo: "movement" },
-      { label: "Nota", tipo: "manual" },
     ],
+    etichettaScelte: "Tipo",
     submit: save,
     cancel,
     edited,
@@ -60,7 +60,7 @@
       title: row ? "Modifica nota" : "Nuova nota",
       inizio: row ? row.ora : clock(times.from),
       fine: row ? row.fine ?? "" : times.to === null ? "" : clock(times.to),
-      tipo: row ? row.codice : "awakening",
+      tipo: row ? row.codice : "",
       nota: row ? row.dettaglio : "",
     });
     finestra.lock(locked());
@@ -146,7 +146,8 @@
     if (busy || !detail) return;
     busy = true;
     const target = detail;
-    const sent = { inizio, fine, tipo, nota };
+    // Senza una scelta è una "Nota".
+    const sent = { inizio, fine, tipo: tipo || "manual", nota };
     const exact = { inizioMs: chosen.inizio, fineMs: chosen.fine };
     const id = editing;
     finestra.error("");

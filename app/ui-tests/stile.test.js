@@ -27,3 +27,29 @@ test("senza avvisi lo spazio sotto la testata è uno solo, anche sotto i 1000 px
   assert.equal(gap.length, 2);
   assert.deepEqual(su, gap);
 });
+
+const leggiPagina = () => fs.readFileSync(path.join(__dirname, "..", "ui", "index.html"), "utf8");
+
+test("ogni errore ha lo stesso posto di stile (ap-errore) e \"Non è per diagnosi\" chiude il menu", async () => {
+  const { pagina } = require("./pagina.js");
+  const p = await pagina({});
+  const errori = p.document.querySelectorAll('[role="alert"]').filter((e) => !e.closest(".annota"));
+  assert.ok(errori.length > 5);
+  assert.deepEqual(errori.filter((e) => !e.classList.contains("ap-errore")).map((e) => e.id), []);
+  const piede = p.document.querySelector("aside").children.at(-1);
+  assert.ok(piede.classList.contains("ap-piede"));
+  assert.equal(piede.textContent.trim(), "Non è per diagnosi");
+  assert.ok(!leggiPagina().includes("Qualcosa non ha funzionato"));
+});
+
+test("componenti.css viene dopo style.css: Fascia a 14 px e riquadro spento lo battono per specificità", () => {
+  const css = fs.readFileSync(path.join(__dirname, "..", "ui", "style.css"), "utf8");
+  assert.match(css, /\.dati \.ap-valore \{ font-size: 14px;/);
+  assert.match(css, /\.ap-scheda\.spento \{[^}]*border-style: dashed;/);
+});
+
+test("il pulsante di conferma di Esporta è quello principale", async () => {
+  const { pagina } = require("./pagina.js");
+  const p = await pagina({});
+  assert.ok(p.$("zip-conferma").classList.contains("ap-btn--principale"));
+});

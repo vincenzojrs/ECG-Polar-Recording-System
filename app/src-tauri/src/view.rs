@@ -328,7 +328,6 @@ pub struct Detail {
     pub annotazioni_illeggibili: bool,
     /// Nome della cartella o dell'archivio.
     pub nome: String,
-    pub giorno: String,
     pub data: String,
     pub inizio: String,
     pub fine: String,
@@ -505,7 +504,7 @@ fn states(night: &Night, unreadable: &BTreeSet<&str>) -> Vec<Avviso> {
     }
     let count = summary.interruptions.count;
     if count > 0 && events_lost(night) {
-        add("Buchi nei dati", "Interruzioni non disponibili: eventi illeggibili. Le curve restano spezzate: i buchi non si colmano.".into());
+        add("Buchi nei dati", "Interruzioni non disponibili: avvenimenti illeggibili. Le curve restano spezzate: i buchi non si colmano.".into());
     } else if count > 0 {
         let number = interruptions_text(count);
         let total = summary.interruptions.total_ns.map_or_else(
@@ -909,7 +908,7 @@ pub fn detail(night: &Night) -> Detail {
         altri: states.collect(),
         ultimo_dato: interrupted.then(|| {
             format!(
-                "Ultimo dato scritto: {}. Nessuna curva, evento o nota dopo.",
+                "Ultimo dato scritto: {}. Nessuna curva, avvenimento o nota dopo.",
                 hms(zone, end)
             )
         }),
@@ -928,7 +927,6 @@ pub fn detail(night: &Night) -> Detail {
         non_annotabile: not_annotatable(night),
         annotazioni_illeggibili: notes_illegible(night),
         annotazioni: notes(night),
-        giorno: days(&zoned(zone, start), &zoned(zone, end)),
         data: zoned(zone, start).strftime("%d/%m/%Y").to_string(),
         inizio: hms(zone, start),
         fine: hms(zone, end),
@@ -940,36 +938,6 @@ pub fn detail(night: &Night) -> Detail {
         }),
         // Il fuso ricavato dallo scarto non ha un nome.
         fuso: name.unwrap_or_else(|| format!("UTC{}", zoned(zone, start).strftime("%:z"))),
-    }
-}
-
-const MONTHS: [&str; 12] = [
-    "gennaio",
-    "febbraio",
-    "marzo",
-    "aprile",
-    "maggio",
-    "giugno",
-    "luglio",
-    "agosto",
-    "settembre",
-    "ottobre",
-    "novembre",
-    "dicembre",
-];
-
-/// "15-16 gennaio 2026", con mese e anno ripetuti solo se cambiano.
-pub(crate) fn days(start: &ZonedDateTime, end: &ZonedDateTime) -> String {
-    let month = |t: &ZonedDateTime| MONTHS[(t.month() - 1) as usize];
-    let full = |t: &ZonedDateTime| format!("{} {} {}", t.day(), month(t), t.year());
-    if start.date() == end.date() {
-        full(start)
-    } else if (start.year(), start.month()) == (end.year(), end.month()) {
-        format!("{}-{}", start.day(), full(end))
-    } else if start.year() == end.year() {
-        format!("{} {} - {}", start.day(), month(start), full(end))
-    } else {
-        format!("{} - {}", full(start), full(end))
     }
 }
 

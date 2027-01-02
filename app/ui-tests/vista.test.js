@@ -128,13 +128,13 @@ test("sessione interrotta: mancano solo anomalie e scartate, il resto si conta",
 });
 
 test("esportazione non riuscita: niente frasi contraddittorie o ripetute", () => {
-  const fixed = "La sessione di partenza è invariata e non è rimasto nessun file incompleto. Le tue scelte sono ancora qui.";
+  const fixed = "La sessione è invariata e non è rimasto nessun file incompleto. Riprova usa le stesse scelte.";
   assert.deepEqual(vista.exportFailure("Non riesco a scrivere il pacchetto: controlla il disco e la cartella, poi riprova."), { text: fixed, retry: true });
   for (const changed of ["La sessione è cambiata o non c'è più: riaprila in Consultazione.", "La sessione aperta è cambiata: nessuna modifica."]) {
     assert.deepEqual(vista.exportFailure(changed), { text: "", retry: false });
   }
   const damaged = "Il file 000_hr.csv non si può leggere: nessun file è stato creato; la sessione non è cambiata.";
-  assert.deepEqual(vista.exportFailure(damaged), { text: "Le tue scelte sono ancora qui.", retry: true });
+  assert.deepEqual(vista.exportFailure(damaged), { text: "Riprova usa le stesse scelte.", retry: true });
 });
 
 test("lo scarto scritto: solo interi senza segno, minuti e secondi fino a 59", () => {
@@ -297,15 +297,15 @@ test("clic su una voce fuori vista: si scorre senza cambiare durata", () => {
 });
 
 test("copia già spostata: lo dicono il box Shift e la finestra Esporta", () => {
-  assert.equal(vista.shiftSummary("", null), "Nessuno scarto");
+  assert.equal(vista.shiftSummary("", null), "Nessuno");
   assert.equal(vista.shiftSummary("+2 min", null), "+2 min");
-  assert.equal(vista.shiftSummary(null, "-30 s"), "Non disponibile");
+  assert.equal(vista.shiftSummary(null, "-30 s"), "Non valido");
   assert.equal(vista.shiftSummary("", "-30 s"), "Già spostata di -30 s");
-  assert.equal(vista.shiftSummary("+2 min", "-30 s"), "Già spostata di -30 s, nuovo scarto +2 min");
-  assert.equal(vista.exportTimes("", null), "Come registrati: nessuno scarto nella box Shift temporale.");
+  assert.equal(vista.shiftSummary("+2 min", "-30 s"), "Già spostata di -30 s, nuovo shift +2 min");
+  assert.equal(vista.exportTimes("", null), "Come registrati: nessuno shift temporale.");
   assert.equal(vista.exportTimes("+2 min", null), "Shift temporale di +2 min: si applica a tutto il pacchetto.");
-  assert.equal(vista.exportTimes("", "-30 s"), "Già spostata di -30 s. Nessun nuovo scarto nella box Shift temporale.");
-  assert.equal(vista.exportTimes("+2 min", "-30 s"), "Già spostata di -30 s. Shift temporale di +2 min: si applica a tutto il pacchetto.");
+  assert.equal(vista.exportTimes("", "-30 s"), "Già spostata di -30 s: nessun nuovo shift temporale.");
+  assert.equal(vista.exportTimes("+2 min", "-30 s"), "Già spostata di -30 s, nuovo shift temporale di +2 min: si applica a tutto il pacchetto.");
 });
 
 test("colonna: il filtro per segnale riguarda solo le anomalie, le voci Tuoi restano", () => {

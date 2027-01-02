@@ -12,8 +12,9 @@
 //   `istante` e `perLaNota` com'era quando il tasto del mouse è sceso;
 // - `vista()`: `{da, a}` o `null`; `mostra(da, a)`: ingrandisce o sposta;
 // - `istante(grafico, evento, disegnato)`, `largo(grafico)`: px della parte coi dati;
-// - `perLaNota(da, a, disegnato, grafico)`: vero se la nota aperta si prende il clic o
-//   Invio (`a` null), o il tratto; da Invio `grafico` è quello col focus, o `undefined`;
+// - `perLaNota(da, a, disegnato, grafico, evento)`: vero se la nota aperta si prende il clic o
+//   Invio (`a` null), o il tratto; da Invio `evento` manca e `grafico` è quello col
+//   focus, o `undefined`;
 // - `clic(ms, evento, grafico)`: fissa il punto (da Invio senza `evento` e `grafico`);
 //   Invio vale sul punto fissato se si vede, altrimenti al centro della vista;
 // - `apriNota(ms)`: doppio clic; con la nota aperta non deve fare altro;
@@ -81,7 +82,7 @@
         trascino = null;
         app.selezione?.(null);
         const esito = rilascio(fatto);
-        if (!esito || app.perLaNota(esito.da, esito.a ?? null, fatto.disegnato, grafico)) return;
+        if (!esito || app.perLaNota(esito.da, esito.a ?? null, fatto.disegnato, grafico, evento)) return;
         if (esito.nome === "clic") app.clic(esito.da, evento, grafico);
         else app.mostra(esito.da, esito.a);
       });

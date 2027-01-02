@@ -359,7 +359,7 @@ fn confirm_quit(handle: &AppHandle) {
     }
     let on_answer = handle.clone();
     let message = if handle.state::<Arc<App>>().will_copy() {
-        "I file della registrazione vengono chiusi prima di uscire. Poi viene creata la copia con lo scarto."
+        "I file della registrazione vengono chiusi prima di uscire. Poi viene creata la copia con lo Shift temporale."
     } else {
         "I file della registrazione vengono chiusi prima di uscire."
     };

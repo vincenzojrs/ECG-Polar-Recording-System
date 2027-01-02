@@ -10,259 +10,239 @@
   <link rel="stylesheet" href="etichette.css">
   <link rel="stylesheet" href="avvenimenti.css">
 </head>
-<body>
-  <aside>
-    <p class="marchio">PolarPAP 2.0</p>
-    <nav aria-label="Aree">
+<body class="ap ap-telaio">
+  <aside class="ap-fianco">
+    <p class="ap-nome">PolarPAP 2.0</p>
+    <nav class="ap-aree" aria-label="Aree">
       <button id="nav-registrazione" type="button" aria-current="page">Registrazione<span id="in-corso" hidden>&nbsp;(in corso)</span></button>
       <button id="nav-consultazione" type="button">Consultazione</button>
     </nav>
-    <section id="riquadro-sessione" class="card" aria-label="Sessione aperta">
+    <section id="riquadro-sessione" class="ap-scheda ap-fianco-sessione" aria-label="Sessione aperta">
       <h2>Sessione aperta</h2>
-      <p id="sessione-nessuna" class="soft">Nessuna sessione aperta</p>
+      <p id="sessione-nessuna" class="ap-nota">Nessuna sessione aperta</p>
       <div id="sessione-info" hidden>
         <p id="sessione-data" hidden></p>
-        <p id="sessione-inizio" hidden></p>
-        <p id="sessione-stato" class="soft"></p>
-        <button id="chiudi-sessione" type="button">Chiudi sessione</button>
+        <p id="sessione-inizio" class="ap-nota" hidden></p>
+        <p id="sessione-stato" class="ap-nota"></p>
+        <button id="chiudi-sessione" type="button" class="ap-btn">Chiudi sessione</button>
       </div>
     </section>
+    <div class="ap-piede">
+      <p class="ap-nota">Non è per diagnosi</p>
+    </div>
   </aside>
 
   <main>
-      <div id="avviso-registrazione" class="avviso-reg" hidden>
+      <div id="avviso-registrazione" class="ap-avviso avviso-reg" hidden>
         <strong id="avviso-reg-titolo" role="status"></strong>
         <span id="avviso-reg-durata" hidden></span>
         <span id="avviso-reg-scarto" hidden></span>
         <span id="avviso-reg-dettaglio" hidden></span>
-        <span id="avviso-reg-errore" role="alert" hidden></span>
-        <button id="vai-registrazione" type="button">Vai alla registrazione</button>
+        <span id="avviso-reg-errore" class="ap-errore" role="alert" hidden></span>
+        <button id="vai-registrazione" type="button" class="ap-btn">Vai alla registrazione</button>
       </div>
 
-    <section id="area-registrazione" aria-labelledby="titolo-area-registrazione">
-      <h1 id="titolo-area-registrazione">Registrazione</h1>
+    <section id="area-registrazione" class="ap-principale" aria-labelledby="titolo-area-registrazione">
+      <h1 id="titolo-area-registrazione" class="ap-titolo">Registrazione</h1>
 
       <div class="testa">
-        <section id="stato" class="msg stato-pannello">
+        <section id="stato" class="ap-scheda stato-pannello">
           <div class="dice" role="status">
-            <p id="livello" class="soft"></p>
-            <h2 id="titolo" tabindex="-1"></h2>
+            <p id="livello" class="ap-nota"></p>
+            <h2 id="titolo" class="ap-titolo" tabindex="-1"></h2>
             <p id="testo"></p>
             <p id="errore" hidden></p>
           </div>
           <div class="comando">
             <dl>
-              <dt>Durata</dt>
+              <dt class="ap-nota">Durata</dt>
               <dd id="durata"></dd>
             </dl>
-            <p class="soft">Ora di inizio: <span id="inizio"></span></p>
-            <button id="registra" type="button" class="main">Avvia registrazione</button>
-            <button id="stop" type="button" class="main" hidden>Ferma registrazione</button>
-            <p id="attesa" class="soft" hidden>Avvia si attiva quando la fascia è pronta.</p>
-            <p id="conteggi" class="soft"></p>
+            <p class="ap-nota">Ora di inizio: <span id="inizio"></span></p>
+            <button id="registra" type="button" class="ap-btn ap-btn--principale">Avvia registrazione</button>
+            <button id="stop" type="button" class="ap-btn ap-btn--principale" hidden>Ferma registrazione</button>
+            <p id="attesa" class="ap-nota" hidden>Avvia si attiva quando la fascia è pronta.</p>
+            <p id="conteggi" class="ap-nota"></p>
           </div>
           <div class="esiti">
-            <p id="segnale" class="msg warn" hidden></p>
-            <p id="avviso" class="msg warn" role="status" hidden></p>
-            <p id="errore-file" class="msg alert" role="alert" hidden></p>
-            <div id="esito" class="msg path" role="status" hidden>
+            <p id="segnale" class="ap-avviso" hidden></p>
+            <p id="avviso" class="ap-avviso" role="status" hidden></p>
+            <p id="errore-file" class="ap-errore" role="alert" hidden></p>
+            <div id="esito" class="esito" role="status" hidden>
               <strong>Registrazione terminata</strong>
               <p>La sessione è completata e salvata.</p>
-              <button id="apri-consultazione" type="button" class="main">Apri in Consultazione</button>
+              <button id="apri-consultazione" type="button" class="ap-btn ap-btn--contesto">Apri in Consultazione</button>
               <p id="originale"></p>
-              <button id="mostra-originale" type="button">Mostra originale nella cartella</button>
+              <button id="mostra-originale" type="button" class="ap-btn">Mostra originale nella cartella</button>
               <p id="copia" hidden></p>
-              <button id="mostra-copia" type="button" hidden>Mostra copia nella cartella</button>
+              <button id="mostra-copia" type="button" class="ap-btn" hidden>Mostra copia nella cartella</button>
             </div>
-            <div id="scritta" class="msg path" hidden>
+            <div id="scritta" class="esito" hidden>
               <strong>Cartella con i dati scritti</strong>
               <p id="scritta-percorso"></p>
-              <button id="mostra-scritta" type="button">Mostra nella cartella</button>
+              <button id="mostra-scritta" type="button" class="ap-btn">Mostra nella cartella</button>
             </div>
-            <div id="copia-fallita" class="msg alert path" role="alert" hidden>
-              <strong>Sessione salvata, copia con scarto non riuscita</strong>
+            <div id="copia-fallita" class="ap-errore in-colonna" role="alert" hidden>
+              <strong>Sessione salvata, copia con Shift temporale non riuscita</strong>
               <p id="copia-errore"></p>
             </div>
           </div>
         </section>
 
-        <section id="annotazione" class="card spento" aria-labelledby="titolo-annotazione">
-          <h2 id="titolo-annotazione">Nota</h2>
+        <section id="annotazione" class="ap-scheda spento" aria-labelledby="titolo-annotazione">
+          <h2 id="titolo-annotazione" class="ap-sezione">Nota</h2>
           <p id="annotazione-spenta">Si attiva quando avvii la registrazione</p>
-          <p id="nota-rimasta" class="msg alert" role="alert" hidden></p>
+          <p id="nota-rimasta" class="ap-errore" role="alert" hidden></p>
           <div id="annotazione-attiva" hidden>
-            <p class="soft">Fissa subito l'ora. Il nome lo scrivi dopo.</p>
-            <button id="segna" type="button">Segna adesso</button>
-            <p id="errore-annotazione" class="msg alert" role="alert" hidden></p>
+            <p class="ap-nota">Fissa subito l'ora. Il nome lo scrivi dopo.</p>
+            <button id="segna" type="button" class="ap-btn">Segna adesso</button>
             <ul id="elenco-annotazioni" aria-label="Note" hidden></ul>
+            <p id="errore-annotazione" class="ap-errore" role="alert" hidden></p>
           </div>
         </section>
       </div>
 
       <div class="due">
-        <details id="fascia" class="card strumento" open>
+        <details id="fascia" class="ap-scheda ap-richiudibile" open>
           <summary>
-            <h2>Fascia</h2>
-            <svg class="freccia" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 7 9 11.5 13.5 7"></path></svg>
+            <h2 class="ap-sezione">Fascia</h2>
+            <svg class="ap-freccia" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 7 9 11.5 13.5 7"></path></svg>
           </summary>
-          <div class="strumento-corpo">
+          <div>
             <dl class="dati">
-              <div id="dato-nome" hidden><dt id="etichetta-nome"></dt><dd id="fascia-nome"></dd></div>
-              <div id="dato-dbm" hidden><dt>Segnale radio</dt><dd id="fascia-dbm"></dd></div>
-              <div><dt>Batteria</dt><dd id="batteria"></dd></div>
+              <div id="dato-nome" hidden><dt id="etichetta-nome" class="ap-nota"></dt><dd id="fascia-nome"></dd></div>
+              <div id="dato-dbm" hidden><dt class="ap-nota">Segnale radio</dt><dd id="fascia-dbm"></dd></div>
+              <div><dt class="ap-nota">Batteria</dt><dd id="batteria"></dd></div>
             </dl>
-            <div id="comandi-fascia" class="row">
-              <label id="scelta-fascia">Polar H10 <select id="fasce"></select></label>
-              <button id="cerca" type="button">Cerca</button>
-              <button id="ferma" type="button" hidden>Ferma ricerca</button>
-              <button id="collega" type="button" class="main" hidden>Collega</button>
-              <button id="scollega" type="button" hidden>Scollega</button>
+            <div id="comandi-fascia" class="ap-comandi">
+              <label id="scelta-fascia" class="ap-campo">Polar H10 <select id="fasce"></select></label>
+              <button id="cerca" type="button" class="ap-btn">Cerca</button>
+              <button id="ferma" type="button" class="ap-btn" hidden>Ferma ricerca</button>
+              <button id="collega" type="button" class="ap-btn ap-btn--contesto" hidden>Collega</button>
+              <button id="scollega" type="button" class="ap-btn" hidden>Scollega</button>
             </div>
           </div>
         </details>
 
-        <details id="riquadro-cartella" class="card strumento" open>
+        <details id="riquadro-cartella" class="ap-scheda ap-richiudibile" open>
           <summary>
-            <h2>Cartella</h2>
-            <svg class="freccia" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 7 9 11.5 13.5 7"></path></svg>
+            <h2 class="ap-sezione">Cartella</h2>
+            <svg class="ap-freccia" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 7 9 11.5 13.5 7"></path></svg>
           </summary>
-          <div class="strumento-corpo">
+          <div>
             <p id="cartella" class="forte path"></p>
-            <p id="cartella-nota" class="soft"></p>
-            <div id="comandi-cartella" class="row">
-              <button id="scegli" type="button">Scegli cartella...</button>
-              <button id="cambia" type="button" hidden>Cambia cartella</button>
-              <button id="mostra-cartella" type="button" hidden>Mostra nella cartella</button>
+            <p id="cartella-nota" class="ap-nota"></p>
+            <div id="comandi-cartella" class="ap-comandi">
+              <button id="scegli" type="button" class="ap-btn">Scegli cartella...</button>
+              <button id="cambia" type="button" class="ap-btn" hidden>Cambia cartella</button>
+              <button id="mostra-cartella" type="button" class="ap-btn" hidden>Mostra nella cartella</button>
             </div>
           </div>
         </details>
       </div>
 
-      <details id="riquadro-scarto" class="card strumento" open>
+      <details id="riquadro-scarto" class="ap-scheda ap-richiudibile" open>
         <summary>
-          <h2 id="titolo-scarto">Scarto dell'orologio PAP</h2>
-          <span id="scarto-impostato" class="soft"></span>
-          <svg class="freccia" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 7 9 11.5 13.5 7"></path></svg>
+          <h2 id="titolo-scarto" class="ap-sezione">Shift temporale</h2>
+          <span id="scarto-impostato" class="ap-riassunto"></span>
+          <svg class="ap-freccia" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 7 9 11.5 13.5 7"></path></svg>
         </summary>
-        <div class="strumento-corpo">
-          <fieldset id="scarto" aria-labelledby="titolo-scarto">
-            <label>Verso <select id="verso"><option>+</option><option>-</option></select></label>
-            <label>Ore <input id="ore" type="number" min="0" step="1" value="0" autocomplete="off"></label>
-            <label>Minuti <input id="minuti" type="number" min="0" max="59" step="1" value="0" autocomplete="off"></label>
-            <label>Secondi <input id="secondi" type="number" min="0" max="59" step="1" value="0" autocomplete="off"></label>
+        <div>
+          <fieldset id="scarto" class="ap-shift" aria-labelledby="titolo-scarto">
+            <label class="ap-campo">Verso <select id="verso"><option>+</option><option>-</option></select></label>
+            <label class="ap-campo">Ore <input id="ore" type="number" min="0" step="1" value="0" autocomplete="off"></label>
+            <label class="ap-campo">Minuti <input id="minuti" type="number" min="0" max="59" step="1" value="0" autocomplete="off"></label>
+            <label class="ap-campo">Secondi <input id="secondi" type="number" min="0" max="59" step="1" value="0" autocomplete="off"></label>
           </fieldset>
-          <p id="verso-spiegato" class="soft">+ : l'orologio del PAP è avanti rispetto al computer, la copia si sposta in avanti</p>
-          <p id="errore-scarto" class="msg alert" role="alert" hidden></p>
+          <p id="errore-scarto" class="ap-errore" role="alert" hidden></p>
+          <p id="verso-spiegato" class="ap-nota">+ : l'orologio del PAP è avanti rispetto al computer, la copia si sposta in avanti</p>
         </div>
       </details>
 
       <div class="due" role="group" aria-label="Valori dal vivo">
-        <div class="card valori">
-          <dl><dt>Battito</dt><dd id="battito"></dd></dl>
-          <dl id="riquadro-contatto" hidden><dt>Contatto</dt><dd id="contatto"></dd></dl>
+        <div class="ap-scheda valori">
+          <dl><dt class="ap-nota">Battito</dt><dd id="battito"></dd></dl>
+          <dl id="riquadro-contatto" hidden><dt class="ap-nota">Contatto</dt><dd id="contatto"></dd></dl>
         </div>
-        <div class="card valori">
-          <dl><dt>Ultimo R-R</dt><dd id="rr"></dd></dl>
-          <dl id="riquadro-segnale" hidden><dt>Segnale</dt><dd id="segnale-stato"></dd><dd id="segnale-motivo" class="soft"></dd></dl>
+        <div class="ap-scheda valori">
+          <dl><dt class="ap-nota">Ultimo R-R</dt><dd id="rr"></dd></dl>
+          <dl id="riquadro-segnale" hidden><dt class="ap-nota">Segnale</dt><dd id="segnale-stato"></dd><dd id="segnale-motivo" class="ap-nota"></dd></dl>
         </div>
       </div>
 
-      <section class="card">
+      <section class="ap-scheda">
         <div class="titolo-grafico">
-          <h2>ECG dal vivo (mV)</h2>
-          <p class="soft">Ultimi 10 secondi</p>
+          <h2 class="ap-sezione">ECG dal vivo (mV)</h2>
+          <p class="ap-nota">Ultimi 10 secondi</p>
         </div>
         <div class="chart">
           <canvas id="ecg" role="img"></canvas>
           <p id="senza-ecg">ECG non disponibile</p>
         </div>
-        <div class="axis soft"><span>-10 s</span><span>-8 s</span><span>-6 s</span><span>-4 s</span><span>-2 s</span><span>ora</span></div>
+        <div class="axis ap-nota"><span>-10 s</span><span>-8 s</span><span>-6 s</span><span>-4 s</span><span>-2 s</span><span>ora</span></div>
       </section>
 
-      <section id="riquadro-eventi" class="card">
-        <h2 id="titolo-eventi">Eventi recenti</h2>
-        <table aria-labelledby="titolo-eventi">
-          <thead><tr><th scope="col">Ora</th><th scope="col">Evento</th><th scope="col">Dettaglio</th></tr></thead>
+      <section id="riquadro-eventi" class="ap-scheda">
+        <h2 id="titolo-eventi" class="ap-sezione">Avvenimenti recenti</h2>
+        <table class="ap-tabella" aria-labelledby="titolo-eventi">
+          <thead><tr><th scope="col">Ora</th><th scope="col">Avvenimento</th><th scope="col">Dettaglio</th></tr></thead>
           <tbody id="eventi"></tbody>
         </table>
       </section>
 
-      <p class="soft">Registrazione personale esplorativa: battiti NN non verificati, non per diagnosi.</p>
+      <p class="ap-nota">Registrazione personale esplorativa: battiti NN non verificati, non per diagnosi.</p>
     </section>
 
     <section id="area-consultazione" aria-labelledby="cons-titolo-pagina" hidden>
-      <div id="cons-intestazione" class="cons-header">
-        <h1 id="cons-titolo-pagina" tabindex="-1">Consultazione</h1>
-      </div>
+      <p id="cons-errore" class="ap-errore" role="alert" hidden></p>
 
-      <p id="cons-errore" class="msg alert" role="alert" hidden></p>
+      <div id="cons-lista" class="ap-principale">
+        <h1 id="cons-titolo-pagina" class="ap-titolo" tabindex="-1">Consultazione</h1>
 
-      <section id="cons-nessuna" class="card vuoto" hidden>
-        <h2 id="cons-nessuna-titolo">Nessuna cartella scelta</h2>
-        <p>Apri una sessione, la cartella che le contiene o un archivio ZIP.</p>
-        <div class="row">
-          <button id="cons-apri-cartella-nessuna" type="button" class="main">Apri cartella...</button>
-          <button id="cons-apri-zip-nessuna" type="button">Apri ZIP...</button>
-        </div>
-      </section>
-
-      <section id="cons-elenco-vuoto" class="card vuoto" hidden>
-        <h2 id="cons-vuoto-titolo">Nessuna sessione in questa cartella</h2>
-        <p id="cons-vuoto-testo" class="path"></p>
-        <div class="row">
-          <button id="cons-apri-cartella-vuota" type="button" class="main">Apri cartella...</button>
-          <button id="cons-apri-zip-vuota" type="button">Apri ZIP...</button>
-        </div>
-      </section>
-
-      <div id="cons-elenco" hidden>
-        <div class="testa">
-          <section id="cons-elenco-testa" class="msg stato-pannello">
-            <div class="dice">
-              <p class="soft">Informazione</p>
-              <h2 id="cons-elenco-titolo" tabindex="-1">Sessioni</h2>
-              <p>Scegli una sessione per rileggere la notte. Nessun file viene modificato.</p>
-            </div>
-            <div class="comando">
-              <dl>
-                <dt>In questa cartella</dt>
-                <dd id="cons-conteggio" class="big"></dd>
-              </dl>
-              <p id="cons-ultima" class="soft"></p>
-              <button id="cons-apri-cartella-elenco" type="button" class="main">Apri cartella...</button>
-            </div>
-          </section>
-          <section id="cons-elenco-cartella-card" class="card fianco">
-            <h2>Cartella</h2>
-            <p id="cons-elenco-cartella" class="forte path"></p>
-            <p class="soft">Puoi aprire una sessione, la cartella che le contiene o un archivio ZIP.</p>
-            <div class="row">
-              <button id="cons-apri-zip-elenco" type="button">Apri ZIP...</button>
-              <button id="cons-mostra-cartella-elenco" type="button">Mostra nella cartella</button>
-            </div>
-          </section>
-        </div>
-
-        <section class="card">
-          <h2 id="cons-tabella-titolo">Sessioni</h2>
-          <div class="table-wrap">
-            <table class="tabella-sessioni" aria-labelledby="cons-tabella-titolo">
-              <thead>
-                <tr>
-                  <th scope="col">Inizio</th>
-                  <th scope="col">Durata</th>
-                  <th scope="col">Stato</th>
-                  <th scope="col">Note</th>
-                  <th scope="col">Azioni</th>
-                </tr>
-              </thead>
-              <tbody id="cons-righe"></tbody>
-            </table>
+        <section id="cons-nessuna" class="ap-scheda vuoto" hidden>
+          <h2 id="cons-nessuna-titolo" class="ap-sezione">Nessuna cartella scelta</h2>
+          <p>Apri una sessione, la cartella che le contiene o un archivio ZIP.</p>
+          <div class="ap-comandi">
+            <button id="cons-apri-cartella-nessuna" type="button" class="ap-btn ap-btn--principale">Apri cartella...</button>
+            <button id="cons-apri-zip-nessuna" type="button" class="ap-btn">Apri ZIP...</button>
           </div>
         </section>
+
+        <section id="cons-elenco-vuoto" class="ap-scheda vuoto" hidden>
+          <h2 id="cons-vuoto-titolo" class="ap-sezione">Nessuna sessione in questa cartella</h2>
+          <p id="cons-vuoto-testo" class="path"></p>
+          <div class="ap-comandi">
+            <button id="cons-apri-cartella-vuota" type="button" class="ap-btn ap-btn--principale">Apri cartella...</button>
+            <button id="cons-apri-zip-vuota" type="button" class="ap-btn">Apri ZIP...</button>
+          </div>
+        </section>
+
+        <div id="cons-elenco" hidden>
+          <p>Le sessioni salvate. Aprine una per rileggere la notte. Nessun file viene modificato.</p>
+          <div class="ap-comandi">
+            <button id="cons-apri-cartella-elenco" type="button" class="ap-btn ap-btn--principale">Apri cartella...</button>
+            <button id="cons-apri-zip-elenco" type="button" class="ap-btn">Apri ZIP...</button>
+            <button id="cons-mostra-cartella-elenco" type="button" class="ap-btn">Mostra nella cartella</button>
+          </div>
+          <div class="ap-scheda">
+            <div class="ap-scorre">
+              <table class="ap-tabella tabella-sessioni" aria-labelledby="cons-titolo-pagina">
+                <thead>
+                  <tr>
+                    <th scope="col">Sessione</th>
+                    <th scope="col">Durata</th>
+                    <th scope="col">Azioni</th>
+                  </tr>
+                </thead>
+                <tbody id="cons-righe"></tbody>
+              </table>
+            </div>
+          </div>
+          <p id="cons-elenco-cartella" class="ap-nota path"></p>
+        </div>
       </div>
 
-      <div id="cons-dettaglio" class="ap ap-principale" hidden>
+      <div id="cons-dettaglio" class="ap-principale" hidden>
         <header class="ap-scheda ap-notte">
           <div class="ap-notte-riga">
             <button id="cons-torna-elenco" type="button" class="ap-btn"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4 6 9l5 5"></path></svg>Elenco</button>
@@ -310,20 +290,19 @@
                 <label class="ap-campo">Minuti<input id="sh-minuti" type="number" min="0" max="59" step="1" value="0" autocomplete="off"></label>
                 <label class="ap-campo">Secondi<input id="sh-secondi" type="number" min="0" max="59" step="1" value="0" autocomplete="off"></label>
               </fieldset>
-              <div id="sh-errore" class="ap-errore" role="alert" hidden>Scarto non valido: scrivi numeri interi senza segno, con minuti e secondi da 0 a 59.</div>
+              <div id="sh-errore" class="ap-errore" role="alert" hidden>Shift temporale non valido: scrivi numeri interi senza segno, con minuti e secondi da 0 a 59.</div>
               <p class="ap-nota">+ : l'orologio del PAP è avanti, gli orari esportati si spostano in avanti</p>
               <table class="ap-tabella ap-shift-orari" aria-labelledby="sh-titolo">
-                <thead><tr><th scope="col"><span class="solo-lettori">Estremo</span></th><th scope="col">Originale</th><th scope="col">Con lo scarto</th></tr></thead>
+                <thead><tr><th scope="col"><span class="solo-lettori">Estremo</span></th><th scope="col">Originale</th><th scope="col">Con lo shift</th></tr></thead>
                 <tbody>
                   <tr><th scope="row">Inizio</th><td id="sh-inizio-originale"></td><td id="sh-inizio"></td></tr>
                   <tr><th scope="row">Fine</th><td id="sh-fine-originale"></td><td id="sh-fine"></td></tr>
                 </tbody>
               </table>
               <div id="sh-somma" class="ap-avviso" role="status" hidden>
-                Scarto già applicato. <span id="sh-somma-testo"></span>
+                Shift già applicato. <span id="sh-somma-testo"></span>
               </div>
-              <label class="ap-casella"><input id="sh-filtro" type="checkbox">Escludi gli R-R che tornano indietro nel tempo</label>
-              <p class="ap-nota">Lo scarto si applica a tutto ciò che esporti. La sessione originale resta invariata.</p>
+              <p class="ap-nota">Lo shift si applica a tutto ciò che esporti. Gli originali non cambiano.</p>
             </div>
           </div>
         </details>
@@ -520,7 +499,7 @@
 
   </main>
 
-  <dialog id="finestra-cartella" aria-labelledby="titolo-finestra">
+  <dialog id="finestra-cartella" class="ap-finestra" aria-labelledby="titolo-finestra">
     <h2 id="titolo-finestra">Vuoi cambiare cartella?</h2>
     <dl>
       <dt id="etichetta-attuale"></dt>
@@ -528,46 +507,48 @@
       <dt>Nuova cartella</dt>
       <dd id="cartella-nuova" class="forte path" role="status"></dd>
     </dl>
-    <button id="sfoglia" type="button">Sfoglia...</button>
-    <label class="spunta"><input id="predefinita" type="checkbox"> Rendila predefinita</label>
-    <p class="soft">Senza la spunta vale solo per la prossima registrazione.</p>
-    <div class="row">
-      <button id="annulla-cartella" type="button">Annulla</button>
-      <button id="conferma-cartella" type="button" class="main" disabled>Cambia cartella</button>
+    <button id="sfoglia" type="button" class="ap-btn">Sfoglia...</button>
+    <label class="ap-casella"><input id="predefinita" type="checkbox"> Rendila predefinita</label>
+    <p class="ap-nota">Senza la spunta vale solo per la prossima registrazione.</p>
+    <div class="ap-comandi ap-finestra-azioni">
+      <button id="annulla-cartella" type="button" class="ap-btn">Annulla</button>
+      <button id="conferma-cartella" type="button" class="ap-btn ap-btn--contesto" disabled>Cambia cartella</button>
     </div>
   </dialog>
-  <dialog id="finestra-esporta" aria-labelledby="zip-titolo">
+  <dialog id="finestra-esporta" class="ap-finestra" aria-labelledby="zip-titolo">
     <h2 id="zip-titolo" tabindex="-1"></h2>
-    <p id="zip-errore" class="msg alert" role="alert" hidden></p>
     <p id="zip-testo"></p>
-    <div id="zip-scelte" class="scelte-esporta">
-      <div class="scelta-esporta"><span></span><span><strong>Segnali originali</strong><span id="zip-segnali" class="soft"></span></span></div>
-      <label class="scelta-esporta"><input id="zip-note" type="checkbox" aria-describedby="zip-note-testo"><span><strong>Note e anomalie</strong><span id="zip-note-testo" class="soft"></span></span></label>
-      <label class="scelta-esporta"><input id="zip-medie" type="checkbox" aria-describedby="zip-medie-testo"><span><strong>Medie mobili</strong><span id="zip-medie-testo" class="soft"></span></span></label>
+    <p id="zip-errore" class="ap-errore" role="alert" hidden></p>
+    <div id="zip-scelte">
+      <div class="ap-scelta"><input type="checkbox" checked disabled aria-label="Segnali originali" aria-describedby="zip-segnali"><span><strong>Segnali originali</strong><span id="zip-segnali" class="ap-nota"></span></span></div>
+      <label class="ap-scelta"><input id="zip-note" type="checkbox" aria-describedby="zip-note-testo"><span><strong>Note e avvenimenti</strong><span id="zip-note-testo" class="ap-nota"></span></span></label>
+      <label class="ap-scelta"><input id="zip-medie" type="checkbox" aria-describedby="zip-medie-testo"><span><strong>Medie mobili</strong><span id="zip-medie-testo" class="ap-nota"></span></span></label>
+      <label class="ap-scelta"><input id="zip-filtro" type="checkbox" aria-describedby="zip-filtro-testo"><span><strong>Escludi gli R-R che tornano indietro nel tempo</strong><span id="zip-filtro-testo" class="ap-nota">Toglie quei valori dalla copia esportata.</span></span></label>
     </div>
-    <dl id="zip-orari-box"><dt>Orari</dt><dd id="zip-orari"></dd></dl>
-    <p id="zip-filtro" hidden></p>
-    <div id="zip-destinazione" class="destinazione">
-      <dl><dt>Salva in</dt><dd id="zip-cartella" class="path"></dd></dl>
-      <button id="zip-cambia" type="button">Cambia...</button>
+    <div id="zip-destinazione" class="ap-destinazione">
+      <dl>
+        <div id="zip-orari-box"><dt>Orari</dt><dd id="zip-orari"></dd></div>
+        <div id="zip-pacchetto-box"><dt id="zip-pacchetto-etichetta">Pacchetto</dt><dd id="zip-pacchetto"></dd></div>
+        <div id="zip-cartella-box"><dt>Salva in</dt><dd id="zip-cartella"></dd></div>
+        <div id="zip-contenuto-box"><dt>Contenuto</dt><dd><ul id="zip-contenuto"></ul></dd></div>
+      </dl>
+      <button id="zip-cambia" type="button" class="ap-btn">Cambia...</button>
     </div>
-    <div id="zip-avanzamento" class="avanzamento">
-      <progress id="zip-progresso" max="100" aria-label="Avanzamento dell'esportazione"></progress>
+    <div id="zip-avanzamento" class="ap-avanzamento">
+      <div id="zip-progresso" class="ap-barra" role="progressbar" aria-label="Avanzamento dell'esportazione" aria-valuemin="0" aria-valuemax="100"><div></div></div>
       <output id="zip-percentuale"></output>
     </div>
-    <dl id="zip-pacchetto-box"><dt id="zip-pacchetto-etichetta">Pacchetto</dt><dd id="zip-pacchetto" class="forte path"></dd></dl>
-    <dl id="zip-contenuto-box"><dt>Contenuto</dt><dd><ul id="zip-contenuto" class="applicate"></ul></dd></dl>
-    <div class="row azioni-finestra">
-      <button id="zip-chiudi" type="button"></button>
-      <button id="zip-conferma" type="button" class="main"></button>
+    <div class="ap-comandi ap-finestra-azioni">
+      <button id="zip-chiudi" type="button" class="ap-btn"></button>
+      <button id="zip-conferma" type="button" class="ap-btn ap-btn--principale"></button>
     </div>
   </dialog>
-  <dialog id="finestra-modulo" aria-labelledby="titolo-finestra-modulo">
+  <dialog id="finestra-modulo" class="ap-finestra" aria-labelledby="titolo-finestra-modulo">
     <h2 id="titolo-finestra-modulo">Nota non salvata</h2>
     <p>Ciò che hai scritto nella nota andrà perso.</p>
-    <form method="dialog" class="row">
-      <button value="" autofocus>Continua a scrivere</button>
-      <button value="scarta">Scarta il testo</button>
+    <form method="dialog" class="ap-comandi ap-finestra-azioni">
+      <button value="" class="ap-btn" autofocus>Continua a scrivere</button>
+      <button value="scarta" class="ap-btn">Scarta il testo</button>
     </form>
   </dialog>
   <script src="vista.js"></script>

@@ -40,7 +40,7 @@
 
   // La finestrella, dentro `root`. `options`:
   // - `choices`: le scelte rapide, su una riga. `{label, tipo}` sceglie il tipo, che resta
-  //   evidenziato; senza `tipo` la parola va nel testo;
+  //   evidenziato, e premuta di nuovo lo toglie; senza `tipo` la parola va nel testo;
   // - `etichettaScelte`: il testo sopra le scelte ("Tipo", "Testo rapido");
   // - `placeholder`: il suggerimento della nota;
   // - `submit(values)`: "Salva" o Invio;
@@ -111,7 +111,10 @@
       const el = button(choice.label, group);
       // Il cursore di scrittura resta nella nota.
       el.addEventListener("mousedown", (e) => e.preventDefault());
-      el.addEventListener("click", () => choose(choice));
+      // Il secondo clic di un doppio clic toglierebbe il tipo appena scelto.
+      el.addEventListener("click", (e) => {
+        if (choice.tipo === undefined || !(e.detail > 1)) choose(choice);
+      });
       return el;
     });
 
@@ -150,7 +153,7 @@
     function choose(choice) {
       if (locked) return;
       if (choice.tipo !== undefined) {
-        tipo = choice.tipo;
+        tipo = choice.tipo === tipo ? "" : choice.tipo;
         return chosen();
       }
       const next = insert(note.value, choice.label, note.selectionStart, note.selectionEnd);
