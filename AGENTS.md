@@ -24,6 +24,8 @@ Queste regole prevalgono sulle skill.
 
 Un ticket per PR.
 
+Prima di toccare l'interfaccia (aspetto, disposizione, testi a schermo, gesti, tasti, comportamento di un comando) usa sempre `modifica-interfaccia`: decide se la modifica è comune a Sleep Guardian, PolarPAP ed EMGPAP o solo di questa app. Per una modifica comune valgono due eccezioni ai passi qui sotto: la issue è una sola, in Sleep Guardian, e la PR la cita senza `Closes`; una PR che contiene solo copie del design system non ha una revisione a parte, bastano i test e `node tools/design.js confronta` di Sleep Guardian.
+
 1. Conferma comportamento richiesto, invarianti, caso di errore e file coinvolti.
 2. Un subagente leggero (modello economico) sviluppa con `tdd` e `ponytail`: prima un test che fallisce, poi la modifica minima, senza allentare le asserzioni. Per documentazione o configurazione basta una verifica pertinente.
 3. La PR collega la issue (`Closes #n`) e riporta comandi ed esiti, limiti, rischio e come tornare indietro, modelli e skill usati. Se il modello richiesto non è disponibile, dillo.
@@ -41,7 +43,8 @@ Stanno in `.agents/skills/<nome>/SKILL.md`. Dove una skill scrive `superpowers:<
 | Alternative di progettazione | `brainstorming` |
 | Piano di un ticket | `writing-plans` |
 | Scrittura di codice | `tdd` e `ponytail` |
-| Interfaccia di un modulo | `codebase-design` |
+| Modifica a ciò che si vede o si usa nell'app | `modifica-interfaccia` |
+| Interfaccia di un modulo (codice) | `codebase-design` |
 | Bug o test che fallisce | `systematic-debugging` |
 | Esecuzione di un piano | `subagent-driven-development`, oppure `executing-plans` se concordato |
 | Prima di dire che è finito | `verification-before-completion` |
