@@ -1,6 +1,7 @@
 {
-  "origine": "02f0f4fcd5ac5acbf8879d9593e4efa3d9edf33f",
+  "origine": "0ad5d312e7479359f500e9d0fae55799d169b5fb",
   "file": {
+    "../.agents/skills/modifica-interfaccia/SKILL.md": "0c710f5c43c1c8f143af3ef887379aa7f35f01e4f3d886fa35c140518b7b1a72",
     "ui-tests/annota.test.js": "accb5cad81826231568e53d2aabdef9f481622a2f2ab1d3cccef25957f9a766b",
     "ui-tests/avvenimenti.test.js": "4935d2f5d26ae6b1543ff98aa08f8b57b0776a0ed7f40a19e0bdd1c0a0611a06",
     "ui-tests/design.test.js": "c19a3a5b659270b62f9f9cbd65fa47a467e3714db40588cc0c8f44018e35c189",
