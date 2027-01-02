@@ -24,7 +24,7 @@ Queste regole prevalgono sulle skill.
 
 Un ticket per PR.
 
-Prima di toccare l'interfaccia (aspetto, disposizione, testi a schermo, gesti, tasti, comportamento di un comando) usa sempre `modifica-interfaccia`: decide se la modifica è comune a Sleep Guardian, PolarPAP ed EMGPAP o solo di questa app. Per una modifica comune valgono due eccezioni ai passi qui sotto: la issue è una sola, in Sleep Guardian, e la PR la cita senza `Closes`; una PR che contiene solo copie del design system non ha una revisione a parte, bastano i test e `node tools/design.js confronta` di Sleep Guardian.
+Prima di toccare l'interfaccia della nuova app, in `app/` (aspetto, disposizione, testi a schermo, gesti, tasti, comportamento di un comando) usa sempre `modifica-interfaccia`: decide se la modifica è comune a Sleep Guardian, PolarPAP ed EMGPAP o solo di questa app. L'app Swift non usa il design system e ne resta fuori. Per una modifica comune valgono due eccezioni ai passi qui sotto: la issue è una sola, in Sleep Guardian, e la PR la cita senza `Closes`; una PR che contiene solo copie del design system non ha una revisione a parte, bastano i test e `node tools/design.js confronta` di Sleep Guardian.
 
 1. Conferma comportamento richiesto, invarianti, caso di errore e file coinvolti.
 2. Un subagente leggero (modello economico) sviluppa con `tdd` e `ponytail`: prima un test che fallisce, poi la modifica minima, senza allentare le asserzioni. Per documentazione o configurazione basta una verifica pertinente.
