@@ -8,6 +8,8 @@ Copie delle skill richieste dal progetto, con le loro dipendenze. I file sono id
 | [mattpocock/skills](https://github.com/mattpocock/skills) | `6634aff3416b6cd9cc6ac825ab68349096ff35eb` | MIT, `_licenses/mattpocock-LICENSE` | `grill-me`, `grilling`, `tdd`, `codebase-design`, `to-tickets`, `setup-matt-pocock-skills` |
 | [obra/superpowers](https://github.com/obra/superpowers) | `522986dabe61efd8bee711a6ffe30df679cf6195` | MIT, `_licenses/superpowers-LICENSE` | `brainstorming`, `writing-plans`, `subagent-driven-development`, `executing-plans`, `using-git-worktrees`, `finishing-a-development-branch`, `requesting-code-review`, `systematic-debugging`, `test-driven-development`, `verification-before-completion` |
 
+`modifica-interfaccia` non è di terzi: l'originale è in [vincenzojrs/SleepGuardian](https://github.com/vincenzojrs/SleepGuardian) e questa è una copia identica, portata da `node tools/design.js copia` con il design system. Non si modifica qui: `app/ui-tests/design.test.js` fallisce se cambia.
+
 `.claude/skills/` contiene collegamenti simbolici a queste cartelle, così Claude Code usa gli stessi file.
 
 ## Richiami non inclusi
